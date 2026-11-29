@@ -14,6 +14,9 @@ export interface LibraryStore {
   updateBook(id: string, book: Metadata): Promise<void>
   updateReading(id: string, reading: Partial<Reading>): Promise<void>
   remove(entry: Entry): Promise<void>
+  updateReadingMany(ids: string[], reading: Partial<Reading>): Promise<void>
+  removeMany(entries: Entry[]): Promise<void>
+  clear(): Promise<void>
   preferences(preferences: Partial<Preferences>): Promise<void>
 }
 
@@ -66,6 +69,22 @@ const local: LibraryStore = {
   async remove(entry) {
     writeLocal(snapshot => { snapshot.entries = snapshot.entries.filter(item => item.id !== entry.id) })
   },
+  async updateReadingMany(ids, reading) {
+    const selected = new Set(ids)
+    const updated_at = new Date().toISOString()
+    writeLocal(snapshot => {
+      for (const entry of snapshot.entries) {
+        if (selected.has(entry.id)) Object.assign(entry, reading, { updated_at })
+      }
+    })
+  },
+  async removeMany(entries) {
+    const selected = new Set(entries.map(entry => entry.id))
+    writeLocal(snapshot => { snapshot.entries = snapshot.entries.filter(entry => !selected.has(entry.id)) })
+  },
+  async clear() {
+    writeLocal(snapshot => { snapshot.entries = [] })
+  },
   async preferences(prefs) {
     writeLocal(snapshot => { snapshot.preferences = { ...snapshot.preferences, ...prefs } })
   },
@@ -112,6 +131,20 @@ export function createStore(userId?: string): LibraryStore {
     },
     async remove(entry) {
       verify(await client.from('books').delete().eq('id', entry.book_id).eq('owner_id', userId).select('id').single())
+    },
+    async updateReadingMany(ids, reading) {
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        verify(await client.from('user_books').update(reading).eq('user_id', userId).in('id', ids.slice(offset, offset + 100)))
+      }
+    },
+    async removeMany(entries) {
+      const ids = entries.map(entry => entry.book_id)
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        verify(await client.from('books').delete().eq('owner_id', userId).in('id', ids.slice(offset, offset + 100)))
+      }
+    },
+    async clear() {
+      verify(await client.from('books').delete().eq('owner_id', userId))
     },
     async preferences(prefs) {
       verify(await client.from('user_preferences').upsert({ ...prefs, user_id: userId }))

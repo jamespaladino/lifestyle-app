@@ -54,6 +54,16 @@ export function parseMarkdown(source: string): ImportRow[] {
   return rows
 }
 
+export function importIssues(row: ImportRow): string[] {
+  const issues: string[] = []
+  if (!row.title.trim()) issues.push('Enter a title.')
+  if (!row.status) issues.push('Choose a reading status.')
+  if (row.status === 'finished' && row.year && (!/^\d{1,4}$/.test(row.year) || Number(row.year) < 1)) {
+    issues.push('Enter a completion year from 1 to 9999.')
+  }
+  return issues
+}
+
 export function importValues(row: ImportRow): { book: Metadata; reading: Reading } {
   const date = row.status === 'finished' ? row.date || null : null
   return {

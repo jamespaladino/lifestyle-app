@@ -75,5 +75,49 @@ export async function bookDetails(result: Result, signal?: AbortSignal): Promise
 export function confidentMatch(book: Metadata, results: Result[]) {
   const matches = results.filter(result => book.authors.length && result.book.authors.length &&
     normalize(book.title) === normalize(result.book.title) && duplicate(book, result.book))
-  return matches.length === 1 ? matches[0] : undefined
+  if (matches.length === 1) return matches[0]
+  const first = matches[0]
+  if (first?.book.external_id && matches.every(match => match.book.external_id === first.book.external_id)) return first
+  return undefined
+}
+
+export async function matchBookMetadata(book: Metadata, signal?: AbortSignal, onDetails?: () => void) {
+  if (book.external_source === 'open_library' && book.external_id) {
+    onDetails?.()
+    return { book: await bookDetails({ book }, signal), message: 'Matched' }
+  }
+  const query = [book.title, book.authors[0]].filter(Boolean).join(' ')
+  let results = await searchBooks(query, signal)
+  let match = confidentMatch(book, results)
+  if (!match && book.authors.length) {
+    const titleResults = await searchBooks(book.title, signal)
+    match = confidentMatch(book, titleResults)
+    results = results.length ? results : titleResults
+  }
+  if (!match) return { message: results.length ? 'Review suggested' : 'No match found' }
+  onDetails?.()
+  const details = await bookDetails(match, signal).catch(() => match.book)
+  signal?.throwIfAborted()
+  return { book: details, message: 'Matched' }
+}
+
+export function needsBookMetadata(book: Metadata) {
+  return !book.cover_url || !book.description || !book.external_id
+}
+
+export function fillBookMetadata(original: Metadata, found: Metadata): Metadata {
+  return {
+    title: original.title,
+    authors: original.authors.length ? original.authors : found.authors,
+    external_source: original.external_source ?? found.external_source,
+    external_id: original.external_id ?? found.external_id,
+    subtitle: original.subtitle ?? found.subtitle,
+    description: original.description ?? found.description,
+    cover_url: original.cover_url ?? found.cover_url,
+    publication_year: original.publication_year ?? found.publication_year,
+    isbn: original.isbn ?? found.isbn,
+    page_count: original.page_count ?? found.page_count,
+    genres: original.genres.length ? original.genres : found.genres,
+    subjects: original.subjects.length ? original.subjects : found.subjects,
+  }
 }

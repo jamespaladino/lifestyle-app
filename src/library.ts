@@ -95,8 +95,9 @@ export interface Filters {
   genre: string
   year: string
   rating: string
+  needsReview: boolean
 }
-export const emptyFilters: Filters = { query: '', status: '', author: '', genre: '', year: '', rating: '' }
+export const emptyFilters: Filters = { query: '', status: '', author: '', genre: '', year: '', rating: '', needsReview: false }
 
 export function selectLibrary(entries: Entry[], filters: Filters = emptyFilters, sort: Sort = 'added') {
   const words = filters.query.trim().toLowerCase().split(/\s+/).map(normalize).filter(Boolean)

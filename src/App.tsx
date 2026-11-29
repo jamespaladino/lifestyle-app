@@ -1,21 +1,31 @@
-import { BookOpen, Bookmark, Check, CircleCheck, Download, FileUp, Grid2X2, LibraryBig, List, LogOut, Menu as MenuIcon, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, SlidersHorizontal, Sun, UserRound } from 'lucide-react'
+import { BookOpen, Calendar, CalendarCheck, Check, ChevronDown, Copy, Download, Eye, FileUp, Grid2X2, LibraryBig, List, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, RefreshCw, Search, Settings, SlidersHorizontal, Star, Trash2, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Filters, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
+import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Filters, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
+import { createSyncHistory, needsSyncReview } from './book-sync-history'
 import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
 import { AddBook, Completion, errorMessage, StatusSelect } from './components/book-forms'
 import { BookDetail } from './components/detail'
+import { EnrichBooks } from './components/enrich'
+import { fillBookMetadata, needsBookMetadata } from './open-library'
 import { ImportBooks } from './components/import'
-import { Button, ConfirmDelete, Cover, Menu, MenuItem, MenuSeparator, Modal, Select, Stars } from './components/ui'
+import { Progress, type JobStatus } from './components/progress'
+import { Button, ConfirmDelete, Cover, Menu, MenuItem, MenuSeparator, Modal, Select, SelectionCheckbox, Stars } from './components/ui'
 
-const navigation = [
-  { page: 'all', label: 'All Books', icon: LibraryBig },
-  { page: 'reading', label: 'Currently Reading', icon: BookOpen },
-  { page: 'want', label: 'Want to Read', icon: Bookmark },
-  { page: 'finished', label: 'Finished', icon: CircleCheck },
-  { page: 'settings', label: 'Settings', icon: Settings },
+const libraryViews = [
+  { page: 'all', label: 'All' },
+  { page: 'reading', label: 'Reading' },
+  { page: 'finished', label: 'Finished' },
+  { page: 'want', label: 'Want to Read' },
 ] as const
+
+const readingEdits = {
+  started: { label: 'Date started', icon: Calendar },
+  completion: { label: 'Completion date or year', icon: CalendarCheck },
+  rating: { label: 'Rating', icon: Star },
+}
+type ReadingEdit = keyof typeof readingEdits
 
 function useRoute() {
   const get = () => window.location.hash.slice(1) || 'all'
@@ -98,8 +108,39 @@ function Brand() {
   return <a className="brand" href="#all" aria-label="Folio library"><span className="brand-icon"><BookOpen size={20} strokeWidth={1.7} /></span><span>Folio</span></a>
 }
 
+function JobActivity({ status, icon: Icon, collapsedLabel, open, compact = false }: {
+  status: JobStatus; icon?: typeof FileUp; collapsedLabel?: string; open: () => void; compact?: boolean
+}) {
+  const content = <>
+    {Icon && <Icon size={16} aria-hidden />}
+    {collapsedLabel && <span className="job-activity-collapsed-label" aria-hidden="true">{collapsedLabel}</span>}
+    <span className="job-activity-text">
+      <strong>{status.label}</strong>
+      {(status.running || status.total > 0 && status.done < status.total) && <>
+        <Progress label={status.label} value={status.done} max={status.total} />
+        <small>{status.done} of {status.total}{!compact && status.currentTitle && ' · ' + status.currentTitle}</small>
+      </>}
+      {!compact && status.message && <small>{status.message}</small>}
+    </span>
+  </>
+  if (compact) return <button className="job-activity compact" type="button" onClick={open}
+    aria-label={status.label + ' · View details'} title={status.label}>{content}</button>
+  return <div className="job-activity">
+    {content}
+    {status.togglePause && <Button size="icon" variant="ghost" onClick={status.togglePause}
+      aria-label={status.paused ? 'Resume job' : 'Pause job'} title={status.paused ? 'Resume' : 'Pause'}>
+      {status.paused ? <Play size={17} /> : <Pause size={17} />}
+    </Button>}
+    <Button onClick={open} aria-label={'View details for ' + status.label}><Eye size={16} /> View details</Button>
+  </div>
+}
+
 function Workspace({ session }: { session: Session | null }) {
   const store = useMemo(() => createStore(session?.user.id), [session?.user.id])
+  const account = session?.user.id ?? 'demo'
+  const syncHistory = useMemo(() => createSyncHistory(account), [account])
+  const [, setSyncHistoryVersion] = useState(0)
+  const updateSyncHistory = useCallback(() => setSyncHistoryVersion(version => version + 1), [])
   const [entries, setEntries] = useState<Entry[]>([])
   const currentEntries = useRef<Entry[]>([])
   currentEntries.current = entries
@@ -108,20 +149,32 @@ function Workspace({ session }: { session: Session | null }) {
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [dialog, setDialog] = useState<'add' | 'import' | 'filters' | null>(null)
-  const [finish, setFinish] = useState<{ entry: Entry; reading: Reading } | null>(null)
-  const [deleting, setDeleting] = useState<Entry | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'filters' | null>(null)
+  const [reviewingBook, setReviewingBook] = useState<Entry | null>(null)
+  const [enriching, setEnriching] = useState<Entry[] | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [openJob, setOpenJob] = useState<'import' | 'metadata' | null>(null)
+  const [importStatus, setImportStatus] = useState<JobStatus | null>(null)
+  const [metadataStatus, setMetadataStatus] = useState<JobStatus | null>(null)
+  const [finish, setFinish] = useState<{ items: Entry[]; reading: Reading; bulk?: boolean } | null>(null)
+  const [bulkEdit, setBulkEdit] = useState<{ field: ReadingEdit; items: Entry[]; reading: Reading } | null>(null)
+  const [deleting, setDeleting] = useState<Entry[] | 'library' | null>(null)
   const [modalError, setModalError] = useState('')
   const [busy, setBusy] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('folio-sidebar') === 'collapsed')
-  const [mobileMenu, setMobileMenu] = useState(false)
   const [filters, setFilters] = useState(emptyFilters)
+  const [selected, setSelected] = useState(() => new Set<string>())
+  const selectionAnchor = useRef<string | null>(null)
   const route = useRoute()
-  const page = navigation.find(item => item.page === route)
+  const view = libraryViews.find(item => item.page === route) ?? libraryViews[0]
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
-  const scope = page && page.page !== 'all' && page.page !== 'settings' ? page.page : ''
-  const filtered = selectLibrary(entries, { ...filters, status: scope || filters.status }, prefs.preferred_sort_order)
-  const filterCount = [filters.status, filters.author, filters.genre, filters.year, filters.rating].filter(Boolean).length
+  const scope = view.page === 'all' ? '' : view.page
+  const filterSource = filters.needsReview
+    ? syncHistory.load(entries).filter(item => needsSyncReview(item.result)).map(item => item.entry)
+    : entries
+  const filtered = selectLibrary(filterSource, { ...filters, status: scope || filters.status }, prefs.preferred_sort_order)
+  const selectedBooks = filtered.filter(item => selected.has(item.id))
+  const filterCount = [filters.status, filters.author, filters.genre, filters.year, filters.rating, filters.needsReview].filter(Boolean).length
   const reloadVersion = useRef(0)
 
   const reload = useCallback(async () => {
@@ -155,7 +208,8 @@ function Workspace({ session }: { session: Session | null }) {
       window.clearInterval(interval)
     }
   }, [reload, session])
-  useEffect(() => { setFilters(emptyFilters); setMobileMenu(false); setError(''); window.scrollTo(0, 0) }, [route])
+  useEffect(() => { setFilters(emptyFilters); setError(''); window.scrollTo(0, 0) }, [route])
+  useEffect(() => { setSelected(new Set()); selectionAnchor.current = null }, [route, filters])
   useEffect(() => {
     if (!notice) return
     const timeout = setTimeout(() => setNotice(''), 3500)
@@ -181,6 +235,27 @@ function Workspace({ session }: { session: Session | null }) {
     setEntries(current => [item, ...current.filter(entry => entry.id !== item.id)])
   }
 
+  function startImport() {
+    setImporting(true)
+    setOpenJob('import')
+  }
+
+  function startMetadata(items: Entry[]) {
+    if (!enriching) setEnriching(items)
+    setOpenJob('metadata')
+  }
+
+  async function saveBookMetadata(item: Entry, found: Metadata) {
+    const current = currentEntries.current.find(entry => entry.id === item.id)
+    if (!current) throw new Error('This book is no longer in your library.')
+    const metadata = fillBookMetadata(current.book, found)
+    await store.updateBook(item.book_id, metadata)
+    reloadVersion.current++
+    setEntries(items => items.map(entry => entry.id === item.id ?
+      { ...entry, book: { ...entry.book, ...metadata, updated_at: new Date().toISOString() } } : entry))
+    return metadata
+  }
+
   async function updateReading(item: Entry, reading: Partial<Reading>) {
     await store.updateReading(item.id, reading)
     reloadVersion.current++
@@ -192,10 +267,74 @@ function Workspace({ session }: { session: Session | null }) {
     const { finished_at, finished_year } = changeStatus(item, status)
     if (status === 'finished') {
       setModalError('')
-      setFinish({ entry: item, reading: { ...item, status, finished_at, finished_year } })
+      setFinish({ items: [item], reading: { ...item, status, finished_at, finished_year } })
     } else {
       void updateReading(item, { status, finished_at, finished_year }).catch(cause => setError(errorMessage(cause)))
     }
+  }
+
+  function toggleBooks(ids: string[]) {
+    setSelected(current => {
+      const next = new Set(current)
+      const remove = ids.every(id => current.has(id))
+      for (const id of ids) {
+        if (remove) next.delete(id)
+        else next.add(id)
+      }
+      return next
+    })
+  }
+
+  function clearSelection() {
+    selectionAnchor.current = null
+    setSelected(new Set())
+  }
+
+  function selectBook(id: string, extend: boolean) {
+    if (extend && selectionAnchor.current) {
+      const start = displayOrder.findIndex(item => item.id === selectionAnchor.current)
+      const end = displayOrder.findIndex(item => item.id === id)
+      if (start >= 0 && end >= 0) {
+        const range = displayOrder.slice(Math.min(start, end), Math.max(start, end) + 1)
+        setSelected(current => new Set([...current, ...range.map(item => item.id)]))
+        return
+      }
+    }
+    selectionAnchor.current = id
+    toggleBooks([id])
+  }
+
+  async function updateBooksReading(items: Entry[], reading: Partial<Reading>) {
+    if (items.length === 1) return updateReading(items[0], reading)
+    const ids = new Set(items.map(item => item.id))
+    try {
+      await store.updateReadingMany([...ids], reading)
+    } catch (cause) {
+      await reload().catch(() => {})
+      throw cause
+    }
+    reloadVersion.current++
+    const updated_at = new Date().toISOString()
+    setEntries(current => current.map(item => ids.has(item.id) ? { ...item, ...reading, updated_at } : item))
+  }
+
+  async function changeSelectedStatus(status: Status) {
+    const items = selectedBooks.filter(item => item.status !== status)
+    if (!items.length) return
+    const reading = changeStatus(items[0], status)
+    if (status === 'finished') {
+      setModalError('')
+      setFinish({ items, reading, bulk: true })
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await updateBooksReading(items, { status, finished_at: null, finished_year: null })
+      clearSelection()
+      setNotice(items.length + (items.length === 1 ? ' book updated.' : ' books updated.'))
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(false) }
   }
 
   async function saveFinish(e: FormEvent) {
@@ -204,24 +343,66 @@ function Workspace({ session }: { session: Session | null }) {
     const { status, finished_at, finished_year } = finish.reading
     setBusy(true)
     setModalError('')
-    try { await updateReading(finish.entry, { status, finished_at, finished_year }); setFinish(null) }
-    catch (cause) { setModalError(errorMessage(cause)) }
+    try {
+      await updateBooksReading(finish.items, { status, finished_at, finished_year })
+      setFinish(null)
+      if (finish.bulk) {
+        clearSelection()
+        setNotice(finish.items.length + (finish.items.length === 1 ? ' book updated.' : ' books updated.'))
+      }
+    } catch (cause) { setModalError(errorMessage(cause)) }
     finally { setBusy(false) }
   }
 
-  function askDelete(item: Entry) { setModalError(''); setDeleting(item) }
+  function openReadingEdit(field: ReadingEdit) {
+    const items = field === 'completion' ? selectedBooks.filter(item => item.status === 'finished') : selectedBooks
+    if (!items.length) return
+    setModalError('')
+    setBulkEdit({ field, items, reading: { ...blankReading, status: field === 'completion' ? 'finished' : 'want' } })
+  }
+
+  function changeReadingEdit(patch: Partial<Reading>) {
+    setBulkEdit(current => current && { ...current, reading: { ...current.reading, ...patch } })
+  }
+
+  async function saveReadingEdit(clear = false) {
+    if (!bulkEdit) return
+    const { reading, field, items } = bulkEdit
+    const patch = field === 'started' ? { started_at: clear ? null : reading.started_at }
+      : field === 'rating' ? { rating: clear ? null : reading.rating }
+      : { finished_at: clear ? null : reading.finished_at, finished_year: clear ? null : reading.finished_year }
+    setBusy(true)
+    setModalError('')
+    try {
+      await updateBooksReading(items, patch)
+      setBulkEdit(null)
+      setNotice(items.length + (items.length === 1 ? ' book updated.' : ' books updated.'))
+    } catch (cause) { setModalError(errorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+
+  function askDelete(items: Entry[]) { setModalError(''); setDeleting(items) }
   async function remove() {
     if (!deleting) return
     setBusy(true)
     setModalError('')
     try {
-      await store.remove(deleting)
+      if (deleting === 'library') await store.clear()
+      else if (deleting.length === 1) await store.remove(deleting[0])
+      else await store.removeMany(deleting)
       reloadVersion.current++
-      setEntries(current => current.filter(item => item.id !== deleting.id))
-      if (entry?.id === deleting.id) window.location.hash = 'all'
+      const ids = new Set(deleting === 'library' ? [] : deleting.map(item => item.id))
+      const remaining = deleting === 'library' ? [] : currentEntries.current.filter(item => !ids.has(item.id))
+      currentEntries.current = remaining
+      setEntries(remaining)
+      if (entry && ids.has(entry.id)) window.location.hash = 'all'
+      setSelected(current => new Set([...current].filter(id => !ids.has(id))))
       setDeleting(null)
-      setNotice('Book deleted.')
-    } catch (cause) { setModalError(errorMessage(cause)) }
+      setNotice(deleting === 'library' ? 'Library deleted.' : deleting.length === 1 ? 'Book deleted.' : deleting.length + ' books deleted.')
+    } catch (cause) {
+      if (deleting !== 'library' && deleting.length > 1) await reload().catch(() => {})
+      setModalError(errorMessage(cause))
+    }
     finally { setBusy(false) }
   }
 
@@ -253,12 +434,19 @@ function Workspace({ session }: { session: Session | null }) {
 
   const theme = prefs.theme
   const setTheme = (value: Preferences['theme']) => void setPreferences({ theme: value })
-  const themeIcon = theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />
-  const label = page?.label ?? 'All Books'
-  const descriptions = { all: 'Your personal reading library.', reading: 'Books you have open right now.', want: 'Books you’re saving for later.', finished: 'Your reading history, across the years.' }
   const years = [...new Set(entries.flatMap(item => item.finished_year == null ? [] : [item.finished_year]))].sort((a, b) => b - a)
 
+  const groupedByYear = scope === 'finished' && !filters.year &&
+    (prefs.preferred_sort_order === 'added' || prefs.preferred_sort_order === 'finished')
+  const yearGroups = groupedByYear ? [...years, null].map(year => ({
+    year, items: filtered.filter(item => item.finished_year === year),
+  })).filter(group => group.items.length > 0) : []
+  const displayOrder = groupedByYear ? yearGroups.flatMap(group => group.items) : filtered
+
   const grid = (items: Entry[]) => <div className={'books ' + prefs.preferred_library_view}>{items.map((item) => <article key={item.id} className="book-item">
+    <div className="book-selection" data-selected={selected.has(item.id)}>
+      <SelectionCheckbox label={'Select ' + item.book.title} ids={[item.id]} selected={selected} disabled={busy} toggle={([id], extend) => selectBook(id, extend)} />
+    </div>
     <a className="book-cover-link" href={'#book/' + item.id} aria-label={'Open ' + item.book.title}><Cover book={item.book} index={entries.indexOf(item)} /></a>
     <div className="book-text"><a className="book-title" href={'#book/' + item.id}>{item.book.title}</a>{item.book.authors.length > 0 && <div className="book-author">{item.book.authors.join(', ')}</div>}</div>
     <div className="book-status"><StatusSelect value={item.status} onChange={status => statusChange(item, status)} /></div>
@@ -266,10 +454,16 @@ function Workspace({ session }: { session: Session | null }) {
     <div className="book-rating"><Stars rating={item.rating} /></div>
     <div className="book-menu"><Menu trigger={<MoreHorizontal size={19} />} label={'Actions for ' + item.book.title}>
       <MenuItem className="menu-item" onSelect={() => { window.location.hash = 'book/' + item.id }}>Open details</MenuItem>
+      <MenuItem className="menu-item" onSelect={() => setReviewingBook(item)}>Sync book details</MenuItem>
       <MenuSeparator className="menu-separator" />
-      <MenuItem className="menu-item danger-text" onSelect={() => askDelete(item)}>Delete book</MenuItem>
+      <MenuItem className="menu-item danger-text" onSelect={() => askDelete([item])}>Delete book</MenuItem>
     </Menu></div>
   </article>)}</div>
+
+  const compactJobActivity = <>
+    {importStatus && <JobActivity status={importStatus} icon={FileUp} compact open={() => setOpenJob('import')} />}
+    {metadataStatus && <JobActivity status={metadataStatus} collapsedLabel="Sync" compact open={() => setOpenJob('metadata')} />}
+  </>
 
   return <div className={'workspace ' + (collapsed ? 'collapsed' : '')}>
     <Theme value={theme} />
@@ -278,31 +472,79 @@ function Workspace({ session }: { session: Session | null }) {
         localStorage.setItem('folio-sidebar', collapsed ? 'expanded' : 'collapsed'); setCollapsed(!collapsed)
       }}>{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</Button></div>
       <nav aria-label="Library navigation">
-        <span className="nav-label">Library</span>
-        {navigation.map(({ page, label, icon: Icon }) => <a key={page} className={'nav-item ' + (page === 'settings' ? 'settings-link ' : '') + ((page === route || (page === 'all' && !!entry)) ? 'active' : '')} href={'#' + page} title={label} aria-current={page === route ? 'page' : undefined}><Icon size={18} strokeWidth={1.7} /><span>{label}</span></a>)}
+        <a className={'nav-item ' + (route !== 'settings' ? 'active' : '')} href="#all" title="Library" aria-label="Library" aria-current={route !== 'settings' ? 'page' : undefined}><LibraryBig size={18} strokeWidth={1.7} /><span>Library</span></a>
       </nav>
       <div className="sidebar-bottom">
-        {!session && <div className="demo-marker"><span /> <span>Local demo</span></div>}
+        {(importStatus || metadataStatus) && <div className="sidebar-jobs">{compactJobActivity}</div>}
         <div className="account-row"><a className="account" href="#settings" title={session?.user.email ?? 'Demo account'}><span className="avatar"><UserRound size={16} /></span><span>{session?.user.email ?? 'Demo account'}</span></a>
-          <Menu trigger={themeIcon} label="Theme">{(['light', 'dark', 'system'] as const).map(value => <MenuItem className="menu-item" key={value} onSelect={() => setTheme(value)}>{theme === value && <Check size={15} />}{value[0].toUpperCase() + value.slice(1)}</MenuItem>)}</Menu>
         </div>
       </div>
     </aside>
-    <header className="mobile-header"><Brand /><Button size="icon" variant="ghost" aria-label={mobileMenu ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenu} onClick={() => setMobileMenu(!mobileMenu)}><MenuIcon size={23} /></Button></header>
-    {mobileMenu && <nav className="mobile-menu" aria-label="Mobile library navigation">{navigation.map(({ page, label, icon: Icon }) => <a key={page} className={'nav-item ' + (page === route ? 'active' : '')} href={'#' + page} onClick={() => setMobileMenu(false)}><Icon size={18} />{label}</a>)}</nav>}
+    <header className="mobile-header"><Brand />{(importStatus || metadataStatus) && <div className="mobile-jobs">{compactJobActivity}</div>}</header>
     <main className="main-content">
       {error && <p role="alert" className="error banner">{error} <Button variant="ghost" onClick={() => setError('')}>Dismiss</Button></p>}
       {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <div role="alert" className="empty"><p>{loadError}</p><Button onClick={() => void initialize()}>Retry</Button></div> :
         route === 'settings' ? <div className="settings-page">
           <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
           <section><h2>Account</h2><p className="muted">{session ? session.user.email : 'Local demo. Your changes are stored in this browser.'}</p>{session && <Button onClick={() => void signOut()}><LogOut size={16} /> Sign out</Button>}</section>
-          <section><h2>Appearance</h2><label className="theme-setting">Theme<Select value={theme} onChange={e => setTheme(e.target.value as Preferences['theme'])}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></label></section>
-          <section><h2>Reading data</h2><div className="settings-actions"><Button onClick={() => setDialog('import')}><FileUp size={16} /> Import reading list</Button><Button onClick={() => void copyContext()}>Copy reading context</Button></div></section>
-          <section><h2>Export library</h2><div className="settings-actions">{(['md', 'json', 'csv'] as const).map((format, i) => <Button key={format} onClick={() => download(format)}><Download size={15} />{['Markdown', 'JSON', 'CSV'][i]}</Button>)}</div></section>
-        </div> : entry ? <BookDetail key={entry.id} entry={entry} back={() => { window.location.hash = 'all' }} remove={() => askDelete(entry)} editBook={async book => { await store.updateBook(entry.book_id, book); await saveRefresh() }} updateReading={reading => updateReading(entry, reading)} /> :
+          <section>
+            <div className="settings-data-row settings-standalone-row">
+              <div><h2>Appearance</h2><p>Choose a light or dark theme, or follow your system setting.</p></div>
+              <Select aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value as Preferences['theme'])}>
+                <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+              </Select>
+            </div>
+          </section>
+          <section>
+            <h2>Reading data</h2>
+            <div className="settings-data-rows">
+              <div className="settings-data-row">
+                <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
+                <Button onClick={startImport}><FileUp size={16} /> {importing ? 'Open import' : 'Import library'}</Button>
+              </div>
+              <div className="settings-data-row">
+                <div><h3>Sync book details</h3><p>Fill in missing covers and book information from Open Library.</p></div>
+                {!metadataStatus && <Button disabled={!enriching && !entries.some(item => needsBookMetadata(item.book))}
+                  onClick={() => startMetadata(entries.filter(item => needsBookMetadata(item.book)))}>
+                  <RefreshCw size={16} /> Sync
+                </Button>}
+                {metadataStatus && <div className="settings-data-status">
+                  <JobActivity status={metadataStatus} open={() => setOpenJob('metadata')} />
+                </div>}
+              </div>
+            </div>
+          </section>
+          {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={FileUp} open={() => setOpenJob('import')} /></section>}
+          <section>
+            <h2>Export library</h2>
+            <div className="settings-data-rows">
+              <div className="settings-data-row">
+                <div><h3>Export</h3><p>Save a copy of your books and reading history.</p></div>
+                <Menu trigger={<><Download size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
+                  <MenuItem className="menu-item" onSelect={() => download('md')}>Markdown</MenuItem>
+                  <MenuItem className="menu-item" onSelect={() => download('json')}>JSON</MenuItem>
+                  <MenuItem className="menu-item" onSelect={() => download('csv')}>CSV</MenuItem>
+                </Menu>
+              </div>
+              <div className="settings-data-row">
+                <div><h3>Reading context</h3><p>Copy a short Markdown summary of titles, authors, and ratings for pasting elsewhere.</p></div>
+                <Button onClick={() => void copyContext()}><Copy size={16} /> Copy context</Button>
+              </div>
+            </div>
+          </section>
+          <section>
+            <div className="settings-data-row settings-standalone-row">
+              <div><h2>Delete library</h2><p>Permanently remove all books, notes, ratings, and reading history. Your account and preferences stay intact.</p></div>
+              <Button className="danger-text" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
+            </div>
+          </section>
+        </div> : entry ? <BookDetail key={entry.id} entry={entry} back={() => { window.location.hash = 'all' }} remove={() => askDelete([entry])} editBook={async book => { await store.updateBook(entry.book_id, book); await saveRefresh() }} updateReading={reading => updateReading(entry, reading)} /> :
         route.startsWith('book/') ? <div className="empty"><h2>Book not found</h2><a className="button" href="#all">Back to library</a></div> :
         <>
-          <header className="page-heading"><div><h1>{label}</h1><p>{descriptions[scope || 'all']}</p></div><Button variant="primary" className="add-button" onClick={() => setDialog('add')}><Plus size={18} /> Add Book</Button></header>
+          <header className="page-heading"><h1>Library</h1><Button variant="primary" className="add-button" onClick={() => setDialog('add')}><Plus size={18} /> Add Book</Button></header>
+          <nav className="library-views" aria-label="Reading views">
+            {libraryViews.map(({ page, label }) => <a key={page} href={'#' + page} aria-current={view.page === page ? 'page' : undefined}>{label}</a>)}
+          </nav>
           <div className="toolbar">
             <label className="search-field"><Search size={17} /><input type="search" aria-label="Search library" placeholder="Search your library…" value={filters.query} onChange={e => setFilters({ ...filters, query: e.target.value })} /></label>
             <Button className={filterCount ? 'selected' : ''} onClick={() => setDialog('filters')}><SlidersHorizontal size={16} /> Filters{filterCount > 0 && <span className="filter-count">{filterCount}</span>}</Button>
@@ -310,18 +552,47 @@ function Workspace({ session }: { session: Session | null }) {
             <div className="view-toggle" aria-label="Library view" role="group">{([['grid', Grid2X2], ['list', List]] as const).map(([view, Icon]) => <Button size="icon" variant="ghost" key={view} aria-label={view === 'grid' ? 'Grid view' : 'List view'} aria-pressed={prefs.preferred_library_view === view} onClick={() => void setPreferences({ preferred_library_view: view })}><Icon size={17} /></Button>)}</div></div>
           </div>
           <div className="collection-heading"><span>{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span>{(filterCount > 0 || filters.query) && <Button variant="ghost" onClick={() => setFilters(emptyFilters)}>Clear filters</Button>}{scope === 'finished' && <Select aria-label="Reading history year" value={filters.year} onChange={e => setFilters({ ...filters, year: e.target.value })}><option value="">All years</option>{years.map(year => <option key={year} value={year}>{year}</option>)}<option value="unknown">Unknown year</option></Select>}</div>
-          {!filtered.length ? <div className="empty"><BookOpen size={29} strokeWidth={1.4} /><h2>{filters.query || filterCount ? 'No matching books' : entries.length ? 'No books here yet' : 'Your library is empty'}</h2><p className="muted">{filters.query || filterCount ? 'Try a different search or clear your filters.' : 'Add a book or bring in your reading list.'}</p>{!(filters.query || filterCount) && <div className="actions"><Button variant="primary" onClick={() => setDialog('add')}><Plus size={17} /> Add Book</Button><Button onClick={() => setDialog('import')}>Import list</Button></div>}</div> : scope === 'finished' && !filters.year && (prefs.preferred_sort_order === 'added' || prefs.preferred_sort_order === 'finished') ? <div className="year-groups">{[...years.map(String), 'unknown'].map(year => {
-            const items = filtered.filter(item => year === 'unknown' ? item.finished_year === null : String(item.finished_year) === year)
-            return items.length ? <section key={year}><h2>{year === 'unknown' ? 'Unknown year' : year}</h2>{grid(items)}</section> : null
-          })}</div> : grid(filtered)}
+          {selectedBooks.length > 0 && <div className="library-selection" role="group" aria-label="Bulk actions for selected books">
+              <span role="status" className="muted">{selectedBooks.length} selected</span>
+              <Select aria-label="Change status for selected books" value="" disabled={busy || !selectedBooks.length} onChange={e => {
+                if (e.target.value) void changeSelectedStatus(e.target.value as Status)
+              }}><option value="">Set reading status</option>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value} disabled={selectedBooks.every(item => item.status === value)}>{label}</option>)}</Select>
+              <Menu trigger={<MoreHorizontal size={19} />} label="More bulk actions" disabled={busy}>
+                {(Object.keys(readingEdits) as ReadingEdit[]).map(field => {
+                  const { label, icon: Icon } = readingEdits[field]
+                  return <MenuItem key={field} className="menu-item" disabled={field === 'completion' && !selectedBooks.some(item => item.status === 'finished')} onSelect={() => openReadingEdit(field)}>
+                    <Icon size={16} />{label}
+                  </MenuItem>
+                })}
+                <MenuItem className="menu-item" onSelect={() => startMetadata(selectedBooks)}>Sync book details</MenuItem>
+                <MenuSeparator className="menu-separator" />
+                <MenuItem className="menu-item danger-text" onSelect={() => askDelete(selectedBooks)}><Trash2 size={16} />Delete selected</MenuItem>
+              </Menu>
+              <Button size="icon" variant="ghost" aria-label="Clear selection" title="Clear selection" disabled={busy} onClick={clearSelection}><X size={19} /></Button>
+          </div>}
+          {!filtered.length ? <div className="empty"><BookOpen size={29} strokeWidth={1.4} /><h2>{filters.query || filterCount ? 'No matching books' : entries.length ? 'No books here yet' : 'Your library is empty'}</h2><p className="muted">{filters.query || filterCount ? 'Try a different search or clear your filters.' : 'Add a book or bring in your reading list.'}</p>{!(filters.query || filterCount) && <div className="actions"><Button variant="primary" onClick={() => setDialog('add')}><Plus size={17} /> Add Book</Button><Button onClick={startImport}>Import list</Button></div>}</div> : groupedByYear ? <div className="year-groups">{yearGroups.map(({ year, items }) => (
+            <section key={year ?? 'unknown'}><h2>{year ?? 'Unknown year'}</h2>{grid(items)}</section>
+          ))}</div> : grid(filtered)}
         </>}
     </main>
     {notice && <div role="status" className="toast"><Check size={17} /> {notice}</div>}
     {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); setNotice('Book added to your library.') }} close={() => setDialog(null)} />}
-    {dialog === 'import' && <ImportBooks entries={entries} add={add} close={() => setDialog(null)} />}
+    {reviewingBook && <EnrichBooks key={reviewingBook.id} entries={[reviewingBook]} initialReview={reviewingBook} account={account}
+      save={saveBookMetadata} onHistoryChange={updateSyncHistory} open close={() => setReviewingBook(null)} />}
+    {enriching && <EnrichBooks entries={enriching} account={account} save={saveBookMetadata} onHistoryChange={updateSyncHistory} open={openJob === 'metadata'}
+      report={setMetadataStatus} background={() => setOpenJob(null)}
+      close={() => { setOpenJob(null); setMetadataStatus(null); setEnriching(null) }} />}
+    {importing && <ImportBooks entries={entries} add={add} open={openJob === 'import'}
+      report={setImportStatus} background={() => setOpenJob(null)}
+      close={() => { setOpenJob(null); setImportStatus(null); setImporting(false) }} />}
     {dialog === 'filters' && <Modal title="Filter library" description="Combine filters to narrow your library." close={() => setDialog(null)}>
       <div className="form-fields">
         {!scope && <label>Reading status<Select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value as Status | '' })}><option value="">Any status</option>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></label>}
+        <label className="filter-review">
+          <input className="selection-checkbox" type="checkbox" checked={filters.needsReview}
+            onChange={event => setFilters({ ...filters, needsReview: event.target.checked })} />
+          Needs review
+        </label>
         {(['author', 'genre', 'year', 'rating'] as const).map((field, i) => {
           const options = [
             [...new Set(entries.flatMap(item => item.book.authors))].sort().map(a => [a, a]),
@@ -333,12 +604,37 @@ function Workspace({ session }: { session: Session | null }) {
         })}
       </div><div className="actions"><Button onClick={() => setFilters({ ...emptyFilters, query: filters.query })}>Clear filters</Button><Button variant="primary" onClick={() => setDialog(null)}>Show {filtered.length} {filtered.length === 1 ? 'book' : 'books'}</Button></div>
     </Modal>}
-    {finish && <Modal title="Mark as finished" description={finish.entry.book.title} close={() => { if (!busy) setFinish(null) }}><form className="form-fields" onSubmit={saveFinish}>
+    {finish && <Modal title="Mark as finished" description={finish.items.length === 1 ? finish.items[0].book.title : 'Set a completion date or year for ' + finish.items.length + ' books.'} close={() => { if (!busy) setFinish(null) }}><form className="form-fields" onSubmit={saveFinish}>
       <Completion reading={finish.reading} change={patch => setFinish({ ...finish, reading: { ...finish.reading, ...patch } })} />
       {modalError && <p role="alert" className="error">{modalError}</p>}
       <div className="actions"><Button onClick={() => setFinish(null)} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Mark finished'}</Button></div>
     </form></Modal>}
-    {deleting && <ConfirmDelete title={deleting.book.title} busy={busy} error={modalError} close={() => setDeleting(null)} confirm={() => void remove()} />}
+    {bulkEdit && <Modal title={readingEdits[bulkEdit.field].label}
+      description={'Applies to ' + bulkEdit.items.length + (bulkEdit.field === 'completion' ? ' selected finished' : ' selected') + (bulkEdit.items.length === 1 ? ' book.' : ' books.')}
+      close={() => { if (!busy) setBulkEdit(null) }}>
+      <form className="form-fields" onSubmit={e => { e.preventDefault(); void saveReadingEdit() }}>
+        {bulkEdit.field === 'started' && <label>Date started<input type="date" min="0001-01-01" max="9999-12-31" value={bulkEdit.reading.started_at ?? ''} onChange={e => changeReadingEdit({ started_at: e.target.value || null })} /></label>}
+        {bulkEdit.field === 'completion' && <Completion reading={bulkEdit.reading} change={changeReadingEdit} />}
+        {bulkEdit.field === 'rating' && <label>Rating<Select value={bulkEdit.reading.rating ?? ''} onChange={e => changeReadingEdit({ rating: Number(e.target.value) || null })}>
+          <option value="">Choose a rating</option>
+          {[1, 2, 3, 4, 5].map(rating => <option key={rating} value={rating}>{rating} {rating === 1 ? 'star' : 'stars'}</option>)}
+        </Select></label>}
+        {modalError && <p role="alert" className="error">{modalError}</p>}
+        <div className="actions">
+          <Button disabled={busy} onClick={() => setBulkEdit(null)}>Cancel</Button>
+          <Button disabled={busy} onClick={() => void saveReadingEdit(true)}>{bulkEdit.field === 'rating' ? 'Clear rating' : 'Clear date'}</Button>
+          <Button variant="primary" type="submit" disabled={busy || (bulkEdit.field === 'started' ? !bulkEdit.reading.started_at : bulkEdit.field === 'rating' ? !bulkEdit.reading.rating : !bulkEdit.reading.finished_year)}>
+            {busy ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
+      </form>
+    </Modal>}
+    {deleting && <ConfirmDelete
+      title={deleting === 'library' ? 'Delete your entire library?' : deleting.length === 1 ? 'Delete book?' : 'Delete ' + deleting.length + ' books?'}
+      description={deleting === 'library' ? 'This permanently deletes every book and all reading history, notes, and ratings. This action cannot be undone.' : deleting.length === 1 ? 'Remove ' + deleting[0].book.title + ' and its reading information from your library.' : 'Permanently remove the selected books and their reading information.'}
+      action={deleting === 'library' ? 'Delete library' : deleting.length === 1 ? 'Delete book' : 'Delete books'}
+      busy={busy} error={modalError} close={() => setDeleting(null)} confirm={() => void remove()}
+    />}
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
     <div className="mobile-bar"><a href="#all"><LibraryBig size={20} />Library</a><button type="button" onClick={() => setDialog('add')}><Plus size={20} />Add book</button><a href="#settings"><Settings size={20} />Settings</a></div>
   </div>

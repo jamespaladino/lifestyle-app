@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blankBook, blankReading, changeStatus, duplicate, emptyFilters, localToday, selectLibrary, type Entry, type Status } from '../src/library'
-import { exportCsv, exportJson, exportMarkdown, importValues, parseMarkdown, splitAuthors } from '../src/markdown'
+import { exportCsv, exportJson, exportMarkdown, importIssues, importValues, parseMarkdown, splitAuthors } from '../src/markdown'
 import { confidentMatch } from '../src/open-library'
 import excerpt from './fixtures/reading-list.md?raw'
 
@@ -30,6 +30,16 @@ describe('reading-list import', () => {
     expect(rows[0]).toMatchObject({ title: 'Learning by Doing', status: 'dnf' })
     expect(importValues(rows[0]).book.authors).toEqual(['A. Ng', 'B. Lee'])
     expect(rows[1]).toMatchObject({ status: 'finished', year: '2012' })
+  })
+
+  it('identifies missing statuses and rejects invalid completion years only for finished books', () => {
+    const [row] = parseMarkdown(excerpt)
+    expect(importIssues(row)).toEqual(['Choose a reading status.'])
+    expect(importIssues({ ...row, status: 'finished', title: '', year: '10000' })).toEqual([
+      'Enter a title.', 'Enter a completion year from 1 to 9999.',
+    ])
+    expect(importIssues({ ...row, status: 'want', year: '10000' })).toEqual([])
+    expect(importIssues({ ...row, status: 'finished', year: '' })).toEqual([])
   })
 
   it('keeps an explicitly recorded completion date on Markdown reimport', () => {
