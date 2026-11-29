@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "Folio — Personal Library",
+  "short_name": "Folio",
+  "description": "Your personal reading library.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#334638"
+}

@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import { blankBook, blankReading, changeStatus, duplicate, emptyFilters, localToday, selectLibrary, type Entry, type Status } from '../src/library'
+import { exportCsv, exportJson, exportMarkdown, importValues, parseMarkdown, splitAuthors } from '../src/markdown'
+import { confidentMatch } from '../src/open-library'
+import excerpt from './fixtures/reading-list.md?raw'
+
+function entry(title: string, status: Status, year: number | null = null): Entry {
+  const date = '2026-01-01T00:00:00Z'
+  return {
+    ...blankReading, id: title, book_id: title, status, finished_year: year, created_at: date, updated_at: date,
+    book: { ...blankBook, id: title, title, authors: ['Jane Austen'], genres: ['Fiction'], created_at: date, updated_at: date },
+  }
+}
+
+describe('reading-list import', () => {
+  it('preserves ambiguous section years and asks for status', () => {
+    const rows = parseMarkdown(excerpt)
+    expect(rows).toHaveLength(6)
+    expect(rows[0]).toMatchObject({ title: 'On Killing', authors: 'Lt. Col. Dave Grossman', year: '2026', status: '', section: 'Up Next / 2026' })
+    expect(splitAuthors(rows[1].authors)).toEqual(['Bruder', 'Cohn', 'Olnek', 'Pollack', 'Previto', 'Zigler'])
+    expect(rows[2]).toMatchObject({ year: '2025', status: '' })
+    expect(importValues(rows[4]).reading).toMatchObject({ status: 'finished', finished_year: null, finished_at: null })
+    expect(importValues({ ...rows[0], status: 'finished' }).reading).toMatchObject({ finished_year: 2026, finished_at: null })
+    expect(importValues({ ...rows[0], status: 'want' }).reading.finished_year).toBeNull()
+  })
+
+  it('handles bullets, checkboxes, emphasis, multiple authors, and fenced text', () => {
+    const rows = parseMarkdown('## Did not finish\n~~~\n- Ignore me\n~~~\n* [x] **Learning by Doing** — A. Ng & B. Lee\n## Finished\n### 2012\n2) Next – C. Quinn')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ title: 'Learning by Doing', status: 'dnf' })
+    expect(importValues(rows[0]).book.authors).toEqual(['A. Ng', 'B. Lee'])
+    expect(rows[1]).toMatchObject({ status: 'finished', year: '2012' })
+  })
+
+  it('keeps an explicitly recorded completion date on Markdown reimport', () => {
+    const book = { ...entry('Persuasion', 'finished', 2026), finished_at: '2026-02-17' }
+    expect(importValues(parseMarkdown(exportMarkdown([book]))[0]).reading.finished_at).toBe('2026-02-17')
+  })
+})
+
+describe('matching and duplication', () => {
+  it('matches work IDs across editions and normalizes ISBN-10 to ISBN-13', () => {
+    expect(duplicate({ ...blankBook, external_id: 'OL123W', external_source: 'open_library', isbn: '123' },
+      { ...blankBook, external_id: 'OL123W', external_source: 'open_library', isbn: '456' })).toBe(true)
+    expect(duplicate({ ...blankBook, isbn: '0-306-40615-2' }, { ...blankBook, isbn: '9780306406157' })).toBe(true)
+  })
+  it('normalizes diacritics and author initials while distinguishing homonymous titles', () => {
+    const book = { ...blankBook, title: 'L’Étranger', authors: ['Albert Camus'] }
+    expect(duplicate(book, { ...book, title: 'L Etranger', authors: ['A. Camus'] })).toBe(true)
+    expect(duplicate(book, { ...book, authors: ['Another Author'] })).toBe(false)
+  })
+  it('requires an unambiguous match with authors for automatic enrichment', () => {
+    const book = entry('Persuasion', 'want').book
+    expect(confidentMatch(book, [{ book }])).toEqual({ book })
+    expect(confidentMatch(book, [{ book }, { book }])).toBeUndefined()
+    expect(confidentMatch({ ...book, authors: [] }, [{ book }])).toBeUndefined()
+  })
+})
+
+describe('library selection and completion', () => {
+  it('combines text, status, author, genre, year, and rating', () => {
+    const target = { ...entry('Pride and Prejudice', 'finished', 2025), rating: 5 }
+    const results = selectLibrary([target, entry('Pride and Prejudice', 'want')], {
+      ...emptyFilters, query: 'prejudice austen', status: 'finished', author: 'Jane Austen', genre: 'Fiction', year: '2025', rating: '5',
+    })
+    expect(results).toEqual([target])
+  })
+  it('sorts dated and year-only completions and filters unknown years', () => {
+    const unknown = entry('Emma', 'finished')
+    const earlier = entry('Persuasion', 'finished', 2024)
+    const latest = entry('Northanger Abbey', 'finished', 2025)
+    expect(selectLibrary([earlier, unknown, latest], emptyFilters, 'finished')).toEqual([latest, earlier, unknown])
+    expect(selectLibrary([earlier, unknown, latest], { ...emptyFilters, year: 'unknown' })).toEqual([unknown])
+  })
+  it('defaults newly finished books to the local date', () => {
+    expect(changeStatus(blankReading, 'finished')).toMatchObject({ finished_at: localToday(), finished_year: Number(localToday().slice(0, 4)) })
+  })
+})
+
+describe('export', () => {
+  it('groups Markdown by status and year with an unknown-year section', () => {
+    const data = [entry('Emma', 'reading'), entry('Persuasion', 'finished', 2025), entry('Mansfield Park', 'finished')]
+    expect(exportMarkdown(data)).toContain('## Finished\n\n### 2025\n\n- Persuasion — Jane Austen')
+    expect(exportMarkdown(data)).toContain('### Unknown year\n\n- Mansfield Park')
+  })
+  it('retains IDs, metadata and notes in JSON', () => {
+    const items = [{ ...entry('Emma', 'reading'), notes: 'first\nsecond' }]
+    expect(JSON.parse(exportJson(items))).toEqual({ version: 1, library: items })
+  })
+  it('escapes quotes, preserves newlines, and neutralizes spreadsheet formulas in CSV', () => {
+    const book = { ...entry('Title, "Subtitle"', 'want'), notes: '=1+1\nsecond line' }
+    const csv = exportCsv([book])
+    expect(csv).toContain('"Title, ""Subtitle"""')
+    expect(csv).toContain('"\'=1+1\nsecond line"')
+  })
+})

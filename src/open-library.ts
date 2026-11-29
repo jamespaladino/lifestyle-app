@@ -1,0 +1,79 @@
+import { blankBook, duplicate, normalize, type Metadata } from './library'
+
+type Document = {
+  key: string; title: string; subtitle?: string; author_name?: string[]; first_publish_year?: number
+  cover_i?: number; isbn?: string[]; edition_key?: string[]; number_of_pages_median?: number
+}
+type Work = { description?: string | { value?: string }; subjects?: string[]; covers?: number[] }
+type Edition = { number_of_pages?: number; isbn_13?: string[]; isbn_10?: string[] }
+export type Result = { book: Metadata; edition?: string }
+
+const origin = 'https://openlibrary.org'
+const fields = 'key,title,subtitle,author_name,first_publish_year,cover_i,isbn,edition_key,number_of_pages_median'
+const searches = new Map<string, Result[]>()
+const details = new Map<string, Metadata>()
+
+function cache<T>(map: Map<string, T>, key: string, value: T) {
+  if (map.size >= 150) map.delete(map.keys().next().value!)
+  map.set(key, value)
+  return value
+}
+
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const timeout = AbortSignal.timeout(12000)
+  const abort = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const response = await fetch(origin + path, { signal: abort })
+  if (!response.ok) throw new Error('Open Library is temporarily unavailable. Try again or enter the book manually.')
+  return response.json() as Promise<T>
+}
+
+export async function searchBooks(query: string, signal?: AbortSignal): Promise<Result[]> {
+  const input = query.trim().replace(/\s+/g, ' ')
+  const key = input.toLowerCase()
+  const existing = searches.get(key)
+  if (existing) return existing
+  const isbn = input.replace(/[\s-]/g, '')
+  const params = new URLSearchParams({ fields, limit: '12' })
+  if (/^(?:\d{9}[\dXx]|\d{13})$/.test(isbn)) params.set('isbn', isbn)
+  else params.set('q', input)
+  const data = await get<{ docs: Document[] }>('/search.json?' + params, signal)
+  return cache(searches, key, (data.docs ?? []).filter(doc => doc.key && doc.title).map(doc => ({
+    book: { ...blankBook, external_source: 'open_library', external_id: doc.key.split('/').at(-1) ?? null,
+      title: doc.title, subtitle: doc.subtitle ?? null, authors: doc.author_name ?? [], publication_year: doc.first_publish_year ?? null,
+      isbn: params.has('isbn') ? isbn : doc.isbn?.[0] ?? null, page_count: doc.number_of_pages_median ?? null,
+      cover_url: doc.cover_i ? cover(doc.cover_i) : null },
+    edition: params.has('isbn') ? undefined : doc.edition_key?.[0],
+  })))
+}
+
+function cover(id: number) {
+  return 'https://covers.openlibrary.org/b/id/' + id + '-L.jpg?default=false'
+}
+
+export async function bookDetails(result: Result, signal?: AbortSignal): Promise<Metadata> {
+  const { book, edition } = result
+  if (!book.external_id) return book
+  const key = [book.external_id, edition, book.isbn].join(':')
+  const existing = details.get(key)
+  if (existing) return existing
+  const [workResponse, editionResponse] = await Promise.allSettled([
+    get<Work>('/works/' + encodeURIComponent(book.external_id) + '.json', signal),
+    edition ? get<Edition>('/books/' + encodeURIComponent(edition) + '.json', signal) : Promise.resolve(undefined),
+  ])
+  if (workResponse.status === 'rejected') throw workResponse.reason
+  const work = workResponse.value
+  const editionData = editionResponse.status === 'fulfilled' ? editionResponse.value : undefined
+  const subjects = [...new Set(work.subjects ?? [])]
+  const genres = subjects.filter(subject => /^(?:fiction|history|biography|poetry|philosophy|fantasy|science fiction|psychology|memoir|drama|mystery|romance|essays|travel|science|classics|literature)$/i.test(subject))
+  const coverId = work.covers?.find(id => id > 0)
+  return cache(details, key, { ...book, description: typeof work.description === 'string' ? work.description : work.description?.value ?? null,
+    subjects, genres, cover_url: book.cover_url ?? (coverId ? cover(coverId) : null),
+    page_count: editionData?.number_of_pages || book.page_count,
+    isbn: editionData?.isbn_13?.[0] ?? editionData?.isbn_10?.[0] ?? book.isbn })
+}
+
+export function confidentMatch(book: Metadata, results: Result[]) {
+  const matches = results.filter(result => book.authors.length && result.book.authors.length &&
+    normalize(book.title) === normalize(result.book.title) && duplicate(book, result.book))
+  return matches.length === 1 ? matches[0] : undefined
+}
