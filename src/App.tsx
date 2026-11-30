@@ -1,5 +1,7 @@
-import { BookOpen, Calendar, CalendarCheck, Check, ChevronDown, Copy, Download, Eye, FileUp, Grid2X2, LibraryBig, List, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, RefreshCw, Search, Settings, SlidersHorizontal, Star, Trash2, UserRound, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { AISettings } from './components/ai-settings'
+import { localConversations, useConversations, type AISession } from './ai/storage'
+import { BookOpen, Calendar, CalendarCheck, Check, ChevronDown, Compass, Copy, Download, Eye, FileUp, Grid2X2, LibraryBig, List, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, RefreshCw, Search, Settings, SlidersHorizontal, Star, Trash2, UserRound, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Filters, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
 import { createSyncHistory, needsSyncReview } from './book-sync-history'
@@ -26,6 +28,8 @@ const readingEdits = {
   rating: { label: 'Rating', icon: Star },
 }
 type ReadingEdit = keyof typeof readingEdits
+
+const Discover = lazy(() => import('./components/discover').then(module => ({ default: module.Discover })))
 
 function useRoute() {
   const get = () => window.location.hash.slice(1) || 'all'
@@ -138,6 +142,9 @@ function JobActivity({ status, icon: Icon, collapsedLabel, open, compact = false
 function Workspace({ session }: { session: Session | null }) {
   const store = useMemo(() => createStore(session?.user.id), [session?.user.id])
   const account = session?.user.id ?? 'demo'
+  const conversationStore = useMemo(() => localConversations(account), [account])
+  const { preferences: aiPreferences } = useConversations(conversationStore)
+  const [aiSession, setAISession] = useState<AISession>({})
   const syncHistory = useMemo(() => createSyncHistory(account), [account])
   const [, setSyncHistoryVersion] = useState(0)
   const updateSyncHistory = useCallback(() => setSyncHistoryVersion(version => version + 1), [])
@@ -166,6 +173,9 @@ function Workspace({ session }: { session: Session | null }) {
   const [selected, setSelected] = useState(() => new Set<string>())
   const selectionAnchor = useRef<string | null>(null)
   const route = useRoute()
+  const isDiscover = route === 'discover' || route.startsWith('discover/book/')
+  const attachedEntry = isDiscover && route.startsWith('discover/book/')
+    ? entries.find(item => item.id === route.slice('discover/book/'.length)) : undefined
   const view = libraryViews.find(item => item.page === route) ?? libraryViews[0]
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
   const scope = view.page === 'all' ? '' : view.page
@@ -471,8 +481,9 @@ function Workspace({ session }: { session: Session | null }) {
       <div className="sidebar-top"><Brand /><Button size="icon" variant="ghost" className="collapse-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} onClick={() => {
         localStorage.setItem('folio-sidebar', collapsed ? 'expanded' : 'collapsed'); setCollapsed(!collapsed)
       }}>{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</Button></div>
-      <nav aria-label="Library navigation">
-        <a className={'nav-item ' + (route !== 'settings' ? 'active' : '')} href="#all" title="Library" aria-label="Library" aria-current={route !== 'settings' ? 'page' : undefined}><LibraryBig size={18} strokeWidth={1.7} /><span>Library</span></a>
+      <nav aria-label="Primary navigation">
+        <a className={'nav-item ' + (route !== 'settings' && !isDiscover ? 'active' : '')} href="#all" title="Library" aria-label="Library" aria-current={route !== 'settings' && !isDiscover ? 'page' : undefined}><LibraryBig size={18} strokeWidth={1.7} /><span>Library</span></a>
+        <a className={'nav-item ' + (isDiscover ? 'active' : '')} href="#discover" title="Discover" aria-label="Discover" aria-current={isDiscover ? 'page' : undefined}><Compass size={18} strokeWidth={1.7} /><span>Discover</span></a>
       </nav>
       <div className="sidebar-bottom">
         {(importStatus || metadataStatus) && <div className="sidebar-jobs">{compactJobActivity}</div>}
@@ -481,11 +492,18 @@ function Workspace({ session }: { session: Session | null }) {
       </div>
     </aside>
     <header className="mobile-header"><Brand />{(importStatus || metadataStatus) && <div className="mobile-jobs">{compactJobActivity}</div>}</header>
-    <main className="main-content">
+    <main className={'main-content' + (isDiscover ? ' discover-main' : '')}>
       {error && <p role="alert" className="error banner">{error} <Button variant="ghost" onClick={() => setError('')}>Dismiss</Button></p>}
       {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <div role="alert" className="empty"><p>{loadError}</p><Button onClick={() => void initialize()}>Retry</Button></div> :
+        isDiscover ? <Suspense fallback={<p role="status" className="muted">Loading Discover…</p>}><Discover key={route} store={conversationStore} session={aiSession} entries={entries}
+          freshEntries={async () => (await store.load()).entries} add={add}
+          initialAttachment={attachedEntry ? { book: attachedEntry.book, entryId: attachedEntry.id } : undefined} /></Suspense> :
         route === 'settings' ? <div className="settings-page">
           <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
+          <AISettings preferences={aiPreferences} session={aiSession} update={patch => {
+            try { conversationStore.update(current => ({ ...current, preferences: { ...current.preferences, ...patch } })) }
+            catch { setError('Could not save AI preferences in this browser.') }
+          }} saveSession={(provider, value) => setAISession(current => ({ ...current, [provider]: value }))} />
           <section><h2>Account</h2><p className="muted">{session ? session.user.email : 'Local demo. Your changes are stored in this browser.'}</p>{session && <Button onClick={() => void signOut()}><LogOut size={16} /> Sign out</Button>}</section>
           <section>
             <div className="settings-data-row settings-standalone-row">
@@ -538,7 +556,7 @@ function Workspace({ session }: { session: Session | null }) {
               <Button className="danger-text" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
             </div>
           </section>
-        </div> : entry ? <BookDetail key={entry.id} entry={entry} back={() => { window.location.hash = 'all' }} remove={() => askDelete([entry])} editBook={async book => { await store.updateBook(entry.book_id, book); await saveRefresh() }} updateReading={reading => updateReading(entry, reading)} /> :
+        </div> : entry ? <BookDetail key={entry.id} entry={entry} discuss={() => { window.location.hash = 'discover/book/' + entry.id }} back={() => { window.location.hash = 'all' }} remove={() => askDelete([entry])} editBook={async book => { await store.updateBook(entry.book_id, book); await saveRefresh() }} updateReading={reading => updateReading(entry, reading)} /> :
         route.startsWith('book/') ? <div className="empty"><h2>Book not found</h2><a className="button" href="#all">Back to library</a></div> :
         <>
           <header className="page-heading"><h1>Library</h1><Button variant="primary" className="add-button" onClick={() => setDialog('add')}><Plus size={18} /> Add Book</Button></header>
@@ -636,6 +654,6 @@ function Workspace({ session }: { session: Session | null }) {
       busy={busy} error={modalError} close={() => setDeleting(null)} confirm={() => void remove()}
     />}
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
-    <div className="mobile-bar"><a href="#all"><LibraryBig size={20} />Library</a><button type="button" onClick={() => setDialog('add')}><Plus size={20} />Add book</button><a href="#settings"><Settings size={20} />Settings</a></div>
+    <div className="mobile-bar"><a href="#all"><LibraryBig size={20} />Library</a><a href="#discover" aria-current={isDiscover ? 'page' : undefined}><Compass size={20} />Discover</a><button type="button" onClick={() => setDialog('add')}><Plus size={20} />Add book</button><a href="#settings"><Settings size={20} />Settings</a></div>
   </div>
 }

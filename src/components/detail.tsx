@@ -1,11 +1,11 @@
-import { ArrowLeft, Pencil, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, MessageCircle, Pencil, Star, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { changeStatus, readingFields, type Entry, type Metadata, type Reading } from '../library'
 import { Completion, errorMessage, MetadataFields, StatusSelect } from './book-forms'
 import { Button, Cover, Modal } from './ui'
 
-export function BookDetail({ entry, back, remove, editBook, updateReading }: {
-  entry: Entry; back: () => void; remove: () => void; editBook: (book: Metadata) => Promise<void>; updateReading: (reading: Partial<Reading>) => Promise<void>
+export function BookDetail({ entry, back, discuss, remove, editBook, updateReading }: {
+  entry: Entry; back: () => void; discuss: () => void; remove: () => void; editBook: (book: Metadata) => Promise<void>; updateReading: (reading: Partial<Reading>) => Promise<void>
 }) {
   const [book, setBook] = useState<Metadata | null>(null)
   const [reading, setReading] = useState(readingFields(entry))
@@ -79,6 +79,7 @@ export function BookDetail({ entry, back, remove, editBook, updateReading }: {
         <div className="detail-metadata">
           {info.description && <p className="preserve-lines">{info.description}</p>}
           <dl>{info.isbn && <div><dt>ISBN</dt><dd>{info.isbn}</dd></div>}{info.page_count && <div><dt>Pages</dt><dd>{info.page_count}</dd></div>}{info.genres.length > 0 && <div><dt>Genres</dt><dd>{info.genres.join(', ')}</dd></div>}{info.subjects.length > 0 && <div><dt>Subjects</dt><dd>{info.subjects.join(', ')}</dd></div>}</dl>
+          <Button onClick={discuss}><MessageCircle size={15} /> Ask AI</Button>
           <Button onClick={() => { setBook(info); setMetadataError('') }}><Pencil size={15} /> Edit book information</Button>
         </div>
         <section className="detail-section">

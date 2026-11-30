@@ -1,6 +1,6 @@
 # Folio
 
-Folio is a personal reading library built with React, TypeScript, Vite, Tailwind CSS, shadcn/ui and Radix primitives, Lucide, Supabase, and Open Library.
+Folio is a personal reading library and AI reading companion built with React, TypeScript, Vite, Tailwind CSS, shadcn/ui and Radix primitives, Lucide, Supabase, and Open Library.
 
 ## Run locally
 
@@ -19,7 +19,44 @@ npm run build
 npm run preview
 ```
 
-The build output is in `dist/`. Serve it over HTTPS for production so clipboard access and secure browser capabilities are available. Book URLs use hash routes, so the static host can serve them without route rewrites. The web manifest provides a foundation for future installability. Offline caching and an install flow are outside Phase 1.
+The build output is in `dist/`. A static host can serve Library and external AI sharing directly, since Folio uses hash routes. In-app AI requires the same-origin Discover API.
+
+## Configure Discover
+
+1. Open **Settings → AI**, choose OpenAI, Anthropic, Google Gemini, or OpenRouter, and enter the provider’s API key.
+2. Select **Test connection** to verify access to the provider’s model catalog. Choose a default model and use **Use as default provider** to switch providers. You can select a different connected provider or model in Discover.
+3. Open **Discover**, ask a question, and use **Library on/off** to inspect or change the context. Personal notes are opt-in. **Ask AI** on a book’s detail page opens Discover with the book attached.
+4. To work with an external AI application, enter a question and select **Share with external AI**. Copy the package, open ChatGPT, Claude, Gemini, or another app, and paste it. You can also copy reading context from Settings.
+
+Provider API usage is billed directly to your provider account. Consumer subscriptions generally exclude API credits. A model may appear in the provider catalog even if your key lacks permission or credits to generate with it. Provider-reported token totals appear when available. Folio sends the recent conversation and a bounded snapshot of enabled reading context for each submitted question.
+
+| Provider | Text model catalog | Interactive recommendations | Optional web search |
+| --- | --- | --- | --- |
+| OpenAI | OpenAI model API | Tool-capable models | Supported Responses API models |
+| Anthropic | Anthropic model API | Tool-capable models | Supported Claude models with provider access |
+| Google Gemini | Gemini model API | Tool-capable models | Supported Gemini models through Google grounding |
+| OpenRouter | Models available to the user | Models advertising tool support | Unavailable in this release |
+
+Folio uses Vercel AI SDK Core on the server with provider adapters. [Vercel AI SDK streaming and tools](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-text) · [OpenRouter adapter](https://ai-sdk.dev/providers/community-providers/openrouter)
+
+Web search is off by default. Search and structured recommendation cards are used on separate Gemini turns due to differing support for combining grounding with custom tools. Recommendation cards validate model-provided book data and look up titles and authors through Open Library. Choose a result when the match is ambiguous. Library and external sharing work with zero AI credentials.
+
+### Credentials and deployment
+
+Keys pasted into Settings live in the current tab’s application memory and clear on reload or removal. The browser sends the key in an Authorization header to Folio’s same-origin server, which forwards requests to the selected provider. Keys are excluded from conversation records, conversation context, library exports, and frontend build configuration. The session key is accessible within the running page, so serve trusted code and use HTTPS for both the UI and API in a hosted environment. Proxy and request instrumentation should redact Authorization headers and avoid logging request bodies.
+
+For personal development, the optional `FOLIO_*_API_KEY` values in [`.env.example`](.env.example) can be set in `.env.local`. They are available for direct loopback connections to `npm run dev` and `npm run preview`. Select **Test connection** without entering a key to use the local environment. Removing a connection clears Folio’s session state. To remove a local environment key, clear its configuration and restart Vite.
+
+Run a production build and serve it with the Node server:
+
+```sh
+npm run build
+npm start
+```
+
+The server listens on `127.0.0.1:4173` by default. Set `FOLIO_HOST` and `PORT` if your deployment requires a different binding, and keep `/api/discover/*` on the same origin behind HTTPS with response buffering disabled for streaming. The production entry point accepts only session BYOK credentials. This prototype provides no API account authorization or managed credential vault. Hosting publicly requires deployment-level access controls and operational limits appropriate to your environment.
+
+Discover preferences, messages, and attached book snapshots persist locally for the current Folio workspace. Book information and personal context may appear in stored replies and can be part of recent conversation history even after the library context toggle is turned off. Start a fresh conversation for an exchange without previous context.
 
 ## Enable accounts and sync
 
@@ -47,3 +84,6 @@ The test fixture at [tests/fixtures/reading-list.md](tests/fixtures/reading-list
 - `src/open-library.ts` handles external lookup and bounded in-memory caches.
 - `src/markdown.ts` handles Markdown parsing and all export serializers.
 - `src/components/` holds the reusable UI primitives and library workflows.
+
+- `src/ai/` defines conversation storage, request handling, and reading-context assembly.
+- `server/` hosts the same-origin streaming endpoint and provider adapters.
