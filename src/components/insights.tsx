@@ -1,54 +1,90 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { ArrowUpRight, BookOpen, ChevronDown } from 'lucide-react'
 import { localToday, type Entry } from '../library'
 import { archetypes, classification, labels, unclassified, type ArchetypeFilter, type ProfileData } from '../insights/classification'
 import { defaultFinishedInsightFilters, filterValues, readingStatistics, type Distribution, type FinishedInsightFilters } from '../insights/statistics'
 import type { InsightDrill } from '../insights/library-drill'
 import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './library-filters'
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui'
+import { Button } from '@/components/ui/button'
+import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar as RechartsRadar, RadarChart } from 'recharts'
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Progress } from '@/components/ui/progress'
+import { Input } from '@/components/ui/input'
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
+import { FormField } from './common'
 
 type Drill = (label: string, ids: string[]) => void
 const wholePercent = (value: number) => new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(value)
 const colors = ['var(--artist)', 'var(--warrior)', 'var(--philosopher)']
+
+// A shadcn Card stat tile. With `open`, the whole card opens the matching books.
+function Stat({ label, value, open }: { label: string; value: number | string; open?: () => void }) {
+  return <Card className={'relative gap-1 ' + (open ? 'transition-colors hover:bg-muted/60' : '')}>
+    <CardHeader className="gap-1.5">
+      <CardDescription>{label}</CardDescription>
+      <CardTitle className="font-serif text-[clamp(1.65rem,3.4vw,2.5rem)] leading-none font-normal tabular-nums">
+        {open ? <button type="button" onClick={open} aria-label={value + ' ' + label.toLowerCase() + ', view books'}
+          className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50">{value}</button> : value}
+      </CardTitle>
+    </CardHeader>
+  </Card>
+}
 
 function Ranking({ rows, drill, empty, limit = 8 }: { rows: Distribution[]; drill: Drill; empty: string; limit?: number }) {
   const [expanded, setExpanded] = useState(false)
   if (!rows.length) return <p className="muted">{empty}</p>
   const maximum = Math.max(...rows.map(row => row.count))
   return <div className="insight-ranking">
-    <ul>{(expanded ? rows : rows.slice(0, limit)).map(row => <li key={row.label + ':' + row.ids[0]}>
-      <button className="insight-rank" onClick={() => drill(row.label, row.ids)}>
-        <span>{row.label}</span><strong>{row.count}</strong><span className="insight-track" aria-hidden="true"><span style={{ width: (row.count / maximum * 100) + '%' }} /></span>
-      </button>
-    </li>)}</ul>
+    <ItemGroup className="gap-1 has-data-[size=xs]:gap-1">{(expanded ? rows : rows.slice(0, limit)).map(row => <div role="listitem" key={row.label + ':' + row.ids[0]}>
+      <Item asChild size="xs"><button type="button" className="w-full gap-y-1.5 text-left hover:bg-muted" onClick={() => drill(row.label, row.ids)}>
+        <ItemContent><ItemTitle className="font-normal wrap-anywhere">{row.label}</ItemTitle></ItemContent>
+        <ItemActions className="font-medium tabular-nums">{row.count}</ItemActions>
+        <Progress aria-hidden="true" className="basis-full" value={row.count / maximum * 100} />
+      </button></Item>
+    </div>)}</ItemGroup>
     {rows.length > limit && <Button variant="ghost" onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer' : 'Show all ' + rows.length}</Button>}
   </div>
 }
 
+const radarConfig = {
+  share: { label: 'Exposure', color: 'var(--foreground)' },
+  ...Object.fromEntries(archetypes.map((name, index) => [name, { label: name, color: colors[index] }])),
+} satisfies ChartConfig
+
 function Radar({ exposure, drill }: { exposure: ReturnType<typeof readingStatistics>['archetype']; drill: InsightDrill }) {
-  const center = [160, 121]
-  const vertices = [[160, 23], [257, 193], [63, 193]]
-  const point = (index: number, ratio: number) => center.map((origin, axis) => origin + (vertices[index][axis] - origin) * ratio).join(',')
-  const polygon = (ratios: number[]) => ratios.map((ratio, index) => point(index, ratio)).join(' ')
+  const data = exposure.weights.map((row, index) => ({ ...row, color: colors[index] }))
   return <div className="insight-radar">
-    <svg viewBox="0 0 320 223" role="img" aria-label={exposure.classified ? 'Archetype radar, ' +
-      exposure.weights.map(row => row.label + ' ' + wholePercent(row.share)).join(', ') : 'No classified books in this selection'}>
-      {[1, .75, .5, .25].map(level => <polygon key={level} points={polygon([level, level, level])} className="radar-grid" />)}
-      {vertices.map(([x, y], index) => <line key={index} x1={center[0]} y1={center[1]} x2={x} y2={y} stroke={colors[index]} opacity=".45" />)}
-      {exposure.classified > 0 && <polygon points={polygon(exposure.weights.map(row => row.share))} className="radar-data" />}
-      {exposure.weights.map((row, index) => {
-        const [x, y] = point(index, row.share).split(',')
-        return <g key={row.label}>
-          {exposure.classified > 0 && <circle cx={x} cy={y} r={3.5} fill={colors[index]} />}
-          <text x={vertices[index][0]} y={index ? 216 : 13} textAnchor="middle" fill={colors[index]}>{row.label}</text>
-        </g>
-      })}
-    </svg>
+    <ChartContainer config={radarConfig} className="aspect-square max-h-64 w-full"
+      role="img" aria-label={exposure.classified ? 'Archetype radar, ' +
+        exposure.weights.map(row => row.label + ' ' + wholePercent(row.share)).join(', ') : 'No classified books in this selection'}>
+      <RadarChart data={data} outerRadius="72%">
+        <PolarGrid stroke="var(--border)" />
+        <PolarAngleAxis dataKey="label" tick={{ fill: 'var(--foreground)', fontSize: 12, fontWeight: 600 }} />
+        <PolarRadiusAxis domain={[0, 1]} tick={false} axisLine={false} />
+        {exposure.classified > 0 && <ChartTooltip cursor={false} content={<ChartTooltipContent hideIndicator
+          formatter={(_value, _name, item) => <span className="tabular-nums">
+            {item.payload.label} · {wholePercent(item.payload.share)} · {item.payload.count} {item.payload.count === 1 ? 'book' : 'books'}
+          </span>} />} />}
+        {exposure.classified > 0 && <RechartsRadar dataKey="share" stroke="var(--color-share)" strokeWidth={2} fill="var(--color-share)" fillOpacity={0.12}
+          dot={({ cx, cy, payload }) => <circle key={payload.label} cx={cx} cy={cy} r={5} fill={payload.color} stroke="var(--card)" strokeWidth={2} />}
+          activeDot={false} isAnimationActive={false} />}
+      </RadarChart>
+    </ChartContainer>
     <div className="insight-radar-numbers">
-      {exposure.weights.map((row, index) => <button key={row.label} className="insight-radar-row"
-        disabled={!row.ids.length} onClick={() => drill(row.label, row.ids, { archetype: row.label })}>
-        <span><i style={{ background: colors[index] }} />{row.label}</span><strong>{exposure.classified ? wholePercent(row.share) : '—'}</strong><small>{row.count} {row.count === 1 ? 'book' : 'books'}</small>
-      </button>)}
+      <ItemGroup className="gap-0 has-data-[size=sm]:gap-0">{exposure.weights.map((row, index) => <Fragment key={row.label}>
+        {index > 0 && <ItemSeparator className="my-0" />}
+        <div role="listitem"><Item asChild size="sm"><button type="button" className="w-full text-left hover:bg-muted disabled:opacity-60"
+          disabled={!row.ids.length} onClick={() => drill(row.label, row.ids, { archetype: row.label })}>
+          <ItemMedia><span className="size-2.5 rounded-full" style={{ background: colors[index] }} /></ItemMedia>
+          <ItemContent><ItemTitle>{row.label}</ItemTitle></ItemContent>
+          <ItemActions className="gap-6">
+            <span className="font-semibold tabular-nums">{exposure.classified ? wholePercent(row.share) : '—'}</span>
+            <span className="w-16 text-right text-xs text-muted-foreground tabular-nums">{row.count} {row.count === 1 ? 'book' : 'books'}</span>
+          </ItemActions>
+        </button></Item></div>
+      </Fragment>)}</ItemGroup>
       <p className="muted">{exposure.classified} of {exposure.total} selected books classified.</p>
       {exposure.unclassifiedIds.length > 0 && <Button variant="ghost" onClick={() => drill('Unclassified', exposure.unclassifiedIds, { archetype: unclassified })}>
         View unclassified books ({exposure.unclassifiedIds.length}) <ArrowUpRight size={14} />
@@ -111,8 +147,8 @@ export function Insights({ entries, profile, filters, setFilters, drill }: {
         setFilters(defaultFinishedInsightFilters)
       }} />
       {period === 'custom' && <div className="insight-filter-dates">
-        <label>From<input type="date" max="9999-12-31" value={filters.from} onChange={event => patch({ from: event.target.value })} /></label>
-        <label>Through<input type="date" max="9999-12-31" value={filters.to} onChange={event => patch({ to: event.target.value })} /></label>
+        <FormField label="From">{id => <Input id={id} type="date" max="9999-12-31" value={filters.from} onChange={event => patch({ from: event.target.value })} />}</FormField>
+        <FormField label="Through">{id => <Input id={id} type="date" max="9999-12-31" value={filters.to} onChange={event => patch({ to: event.target.value })} />}</FormField>
       </div>}
     </div>
     {datesInvalid && <p role="alert" className="error">Choose an end date on or after the start date.</p>}
@@ -120,12 +156,11 @@ export function Insights({ entries, profile, filters, setFilters, drill }: {
     <section className="insight-section" aria-labelledby="reading-overview">
       <h2 id="reading-overview">Reading overview</h2>
       <div className="insight-metrics">
-        <button disabled={!stats.finished} onClick={() => drill('Read', stats.selected, { status: 'finished' })}>
-          <strong>{stats.finished}</strong><span>Books read</span>
-        </button>
-        <div><strong>{stats.finishedThisYear}</strong><span>Read in {year}</span></div>
-        <div><strong>{stats.authors.length}</strong><span>Unique authors</span></div>
-        <div><strong>{stats.averageRating?.toFixed(1) ?? '—'}</strong><span>Average rating{stats.rated ? ' · ' + stats.rated + ' rated' : ''}</span></div>
+        <Stat label="Books read" value={stats.finished}
+          open={stats.finished ? () => drill('Read', stats.selected, { status: 'finished' }) : undefined} />
+        <Stat label={'Read in ' + year} value={stats.finishedThisYear} />
+        <Stat label="Unique authors" value={stats.authors.length} />
+        <Stat label={'Average rating' + (stats.rated ? ' · ' + stats.rated + ' rated' : '')} value={stats.averageRating?.toFixed(1) ?? '—'} />
       </div>
     </section>
     <section className="insight-section" aria-labelledby="reading-exposure">
@@ -164,7 +199,7 @@ export function Insights({ entries, profile, filters, setFilters, drill }: {
             <strong>{row.year ?? 'Unknown year'}</strong>
             <span>{row.count} {row.count === 1 ? 'book read' : 'books read'}</span>
             <ChevronDown size={15} aria-hidden="true" />
-            <span className="insight-track" aria-hidden="true"><span style={{ width: (row.count / largestYear * 100) + '%' }} /></span>
+            <Progress aria-hidden="true" className="col-span-full" value={row.count / largestYear * 100} />
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent className="insight-year-content">

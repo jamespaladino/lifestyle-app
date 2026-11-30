@@ -128,6 +128,12 @@ export function classification(entry: Entry, data: ProfileData) {
   } as const
 }
 
+// A book counts as processed once it has a stored assessment (manual, AI, or external AI), including one
+// deliberately marked unclassified. Keyword-rule weights are a derived guess and don't count.
+export function isProcessed(current: ReturnType<typeof classification>) {
+  return current.source !== null && current.source !== 'rule-based'
+}
+
 export function classificationRevision(current: ReturnType<typeof classification>) {
   return JSON.stringify([current.weights, current.source, current.updatedAt, current.rationale, current.provider])
 }

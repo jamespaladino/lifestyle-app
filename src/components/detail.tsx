@@ -1,20 +1,21 @@
-import { ArrowLeft, Bookmark, Check, Eye, MoreHorizontal, Pencil, Star, Trash2, X } from 'lucide-react'
+import { ArrowLeft, MoreHorizontal, Pencil, Star, Trash2 } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { changeStatus, readingFields, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
 import { Completion, errorMessage, MetadataFields } from './book-forms'
-import { Button, Cover, Menu, MenuItem, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, Modal, Popover, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
+import { Button } from '@/components/ui/button'
+import { DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
+import type { HighlightStore } from '@/highlights'
+import { HighlightsPanel } from './highlights'
+import { statusIcons } from './book-row-controls'
+import { Cover, FormField, Menu, MenuSub, Modal, Popover } from './common'
 
-const statusIcons = { want: Bookmark, reading: Eye, finished: Check, dnf: X }
 const ratings = [1, 2, 3, 4, 5] as const
 
-function SelectedMenuOption() {
-  return <span className="detail-menu-indicator" aria-hidden="true">
-    <MenuItemIndicator asChild><Check size={14} /></MenuItemIndicator>
-  </span>
-}
-
-export function BookDetail({ entry, back, remove, editBook, updateReading, classification, classifiedMetadata }: {
-  classifiedMetadata?: Pick<Metadata, 'genres' | 'subjects'>; classification?: ReactNode; entry: Entry; back: () => void; remove: () => void; editBook: (book: Metadata) => Promise<void>; updateReading: (reading: Partial<Reading>) => Promise<void>
+export function BookDetail({ entry, back, remove, editBook, updateReading, classification, classifiedMetadata, highlights }: {
+  classifiedMetadata?: Pick<Metadata, 'genres' | 'subjects'>; classification?: ReactNode; entry: Entry; highlights: HighlightStore; back: () => void; remove: () => void; editBook: (book: Metadata) => Promise<void>; updateReading: (reading: Partial<Reading>) => Promise<void>
 }) {
   const [book, setBook] = useState<Metadata | null>(null)
   const [readingDraft, setReadingDraft] = useState<Partial<Reading>>({})
@@ -113,25 +114,24 @@ export function BookDetail({ entry, back, remove, editBook, updateReading, class
             <h1>{info.title}</h1>
             <div className="detail-title-actions">
               <Menu trigger={<MoreHorizontal size={20} />} label="Book actions" disabled={busy}>
-                <MenuItem className="menu-item" onSelect={() => { setBook({ ...info, genres, subjects }); setMetadataError('') }}>
-                  <Pencil size={15} /> Edit book information
-                </MenuItem>
-                <MenuSub label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
-                  <MenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
-                    {ratings.map(rating => <MenuRadioItem className="menu-item" key={rating} value={String(rating)}
+                <DropdownMenuItem onSelect={() => { setBook({ ...info, genres, subjects }); setMetadataError('') }}>
+                  <Pencil /> Edit book information
+                </DropdownMenuItem>
+                <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
+                  <DropdownMenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
+                    {ratings.map(rating => <DropdownMenuRadioItem key={rating} value={String(rating)}
                       aria-label={rating + ' out of 5 stars'}>
-                      <SelectedMenuOption />
                       <span className="detail-rating-stars" aria-hidden="true">
                         {ratings.map(star => <Star key={star} size={14} fill={star <= rating ? 'currentColor' : 'none'} />)}
                       </span>
                       <span>{rating}</span>
-                    </MenuRadioItem>)}
-                    <MenuSeparator className="menu-separator" />
-                    <MenuRadioItem className="menu-item" value="0"><SelectedMenuOption />Clear rating</MenuRadioItem>
-                  </MenuRadioGroup>
+                    </DropdownMenuRadioItem>)}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuRadioItem value="0">Clear rating</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
                 </MenuSub>
-                <MenuSeparator className="menu-separator" />
-                <MenuItem className="menu-item danger-text" onSelect={remove}><Trash2 size={16} /> Delete book</MenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete book</DropdownMenuItem>
               </Menu>
             </div>
           </div>
@@ -143,7 +143,7 @@ export function BookDetail({ entry, back, remove, editBook, updateReading, class
             {(Object.entries(statuses) as [Status, string][]).map(([status, label]) => {
               const Icon = statusIcons[status]
               const current = reading.status === status
-              if (status === 'want') return <Button key={status} variant={current ? 'primary' : 'outline'} aria-pressed={current}
+              if (status === 'want') return <Button key={status} variant={current ? 'default' : 'outline'} aria-pressed={current}
                 onClick={() => { setOpenStatus(undefined); selectStatus(status) }}>
                 <Icon size={16} aria-hidden="true" />{label}
               </Button>
@@ -154,26 +154,27 @@ export function BookDetail({ entry, back, remove, editBook, updateReading, class
                 }}
                 trigger={<><Icon size={16} aria-hidden="true" />{label}</>}>
                 <div className="form-fields detail-status-fields">
-                  <label>Date started<input type="date" min="0001-01-01" max="9999-12-31" value={reading.started_at ?? ''}
+                  {status === 'finished' && <Completion reading={reading} change={changeReading} />}
+                  <FormField label="Date started">{id => <Input id={id} type="date" min="0001-01-01" max="9999-12-31" value={reading.started_at ?? ''}
                     onChange={event => {
                       if (event.target.validity.valid) changeReading({ started_at: event.target.value || null })
-                    }} /></label>
-                  {status === 'finished' && <Completion reading={reading} change={changeReading} />}
+                    }} />}</FormField>
                 </div>
               </Popover>
             })}
           </div>
           {readingSave.startsWith('Could') ? <div className="notes-status">
-            <p className="error" role="alert">{readingSave}</p><Button onClick={() => void saveReading()}>Retry</Button>
+            <p className="error" role="alert">{readingSave}</p><Button variant="outline" onClick={() => void saveReading()}>Retry</Button>
           </div> : readingSave && <p className="muted detail-save-status" role="status">{readingSave}</p>}
         </section>
         {classification}
         <Tabs defaultValue="info" className="detail-tabs" onValueChange={value => {
-          if (value === 'info' && notes !== persisted.current) void saveNotes(notes, true)
+          if (value !== 'notes' && notes !== persisted.current) void saveNotes(notes, true)
         }}>
-          <TabsList aria-label="Book detail tabs">
+          <TabsList variant="line" aria-label="Book detail tabs" className="detail-tab-list *:data-[slot=tabs-trigger]:flex-none">
             <TabsTrigger value="info">Book info</TabsTrigger>
             <TabsTrigger value="notes">Notes</TabsTrigger>
+            <TabsTrigger value="highlights">Highlights</TabsTrigger>
           </TabsList>
           <TabsContent value="info">
             <div className="detail-metadata">
@@ -193,15 +194,18 @@ export function BookDetail({ entry, back, remove, editBook, updateReading, class
             </div>
           </TabsContent>
           <TabsContent value="notes">
-            <textarea aria-label="Personal notes" rows={7} placeholder="What stayed with you?" value={notes}
+            <Textarea aria-label="Personal notes" rows={7} placeholder="What stayed with you?" value={notes}
               onChange={event => { setNotes(event.target.value); setNotesState('Waiting to save…') }} />
-            <div className="notes-status" role="status">{notesState}{notesState.startsWith('Could') && <Button onClick={() => void saveNotes(notes, true)}>Retry</Button>}</div>
+            <div className="notes-status" role="status">{notesState}{notesState.startsWith('Could') && <Button variant="outline" onClick={() => void saveNotes(notes, true)}>Retry</Button>}</div>
+          </TabsContent>
+          <TabsContent value="highlights">
+            <HighlightsPanel entry={entry} store={highlights} />
           </TabsContent>
         </Tabs>
       </div>
     </div>
     {book && <Modal title="Edit book information" description="Update the bibliographic details for your copy." close={() => { if (!busy) setBook(null) }}>
-      <form onSubmit={saveBook} className="form-fields"><MetadataFields book={book} change={setBook} />{metadataError && <p className="error" role="alert">{metadataError}</p>}<div className="actions"><Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save book information'}</Button></div></form>
+      <form onSubmit={saveBook} className="form-fields"><MetadataFields book={book} change={setBook} />{metadataError && <p className="error" role="alert">{metadataError}</p>}<div className="actions"><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save book information'}</Button></div></form>
     </Modal>}
   </div>
 }

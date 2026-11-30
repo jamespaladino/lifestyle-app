@@ -6,7 +6,14 @@ import {
   classificationPrompt, defaultExternalPreferences, externalProviders, externalUrl, parseExternalClassification,
   prefilledUrl, type ExternalPreferences, type ExternalProvider,
 } from '../insights/external-classification'
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Select } from './ui'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Field, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Textarea } from '@/components/ui/textarea'
+import { FormField } from './common'
 
 export function ExternalClassificationSettings({ preferences = defaultExternalPreferences, save }: {
   preferences?: ExternalPreferences; save: (preferences: ExternalPreferences) => void
@@ -32,27 +39,28 @@ export function ExternalClassificationSettings({ preferences = defaultExternalPr
     }
   }
 
-  return <section>
-    <div className="settings-data-row settings-standalone-row">
-      <div><h2>Default AI provider</h2><p>Used by default for book classification.</p></div>
-      <Select aria-label="Preferred provider" value={preferences.provider} onChange={event => {
+  // Rendered as rows inside Settings' AI classification section.
+  return <>
+    <div className="settings-data-row">
+      <div><h3>Default provider</h3><p>Used by default for book classification.</p></div>
+      <NativeSelect aria-label="Preferred provider" value={preferences.provider} onChange={event => {
         if (persist({ ...preferences, provider: event.target.value as ExternalProvider })) {
           setCustomUrl(preferences.customUrl ?? '')
         }
       }}>
-        {Object.entries(externalProviders).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
-      </Select>
+        {Object.entries(externalProviders).map(([id, item]) => <NativeSelectOption key={id} value={id}>{item.label}</NativeSelectOption>)}
+      </NativeSelect>
     </div>
-    {preferences.provider === 'other' && <label className="settings-data-row settings-standalone-row">
-      <span>Custom provider URL</span>
-      <input type="url" className="settings-provider-url" value={customUrl} placeholder="https://example.com/chat"
+    {preferences.provider === 'other' && <Field orientation="horizontal" className="settings-data-row">
+      <FieldLabel htmlFor="settings-provider-url">Custom provider URL</FieldLabel>
+      <Input id="settings-provider-url" type="url" className="settings-provider-url" value={customUrl} placeholder="https://example.com/chat"
         onChange={event => { setCustomUrl(event.target.value); setError('') }} onBlur={saveCustomUrl}
         onKeyDown={event => {
           if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
         }} />
-    </label>}
+    </Field>}
     {error && <p role="alert" className="error">{error}</p>}
-  </section>
+  </>
 }
 
 export type ExternalDraft = ReturnType<typeof parseExternalClassification> & { provider: NonNullable<Assessment['provider']> }
@@ -88,29 +96,32 @@ export function AskExternalAI({ entry, profile, onPreview }: {
             <Button variant="ghost" className="external-prompt-trigger">Classification prompt <ChevronDown size={15} aria-hidden="true" /></Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="external-prompt-content">
-            <textarea aria-label="Classification prompt" readOnly value={prompt} rows={7} onFocus={event => event.target.select()} />
+            <Textarea aria-label="Classification prompt" readOnly value={prompt} rows={7} onFocus={event => event.target.select()} />
           </CollapsibleContent>
         </Collapsible>
-        <fieldset><legend>Provider</legend><div className="external-provider-options">
-          {Object.entries(externalProviders).map(([id, item]) => <label key={id}>
-            <input type="radio" name="classification-provider" checked={preferences.provider === id} onChange={() => {
-              setPreferences({ ...preferences, provider: id as ExternalProvider })
-              setLaunchStatus(''); setError('')
-            }} />{item.label}
-          </label>)}
-        </div></fieldset>
-        {preferences.provider === 'other' && <label>Custom provider URL<input inputMode="url" value={preferences.customUrl ?? ''}
+        <FieldSet><FieldLegend variant="label">Provider</FieldLegend>
+          <RadioGroup className="external-provider-options" value={preferences.provider} onValueChange={id => {
+            setPreferences({ ...preferences, provider: id as ExternalProvider })
+            setLaunchStatus(''); setError('')
+          }}>
+            {Object.entries(externalProviders).map(([id, item]) => <Field key={id} orientation="horizontal" className="w-fit">
+              <RadioGroupItem value={id} id={'classification-provider-' + id} />
+              <FieldLabel htmlFor={'classification-provider-' + id} className="font-normal">{item.label}</FieldLabel>
+            </Field>)}
+          </RadioGroup>
+        </FieldSet>
+        {preferences.provider === 'other' && <FormField label="Custom provider URL">{id => <Input id={id} inputMode="url" value={preferences.customUrl ?? ''}
           placeholder="https://example.com/chat" onChange={event => {
             setPreferences({ ...preferences, customUrl: event.target.value })
-          }} /></label>}
+          }} />}</FormField>}
         {launchStatus && <p role="status" className="muted">{launchStatus}</p>}
         <div className="actions external-ai-actions">
-          <Button disabled={!url} onClick={() => launch()}>Copy &amp; open {label}</Button>
+          <Button variant="outline" disabled={!url} onClick={() => launch()}>Copy &amp; open {label}</Button>
           {preferences.provider === 'claude' && <Button variant="ghost" onClick={() => launch(true)}>Copy &amp; open Claude on the web</Button>}
         </div>
-        <label>AI response JSON<textarea aria-label="AI response JSON" rows={5} value={raw} placeholder='{"artist":20,"warrior":45,"philosopher":35,"rationale":"…"}'
-          onChange={event => { setRaw(event.target.value); setError('') }} /></label>
-        <div><Button disabled={!raw.trim() || !url} onClick={() => {
+        <FormField label="AI response JSON">{id => <Textarea id={id} rows={5} value={raw} placeholder='{"artist":20,"warrior":45,"philosopher":35,"rationale":"…"}'
+          onChange={event => { setRaw(event.target.value); setError('') }} />}</FormField>
+        <div><Button variant="outline" disabled={!raw.trim() || !url} onClick={() => {
           setError('')
           try {
             const parsed = parseExternalClassification(raw)

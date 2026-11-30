@@ -5,7 +5,12 @@ import { classification, classificationRevision, createAssessment, zeroWeights, 
 import { externalProviders } from '../insights/external-classification'
 import { ArchetypeWeightRows } from './archetype-weights'
 import { AskExternalAI, type ExternalDraft } from './external-classification'
-import { Button, Modal, Popover, Sheet, SheetContent, SheetTrigger } from './ui'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Textarea } from '@/components/ui/textarea'
+import { FormField, headingTitle, Modal, Popover } from './common'
 
 const sourceLabels = { 'rule-based': 'Rule-based', manual: 'Manual', ai: 'AI', 'external-ai': 'External AI' }
 
@@ -48,7 +53,7 @@ type ClassificationFieldsProps = {
 }
 
 export function ClassificationForm({ title, description, ...fields }: ClassificationFieldsProps & { title: string; description: string }) {
-  return <Modal title={title} description={description} close={fields.close} className="classification-modal">
+  return <Modal title={title} description={description} close={fields.close} className="classification-modal gap-0 overflow-hidden p-0">
     <ClassificationFields {...fields} inModal />
   </Modal>
 }
@@ -103,28 +108,37 @@ function ClassificationFields({ close, current, external, save, inModal = false 
           </Button>}
         </div>
         {draft && <>
-          <label>Rationale<textarea aria-label="Imported rationale" rows={3} value={draft.rationale} onChange={event => {
+          <FormField label="Rationale">{id => <Textarea id={id} rows={3} value={draft.rationale} onChange={event => {
             setDraft({ ...draft, rationale: event.target.value }); setConfirmed(undefined)
-          }} /></label>
-          {overwrites && <label className="external-replace"><input type="checkbox" checked={confirmed === previous}
-            onChange={event => setConfirmed(event.target.checked ? previous : undefined)} />Replace the existing classification</label>}
+          }} />}</FormField>
+          {overwrites && <Field orientation="horizontal">
+            <Checkbox id="external-replace" checked={confirmed === previous}
+              onCheckedChange={checked => setConfirmed(checked === true ? previous : undefined)} />
+            <FieldLabel htmlFor="external-replace" className="font-normal">Replace the existing classification</FieldLabel>
+          </Field>}
         </>}
         {error && <p role="alert" className="error">{error}</p>}
       </div>
       <div className="classification-modal-footer">
         {external && <SheetTrigger asChild>
-          <Button>Ask AI</Button>
+          <Button variant="outline">Ask AI</Button>
         </SheetTrigger>}
         <div className="classification-modal-buttons">
-          <Button onClick={close}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={draft ? overwrites && confirmed !== previous : !edited && !markUnclassified}>Save</Button>
+          <Button variant="outline" onClick={close}>Cancel</Button>
+          <Button type="submit" disabled={draft ? overwrites && confirmed !== previous : !edited && !markUnclassified}>Save</Button>
         </div>
       </div>
     </form>
-    {external && <SheetContent title="Ask AI" description={external.entry.book.title}>
+    {external && <SheetContent className="w-full gap-0 sm:max-w-[31rem]">
+      <SheetHeader className="border-b pr-12">
+        <SheetTitle className={headingTitle}>Ask AI</SheetTitle>
+        <SheetDescription>{external.entry.book.title}</SheetDescription>
+      </SheetHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
       <AskExternalAI entry={external.entry} profile={external.profile} onPreview={value => {
         setDraft(value); setMarkUnclassified(false); setConfirmed(undefined); setError(''); setAskOpen(false)
       }} />
+      </div>
     </SheetContent>}
   </Sheet>
 }

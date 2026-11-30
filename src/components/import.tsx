@@ -4,7 +4,13 @@ import { duplicate, statuses, type Entry, type Metadata, type Reading, type Stat
 import { importIssues, importValues, parseMarkdown, type ImportRow } from '../markdown'
 import { bookDetails, matchBookMetadata, type Result } from '../open-library'
 import { errorMessage, SearchResults } from './book-forms'
-import { Button, Modal, Select, SelectionCheckbox } from './ui'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { Label } from '@/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
+import { FormField, Modal, SelectionCheckbox } from './common'
 import { Progress, type JobStatus } from './progress'
 import { useJobPause } from './use-job-pause'
 
@@ -222,43 +228,44 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
 
   return <Modal open={open} wide title={selection ? 'Review match' : 'Import library'} description={selection ? selection.title : 'Bring in a Markdown reading list and review each section before saving.'} close={() => { if (busy) background(); else if (selection) setSelection(null); else close() }}>
     {selection ? <>
-      <label className="search-field add-search"><Search size={18} /><input aria-label="Search for a matching book" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <InputGroup className="add-search"><InputGroupAddon><Search /></InputGroupAddon>
+        <InputGroupInput aria-label="Search for a matching book" value={query} onChange={e => setQuery(e.target.value)} /></InputGroup>
       <SearchResults query={query} select={selectMatch} />
-      <div className="actions"><Button onClick={() => {
+      <div className="actions"><Button variant="outline" onClick={() => {
         setReview(current => ({ ...current, [selection.id]: { message: 'Keep original' } }))
         setSelection(null)
-      }}>Keep original</Button><Button onClick={() => setSelection(null)}>Back to preview</Button></div>
+      }}>Keep original</Button><Button variant="outline" onClick={() => setSelection(null)}>Back to preview</Button></div>
     </> : <>
       {!rows.length ? <div className="form-fields">
-        <label>Markdown file<input type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={async e => {
+        <FormField label="Markdown file">{id => <Input id={id} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={async e => {
           const file = e.target.files?.[0]
           if (file) { try { setSource(await file.text()) } catch (error) { setError(errorMessage(error)) } }
-        }} /></label>
-        <label>Or paste Markdown<textarea value={source} onChange={e => setSource(e.target.value)} rows={8} placeholder="## Read" /></label>
-        <div className="actions"><Button variant="primary" disabled={!source.trim()} onClick={preview}><FileUp size={16} /> Preview books</Button></div>
+        }} />}</FormField>
+        <FormField label="Or paste Markdown">{id => <Textarea id={id} value={source} onChange={e => setSource(e.target.value)} rows={8} placeholder="## Read" />}</FormField>
+        <div className="actions"><Button disabled={!source.trim()} onClick={preview}><FileUp size={16} /> Preview books</Button></div>
       </div> : <>
         <p className="muted">{rows.length} found · {duplicateIds.size} potential duplicates skipped · {excluded.size} excluded · {saved.length} saved</p>
         <div className="import-bulk">
-          <label className="import-select-all">
+          <Label className="import-select-all">
             <SelectionCheckbox label="Select all rows" ids={unsaved.map(row => row.id)} selected={selected} disabled={busy} toggle={toggleSelection} />
             Select all
-          </label>
+          </Label>
           <span className="muted" role="status">{selectedRows.length} selected</span>
           {selectedRows.length > 0 && <div className="import-bulk-actions">
-            <Select aria-label="Change status for selected rows" disabled={busy} value="" onChange={e => {
+            <NativeSelect aria-label="Change status for selected rows" disabled={busy} value="" onChange={e => {
               if (e.target.value) updateSelected({ status: e.target.value as Status })
-            }}><option value="">Set reading status</option>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+            }}><NativeSelectOption value="">Set reading status</NativeSelectOption>{Object.entries(statuses).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect>
             <form className="import-bulk-year" onSubmit={e => {
               e.preventDefault()
               updateSelected({ year: bulkYear, date: '' }, selectedFinished)
               setBulkYear('')
             }}>
-              <input aria-label="Completion year for selected books marked Read" type="number" min="1" max="9999" placeholder="Year" value={bulkYear} onChange={e => setBulkYear(e.target.value)} disabled={busy || !selectedFinished.length} required />
-              <Button type="submit" disabled={busy || !selectedFinished.length || !bulkYear}>Set year</Button>
-              <Button disabled={busy || !selectedFinished.some(row => row.year || row.date)} onClick={() => updateSelected({ year: '', date: '' }, selectedFinished)}>Clear year</Button>
+              <Input className="w-24" aria-label="Completion year for selected books marked Read" type="number" min="1" max="9999" placeholder="Year" value={bulkYear} onChange={e => setBulkYear(e.target.value)} disabled={busy || !selectedFinished.length} required />
+              <Button variant="outline" type="submit" disabled={busy || !selectedFinished.length || !bulkYear}>Set year</Button>
+              <Button variant="outline" disabled={busy || !selectedFinished.some(row => row.year || row.date)} onClick={() => updateSelected({ year: '', date: '' }, selectedFinished)}>Clear year</Button>
             </form>
-            <Button disabled={busy || selectedRows.every(row => excluded.has(row.id))} onClick={() => setSelectedExcluded(true)}>Exclude</Button>
-            <Button disabled={busy || selectedRows.every(row => !excluded.has(row.id))} onClick={() => setSelectedExcluded(false)}>Restore</Button>
+            <Button variant="outline" disabled={busy || selectedRows.every(row => excluded.has(row.id))} onClick={() => setSelectedExcluded(true)}>Exclude</Button>
+            <Button variant="outline" disabled={busy || selectedRows.every(row => !excluded.has(row.id))} onClick={() => setSelectedExcluded(false)}>Restore</Button>
             <Button variant="ghost" disabled={busy} onClick={() => setSelected(new Set())}>Clear selection</Button>
             <p className="muted">Year actions apply to selected books marked Read. Import saves all eligible rows.</p>
           </div>}
@@ -268,10 +275,10 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
             const group = rows.filter(row => row.section === section)
             const common = group.every(row => row.status === group[0].status) ? group[0].status : ''
             return <section key={section}>
-              <div className="group-heading"><div className="import-group-title"><SelectionCheckbox label={'Select section ' + section} ids={group.filter(row => !saved.includes(row.id)).map(row => row.id)} selected={selected} disabled={busy} toggle={toggleSelection} /><h3>{section}</h3></div><Select aria-label={'Status for section ' + section} disabled={busy} value={common} onChange={e => {
+              <div className="group-heading"><div className="import-group-title"><SelectionCheckbox label={'Select section ' + section} ids={group.filter(row => !saved.includes(row.id)).map(row => row.id)} selected={selected} disabled={busy} toggle={toggleSelection} /><h3>{section}</h3></div><NativeSelect aria-label={'Status for section ' + section} disabled={busy} value={common} onChange={e => {
                 const status = e.target.value as Status | ''
                 setRows(current => current.map(row => row.section === section && !saved.includes(row.id) ? { ...row, status } : row))
-              }}><option value="">Choose section status</option>{Object.entries(statuses).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</Select></div>
+              }}><NativeSelectOption value="">Choose section status</NativeSelectOption>{Object.entries(statuses).map(([key, label]) => <NativeSelectOption value={key} key={key}>{label}</NativeSelectOption>)}</NativeSelect></div>
               {group.map(row => {
                 const complete = saved.includes(row.id)
                 const dupe = duplicateIds.has(row.id)
@@ -279,10 +286,10 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
                 const rowIssues = issues.get(row.id) ?? []
                 return <div className="import-row" key={row.id}>
                   <div className="import-row-select"><SelectionCheckbox label={'Select ' + (row.title || 'untitled book')} ids={[row.id]} selected={selected} disabled={busy || complete} toggle={toggleSelection} /></div>
-                  <label>Title<input aria-invalid={rowIssues.includes('Enter a title.')} value={row.title} disabled={busy || complete} onChange={e => patch(row.id, { title: e.target.value })} /></label>
-                  <label>Authors<input value={row.authors} disabled={busy || complete} onChange={e => patch(row.id, { authors: e.target.value })} /></label>
-                  <label>Status<Select aria-invalid={rowIssues.includes('Choose a reading status.')} value={row.status} disabled={busy || complete} onChange={e => patch(row.id, { status: e.target.value as Status | '' })}><option value="">Choose status</option>{Object.entries(statuses).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</Select></label>
-                  <label>Year<input aria-invalid={rowIssues.includes('Enter a completion year from 1 to 9999.')} type="number" min="1" max="9999" value={row.year} disabled={busy || complete || row.status !== 'finished'} onChange={e => patch(row.id, { year: e.target.value, date: '' })} /></label>
+                  <FormField label="Title">{id => <Input id={id} aria-invalid={rowIssues.includes('Enter a title.')} value={row.title} disabled={busy || complete} onChange={e => patch(row.id, { title: e.target.value })} />}</FormField>
+                  <FormField label="Authors">{id => <Input id={id} value={row.authors} disabled={busy || complete} onChange={e => patch(row.id, { authors: e.target.value })} />}</FormField>
+                  <FormField label="Status">{id => <NativeSelect id={id} className="w-full" aria-invalid={rowIssues.includes('Choose a reading status.')} value={row.status} disabled={busy || complete} onChange={e => patch(row.id, { status: e.target.value as Status | '' })}><NativeSelectOption value="">Choose status</NativeSelectOption>{Object.entries(statuses).map(([key, label]) => <NativeSelectOption value={key} key={key}>{label}</NativeSelectOption>)}</NativeSelect>}</FormField>
+                  <FormField label="Year">{id => <Input id={id} aria-invalid={rowIssues.includes('Enter a completion year from 1 to 9999.')} type="number" min="1" max="9999" value={row.year} disabled={busy || complete || row.status !== 'finished'} onChange={e => patch(row.id, { year: e.target.value, date: '' })} />}</FormField>
                   {rowIssues.length > 0 && <p className="import-row-issues error">{rowIssues.join(' ')}</p>}
                   <div className="review-note"><span>{complete ? 'Imported' : skipped ? 'Excluded from import' : dupe ? 'Potential duplicate · skipped' : review[row.id]?.message ?? 'Metadata pending'}{review[row.id]?.book && !dupe && !skipped && !complete && ' · ' + review[row.id].book?.title}</span>
                     {!complete && !dupe && !skipped && <Button variant="ghost" disabled={busy} onClick={() => { setSelection(row); setQuery([row.title, importValues(row).book.authors[0]].filter(Boolean).join(' ')) }}>Review match</Button>}</div>
@@ -309,12 +316,12 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
           {error && <p className="error preserve-lines" role="alert">{error}</p>}
           {result && <p role="status">{result}</p>}
           <div className="actions import-actions">
-            {busy ? <Button onClick={background}>Run in background</Button> :
-              <Button onClick={() => { setRows([]); setError(''); setResult(''); setMatchSummary('') }}>Change source</Button>}
-            {progress?.canPause && <Button onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>}
-            {progress?.canStop ? <Button onClick={() => { controller.current?.abort(); resume() }}>Skip remaining lookups</Button> :
-              <Button disabled={busy || !matchable.length} onClick={() => void matchAll()}>Match metadata</Button>}
-            <Button variant="primary" aria-describedby={feedbackId} disabled={!!importReason} onClick={save}>Import {candidates.length ? candidates.length + ' ' : ''}{candidates.length === 1 ? 'book' : 'books'}</Button>
+            {busy ? <Button variant="outline" onClick={background}>Run in background</Button> :
+              <Button variant="outline" onClick={() => { setRows([]); setError(''); setResult(''); setMatchSummary('') }}>Change source</Button>}
+            {progress?.canPause && <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>}
+            {progress?.canStop ? <Button variant="outline" onClick={() => { controller.current?.abort(); resume() }}>Skip remaining lookups</Button> :
+              <Button variant="outline" disabled={busy || !matchable.length} onClick={() => void matchAll()}>Match metadata</Button>}
+            <Button aria-describedby={feedbackId} disabled={!!importReason} onClick={save}>Import {candidates.length ? candidates.length + ' ' : ''}{candidates.length === 1 ? 'book' : 'books'}</Button>
           </div>
         </div>
       </>}

@@ -1,5 +1,4 @@
-// Adapted from the shadcn/ui Progress component for Folio's theme tokens.
-import { Progress as ProgressPrimitive } from 'radix-ui'
+import { Progress as ProgressBar } from '@/components/ui/progress'
 
 export type JobStatus = {
   label: string
@@ -12,14 +11,9 @@ export type JobStatus = {
   togglePause?: () => void
 }
 
+// shadcn Progress for a count of finished items.
 export function Progress({ value, max, label }: { value: number; max: number; label: string }) {
   const total = Math.max(1, max)
   const current = Math.min(total, Math.max(0, value))
-  return <ProgressPrimitive.Root value={current} max={total} asChild>
-    <span className="progress-track" aria-label={label}>
-      <ProgressPrimitive.Indicator asChild>
-        <span className="progress-indicator" style={{ transform: 'translateX(-' + (100 - current / total * 100) + '%)' }} />
-      </ProgressPrimitive.Indicator>
-    </span>
-  </ProgressPrimitive.Root>
+  return <ProgressBar aria-label={label} value={current / total * 100} getValueLabel={() => current + ' of ' + total} />
 }

@@ -1,165 +1,128 @@
-// Radix-backed shadcn-style primitives with Folio's theme tokens.
-import { AlertDialog, Collapsible as CollapsiblePrimitive, Dialog, DropdownMenu, Popover as PopoverPrimitive, Progress as ProgressPrimitive, Slider as SliderPrimitive, Tabs as TabsPrimitive } from 'radix-ui'
-import { BookOpen, Check, ChevronDown, ChevronRight, LoaderCircle, Star, X } from 'lucide-react'
-import { useState, type ComponentProps, type FocusEventHandler, type ReactNode, type SelectHTMLAttributes } from 'react'
-import type { Metadata } from '../library'
+// Folio compositions built from the shadcn/ui components in ./ui.
+import { BookOpen, Star } from 'lucide-react'
+import { useId, useState, type ComponentProps, type FocusEventHandler, type ReactNode } from 'react'
+import type { Metadata } from '@/library'
+import { cn } from '@/lib/utils'
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Popover as PopoverRoot, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-import { Button } from './button'
+// Folio's serif headings for dialog and sheet titles.
+export const headingTitle = 'font-serif text-2xl font-normal leading-tight tracking-tight'
 
-export { Button } from './button'
-
-// Adapted from the shadcn/ui Spinner for loading states with a text label.
-export function Spinner() {
-  return <LoaderCircle data-slot="spinner" className="spinner" size={16} aria-hidden="true" />
-}
-
-export const Collapsible = CollapsiblePrimitive.Root
-export const CollapsibleTrigger = CollapsiblePrimitive.Trigger
-export const CollapsibleContent = CollapsiblePrimitive.Content
-
-// Adapted from the shadcn/ui Progress and Sheet components.
-export function ProgressBar({ value, label }: { value: number; label: string }) {
-  return <ProgressPrimitive.Root className="progress-bar" data-slot="progress" value={value} aria-label={label}
-    getValueLabel={amount => amount + '%'}>
-    <ProgressPrimitive.Indicator className="progress-bar-fill" data-slot="progress-indicator" style={{ width: value + '%' }} />
-  </ProgressPrimitive.Root>
-}
-
-export const Sheet = Dialog.Root
-export const SheetTrigger = Dialog.Trigger
-
-export function SheetContent({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return <Dialog.Portal>
-    <Dialog.Overlay className="overlay sheet-overlay" />
-    <Dialog.Content className="sheet-content" data-slot="sheet-content">
-      <div className="sheet-header">
-        <Dialog.Title asChild><h2>{title}</h2></Dialog.Title>
-        <Dialog.Description className="muted">{description}</Dialog.Description>
-        <Dialog.Close asChild><Button size="icon" variant="ghost" className="sheet-close" aria-label="Close Ask AI"><X size={20} /></Button></Dialog.Close>
-      </div>
-      <div className="sheet-body">{children}</div>
-    </Dialog.Content>
-  </Dialog.Portal>
-}
-
-// Adapted from the shadcn/ui Tabs components.
-export const Tabs = TabsPrimitive.Root
-
-export function TabsList(props: ComponentProps<typeof TabsPrimitive.List>) {
-  return <TabsPrimitive.List className="tabs-list" data-slot="tabs-list" {...props} />
-}
-
-export function TabsTrigger(props: ComponentProps<typeof TabsPrimitive.Trigger>) {
-  return <TabsPrimitive.Trigger className="tabs-trigger" data-slot="tabs-trigger" {...props} />
-}
-
-export function TabsContent(props: ComponentProps<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content className="tabs-content" data-slot="tabs-content" {...props} />
-}
-
-// Adapted from the shadcn/ui Slider for single-value controls.
-export function Slider({ label, value, step = 1, onChange }: { label: string; value: number; step?: number; onChange: (value: number) => void }) {
-  return <SliderPrimitive.Root className="slider" data-slot="slider" min={0} max={100} step={step}
-    value={[value]} onValueChange={([next]) => onChange(next)}>
-    <SliderPrimitive.Track className="slider-track" data-slot="slider-track">
-      <SliderPrimitive.Range className="slider-range" data-slot="slider-range" />
-    </SliderPrimitive.Track>
-    <SliderPrimitive.Thumb className="slider-thumb" data-slot="slider-thumb" aria-label={label} aria-valuetext={value + '%'} />
-  </SliderPrimitive.Root>
-}
-
-export function SelectionCheckbox<Id extends string | number>({ label, ids, selected, disabled, toggle }: {
-  label: string; ids: Id[]; selected: Set<Id>; disabled?: boolean; toggle: (ids: Id[], extend: boolean) => void
-}) {
-  const count = ids.filter(id => selected.has(id)).length
-  return <input
-    className="selection-checkbox" type="checkbox" aria-label={label}
-    checked={ids.length > 0 && count === ids.length} disabled={disabled || !ids.length}
-    ref={input => { if (input) input.indeterminate = count > 0 && count < ids.length }}
-    onChange={event => toggle(ids, 'shiftKey' in event.nativeEvent && event.nativeEvent.shiftKey === true)}
-  />
-}
-
-export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <span className="select"><select {...props}>{children}</select><ChevronDown size={14} aria-hidden /></span>
-}
-
-export function Modal({ title, description, children, close, wide = false, open = true, className = '' }: {
+export function Modal({ title, description, children, close, wide = false, open = true, className }: {
   title: string; description: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string
 }) {
-  return <Dialog.Root open={open} onOpenChange={open => { if (!open) close() }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="overlay" />
-      <Dialog.Content className={['modal', wide && 'wide', className].filter(Boolean).join(' ')}>
-        <Dialog.Title asChild><h2>{title}</h2></Dialog.Title>
-        <Dialog.Description className="muted">{description}</Dialog.Description>
-        <Dialog.Close asChild><Button size="icon" variant="ghost" className="modal-close" aria-label="Close"><X size={20} /></Button></Dialog.Close>
-        {children}
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
+  return <Dialog open={open} onOpenChange={next => { if (!next) close() }}>
+    <DialogContent className={cn('max-h-[90dvh] overflow-y-auto p-6 sm:max-w-[540px]', wide && 'sm:max-w-[910px]', className)}>
+      <DialogHeader className="pr-8">
+        <DialogTitle className={headingTitle}>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
+      {children}
+    </DialogContent>
+  </Dialog>
 }
 
 export function ConfirmDelete({ title, description, action, busy, error, close, confirm }: {
   title: string; description: string; action: string; busy: boolean; error: string; close: () => void; confirm: () => void
 }) {
-  return <AlertDialog.Root open onOpenChange={open => { if (!open && !busy) close() }}>
-    <AlertDialog.Portal>
-      <AlertDialog.Overlay className="overlay" />
-      <AlertDialog.Content className="modal">
-        <AlertDialog.Title asChild><h2>{title}</h2></AlertDialog.Title>
-        <AlertDialog.Description>{description}</AlertDialog.Description>
-        {error && <p role="alert" className="error">{error}</p>}
-        <div className="actions">
-          <AlertDialog.Cancel asChild><Button disabled={busy}>Cancel</Button></AlertDialog.Cancel>
-          <Button variant="destructive" disabled={busy} onClick={confirm}>{busy ? 'Deleting…' : action}</Button>
-        </div>
-      </AlertDialog.Content>
-    </AlertDialog.Portal>
-  </AlertDialog.Root>
+  return <AlertDialog open onOpenChange={next => { if (!next && !busy) close() }}>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle className={headingTitle}>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
+      </AlertDialogHeader>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+        {/* A plain Button, not AlertDialogAction, so the dialog stays open while deleting. */}
+        <Button variant="destructive" disabled={busy} onClick={confirm}>{busy ? 'Deleting…' : action}</Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
 }
 
-// Adapted from the shadcn/ui Popover for dropdowns with form controls.
-export function Popover({ label, trigger, children, align = 'end', textTrigger = false, pressed, open, onOpenChange }: {
+// A shadcn Field with a label wired to its control: <FormField label="Title">{id => <Input id={id} />}</FormField>
+export function FormField({ label, className, children }: { label: ReactNode; className?: string; children: (id: string) => ReactNode }) {
+  const id = useId()
+  return <Field className={className}><FieldLabel htmlFor={id}>{label}</FieldLabel>{children(id)}</Field>
+}
+
+// Wraps a trigger in a shadcn Tooltip when `text` is given; icon-only buttons use it to name themselves on hover.
+function WithTooltip({ text, children }: { text?: string; children: ReactNode }) {
+  if (!text) return children
+  return <Tooltip><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent>{text}</TooltipContent></Tooltip>
+}
+
+// A Popover whose trigger is a Button, for small forms anchored to a control.
+export function Popover({ label, trigger, children, align = 'end', textTrigger = false, pressed, open, onOpenChange, tooltip }: {
   label: string; trigger: ReactNode; children: ReactNode; align?: 'start' | 'center' | 'end'
-  textTrigger?: boolean; pressed?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void
+  textTrigger?: boolean; pressed?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; tooltip?: string
 }) {
-  return <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
-    <PopoverPrimitive.Trigger asChild>
-      <Button size={textTrigger ? 'default' : 'icon'} variant={pressed ? 'primary' : textTrigger ? 'outline' : 'ghost'}
+  return <PopoverRoot open={open} onOpenChange={onOpenChange}>
+    <WithTooltip text={tooltip}><PopoverTrigger asChild>
+      <Button size={textTrigger ? 'default' : 'icon'} variant={pressed ? 'default' : textTrigger ? 'outline' : 'ghost'}
         aria-label={label} aria-pressed={pressed}>{trigger}</Button>
-    </PopoverPrimitive.Trigger>
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Content align={align} sideOffset={5} className="menu control-popover" aria-label={label}>{children}</PopoverPrimitive.Content>
-    </PopoverPrimitive.Portal>
-  </PopoverPrimitive.Root>
+    </PopoverTrigger></WithTooltip>
+    <PopoverContent align={align} collisionPadding={8} aria-label={label} className="w-[min(16rem,calc(100vw-1rem))]">{children}</PopoverContent>
+  </PopoverRoot>
 }
 
-export function Menu({ trigger, label, children, disabled, textTrigger = false, align = "end", triggerClassName, contentClassName }: { trigger: ReactNode; label: string; children: ReactNode; disabled?: boolean; textTrigger?: boolean; align?: "start" | "center" | "end"; triggerClassName?: string; contentClassName?: string }) {
-  return <DropdownMenu.Root>
-    <DropdownMenu.Trigger asChild disabled={disabled}><Button className={triggerClassName} size={textTrigger ? "default" : "icon"} variant={textTrigger ? "outline" : "ghost"} aria-label={label}>{trigger}</Button></DropdownMenu.Trigger>
-    <DropdownMenu.Portal><DropdownMenu.Content align={align} sideOffset={5} className={contentClassName ? "menu " + contentClassName : "menu"}>{children}</DropdownMenu.Content></DropdownMenu.Portal>
-  </DropdownMenu.Root>
-}
-export function MenuSub({ label, children, disabled, onFocus }: {
-  label: string; children: ReactNode; disabled?: boolean; onFocus?: FocusEventHandler<HTMLDivElement>
+// A DropdownMenu whose trigger is a Button.
+export function Menu({ trigger, label, children, disabled, textTrigger = false, align = 'end', triggerClassName, contentClassName, tooltip }: {
+  trigger: ReactNode; label: string; children: ReactNode; disabled?: boolean; textTrigger?: boolean
+  align?: 'start' | 'center' | 'end'; triggerClassName?: string; contentClassName?: string; tooltip?: string
 }) {
-  return <DropdownMenu.Sub>
-    <DropdownMenu.SubTrigger className="menu-item menu-sub-trigger" disabled={disabled}>{label}<ChevronRight size={14} /></DropdownMenu.SubTrigger>
-    <DropdownMenu.Portal><DropdownMenu.SubContent className="menu menu-sub-content" sideOffset={4} onFocus={onFocus}>{children}</DropdownMenu.SubContent></DropdownMenu.Portal>
-  </DropdownMenu.Sub>
+  return <DropdownMenu>
+    <WithTooltip text={tooltip}><DropdownMenuTrigger asChild disabled={disabled}>
+      <Button className={triggerClassName} size={textTrigger ? 'default' : 'icon'} variant={textTrigger ? 'outline' : 'ghost'} aria-label={label}>{trigger}</Button>
+    </DropdownMenuTrigger></WithTooltip>
+    {/* Nova sizes menus to the trigger; Folio opens most menus from icon buttons, so size to the content instead. */}
+    <DropdownMenuContent align={align} collisionPadding={8} className={cn('w-auto min-w-44', contentClassName)}>{children}</DropdownMenuContent>
+  </DropdownMenu>
 }
 
-export function MenuChoice({ children }: { children: ReactNode }) {
-  return <><span className="menu-choice-indicator" aria-hidden="true"><Check size={11} /></span><span>{children}</span></>
+export function MenuSub({ label, icon, children, disabled, onFocus }: {
+  label: string; icon?: ReactNode; children: ReactNode; disabled?: boolean; onFocus?: FocusEventHandler<HTMLDivElement>
+}) {
+  return <DropdownMenuSub>
+    <DropdownMenuSubTrigger disabled={disabled} className="gap-1.5">{icon}<span className="mr-4">{label}</span></DropdownMenuSubTrigger>
+    {/* Portaled so a submenu is never clipped by its scrolling, animating parent menu. */}
+    <DropdownMenuPortal><DropdownMenuSubContent onFocus={onFocus} collisionPadding={8}
+      className="min-w-44 max-h-(--radix-dropdown-menu-content-available-height) max-w-[min(18rem,calc(100vw-1rem))] overflow-y-auto [&_[data-slot$=item]]:wrap-anywhere">
+      {children}
+    </DropdownMenuSubContent></DropdownMenuPortal>
+  </DropdownMenuSub>
 }
 
-export const MenuCheckboxItem = DropdownMenu.CheckboxItem
-export const MenuRadioGroup = DropdownMenu.RadioGroup
-export const MenuRadioItem = DropdownMenu.RadioItem
-export const MenuItemIndicator = DropdownMenu.ItemIndicator
-export const MenuItem = DropdownMenu.Item
-export const MenuSeparator = DropdownMenu.Separator
+// A DropdownMenuCheckboxItem that shows a leading Checkbox instead of a trailing tick.
+// The Checkbox is visual only; the menu item carries the checked state for assistive tech.
+export function MenuCheckboxItem({ checked, children, className, ...props }: ComponentProps<typeof DropdownMenuCheckboxItem>) {
+  return <DropdownMenuCheckboxItem checked={checked} className={cn('gap-2 pr-2 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden', className)} {...props}>
+    <Checkbox checked={checked === true} tabIndex={-1} aria-hidden="true" className="pointer-events-none border-muted-foreground" />
+    {children}
+  </DropdownMenuCheckboxItem>
+}
+
+// A Checkbox that selects a group of ids. Shift-click extends the selection.
+export function SelectionCheckbox<Id extends string | number>({ label, ids, selected, disabled, toggle, className }: {
+  label: string; ids: Id[]; selected: Set<Id>; disabled?: boolean; toggle: (ids: Id[], extend: boolean) => void; className?: string
+}) {
+  const count = ids.filter(id => selected.has(id)).length
+  const checked = ids.length > 0 && count === ids.length ? true : count > 0 ? 'indeterminate' : false
+  return <Checkbox aria-label={label} className={cn('selection-checkbox border-muted-foreground', className)} checked={checked} disabled={disabled || !ids.length}
+    onClick={event => { event.preventDefault(); toggle(ids, event.shiftKey) }} />
+}
 
 export function Cover({ book, index = 0, className = '' }: { book: Metadata; index?: number; className?: string }) {
   const [failed, setFailed] = useState('')

@@ -1,18 +1,22 @@
-import { BookOpen, ChartNoAxesColumn, Calendar, CalendarCheck, Check, ChevronDown, Copy, Download, Eye, FileUp, Grid2X2, LibraryBig, List, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, RefreshCw, Search, Settings, Settings2, Star, Trash2, UserRound, X } from 'lucide-react'
+import { BookOpen, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, Copy, Download, Eye, FileUp, Grid2X2, House, LibraryBig, List, LogOut, MoreHorizontal, Pause, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, UserRound, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
 import { createSyncHistory, needsSyncReview } from './book-sync-history'
 import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
-import { AddBook, Completion, errorMessage, StatusSelect } from './components/book-forms'
+import { createHighlightStore } from './highlights'
+import { AddBook, Completion, errorMessage } from './components/book-forms'
+import { RowStatus, RowYear } from './components/book-row-controls'
+import { BulkClassify, type AppliedClassification } from './components/bulk-classification'
+import { Home } from './components/home'
 import { BookDetail } from './components/detail'
 import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './components/library-filters'
 import { ExternalClassificationSettings } from './components/external-classification'
 import { RulesEditor } from './components/classification-rules'
 import { ClassificationEditor, ClassificationForm } from './components/classification'
 import { ClassificationSelection } from './components/classification-selection'
-import { archetypes, classification, classificationRevision, defaultRules, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type Assessment, type ProfileData } from './insights/classification'
+import { archetypes, classification, classificationRevision, createAssessment, defaultRules, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type Assessment, type ProfileData } from './insights/classification'
 import { createProfileStore } from './insights/store'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
 import { emptyClassFilters, libraryDrillFilters, matchesClassFilters, type InsightDrill } from './insights/library-drill'
@@ -20,7 +24,26 @@ import { EnrichBooks } from './components/enrich'
 import { fillBookMetadata, needsBookMetadata } from './open-library'
 import { ImportBooks } from './components/import'
 import { Progress, type JobStatus } from './components/progress'
-import { Button, ConfirmDelete, Cover, Menu, MenuItem, MenuSeparator, MenuSub, Modal, Popover, Select, SelectionCheckbox, Spinner, Stars } from './components/ui'
+import { Button } from '@/components/ui/button'
+import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Spinner } from '@/components/ui/spinner'
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarInset, SidebarMenu,
+  SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarSeparator, SidebarTrigger,
+} from '@/components/ui/sidebar'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Toaster } from '@/components/ui/sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { toast } from 'sonner'
+import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ConfirmDelete, Cover, FormField, Menu, MenuSub, Modal, Popover, SelectionCheckbox, Stars } from './components/common'
 
 const BookSearch = lazy(() => import('./components/book-search'))
 const Insights = lazy(() => import('./components/insights').then(module => ({ default: module.Insights })))
@@ -32,9 +55,12 @@ const libraryViews = [
   { page: 'want', label: statuses.want },
 ] as const
 
+const libraryGroupings = { auto: 'Automatic', none: 'None', status: 'Reading status', year: 'Year read' }
+type LibraryGrouping = keyof typeof libraryGroupings
+
 const readingEdits = {
+  completion: { label: 'Completion year or date', icon: CalendarCheck },
   started: { label: 'Date started', icon: Calendar },
-  completion: { label: 'Completion date or year', icon: CalendarCheck },
   rating: { label: 'Rating', icon: Star },
 }
 type ReadingEdit = keyof typeof readingEdits
@@ -49,7 +75,7 @@ function toggleFilter<T>(values: T[], value: T, checked: boolean) {
 }
 
 function useRoute() {
-  const get = () => window.location.hash.slice(1) || 'all'
+  const get = () => window.location.hash.slice(1) || 'home'
   const [route, setRoute] = useState(get)
   useEffect(() => {
     const update = () => setRoute(get())
@@ -96,16 +122,18 @@ function Auth() {
     } catch (cause) { setError(errorMessage(cause)) }
     finally { setBusy(false) }
   }
-  return <div className="auth"><Theme value="system" /><div className="auth-inner">
-    <Brand /><h1>{create ? 'Create your library' : 'Sign in to your library'}</h1>
-    <form className="form-fields" onSubmit={submit}>
-      <label>Email<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-      <label>Password<input type="password" minLength={create ? 6 : undefined} autoComplete={create ? 'new-password' : 'current-password'} required value={password} onChange={e => setPassword(e.target.value)} /></label>
+  return <div className="auth"><Theme value="system" /><Card className="auth-inner">
+    <CardHeader><Brand /><CardTitle className="mt-4"><h1>{create ? 'Create your library' : 'Sign in to your library'}</h1></CardTitle></CardHeader>
+    <CardContent>
+    <form className="form-fields mt-0" onSubmit={submit}>
+      <FormField label="Email">{id => <Input id={id} type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} />}</FormField>
+      <FormField label="Password">{id => <Input id={id} type="password" minLength={create ? 6 : undefined} autoComplete={create ? 'new-password' : 'current-password'} required value={password} onChange={e => setPassword(e.target.value)} />}</FormField>
       {error && <p className="error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-      <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Working…' : create ? 'Create account' : 'Sign in'}</Button>
+      <Button type="submit" disabled={busy}>{busy ? 'Working…' : create ? 'Create account' : 'Sign in'}</Button>
     </form>
-    <Button variant="ghost" onClick={() => { setCreate(!create); setError(''); setMessage('') }}>{create ? 'Already have an account? Sign in' : 'Create an account'}</Button>
-  </div></div>
+    <Button variant="ghost" className="mt-2 w-full" onClick={() => { setCreate(!create); setError(''); setMessage('') }}>{create ? 'Already have an account? Sign in' : 'Create an account'}</Button>
+    </CardContent>
+  </Card></div>
 }
 
 export function App() {
@@ -121,12 +149,12 @@ export function App() {
     return () => data.subscription.unsubscribe()
   }, [])
   if (session === undefined) return <main className="initial" role="status">Opening your library…</main>
-  if (supabase && !session) return <>{authError && <p className="auth-error error" role="alert">{authError}</p>}<Auth /></>
+  if (supabase && !session) return <>{authError && <Alert variant="destructive" className="auth-error"><AlertDescription>{authError}</AlertDescription></Alert>}<Auth /></>
   return <Workspace key={session?.user.id ?? 'demo'} session={session} />
 }
 
 function Brand() {
-  return <a className="brand" href="#all" aria-label="Folio library"><span className="brand-icon"><BookOpen size={20} strokeWidth={1.7} /></span><span>Folio</span></a>
+  return <a className="brand" href="#home" aria-label="Folio home"><span className="brand-icon"><BookOpen size={20} strokeWidth={1.7} /></span><span className="group-data-[collapsible=icon]:hidden">Folio</span></a>
 }
 
 function JobActivity({ status, icon: Icon, collapsedLabel, open, compact = false }: {
@@ -144,20 +172,21 @@ function JobActivity({ status, icon: Icon, collapsedLabel, open, compact = false
       {!compact && status.message && <small>{status.message}</small>}
     </span>
   </>
-  if (compact) return <button className="job-activity compact" type="button" onClick={open}
-    aria-label={status.label + ' · View details'} title={status.label}>{content}</button>
+  if (compact) return <Button variant="ghost" className="job-activity compact h-auto whitespace-normal" onClick={open}
+    aria-label={status.label + ' · View details'} title={status.label}>{content}</Button>
   return <div className="job-activity">
     {content}
     {status.togglePause && <Button size="icon" variant="ghost" onClick={status.togglePause}
       aria-label={status.paused ? 'Resume job' : 'Pause job'} title={status.paused ? 'Resume' : 'Pause'}>
       {status.paused ? <Play size={17} /> : <Pause size={17} />}
     </Button>}
-    <Button onClick={open} aria-label={'View details for ' + status.label}><Eye size={16} /> View details</Button>
+    <Button variant="outline" onClick={open} aria-label={'View details for ' + status.label}><Eye size={16} /> View details</Button>
   </div>
 }
 
 function Workspace({ session }: { session: Session | null }) {
   const store = useMemo(() => createStore(session?.user.id), [session?.user.id])
+  const highlightStore = useMemo(() => createHighlightStore(session?.user.id), [session?.user.id])
   const account = session?.user.id ?? 'demo'
   const [entries, setEntries] = useState<Entry[]>([])
   const profileStore = useMemo(() => createProfileStore(account), [account])
@@ -183,6 +212,27 @@ function Workspace({ session }: { session: Session | null }) {
   function updateProfile(change: (latest: ProfileData) => ProfileData) {
     setProfile(profileStore.update(change))
   }
+  // Save a separate AI classification for each book (bulk AI classification, and later onboarding).
+  // Never overwrites a book that gained a classification since the prompt was made (detail page, another tab).
+  function classifyEach(results: AppliedClassification[]) {
+    const unprocessed = results.filter(({ entry }) => !profile.books[entry.id]?.assessment)
+    const skipped = results.length - unprocessed.length
+    if (unprocessed.length) updateProfile(latest => {
+      const books = { ...latest.books }
+      const classificationUpdatedAt = new Date().toISOString()
+      for (const { entry, weights, rationale, provider } of unprocessed) {
+        if (books[entry.id]?.assessment) continue
+        books[entry.id] = { ...books[entry.id], classificationUpdatedAt,
+          assessment: { ...createAssessment(weights, 'external-ai', rationale, classificationUpdatedAt), provider } }
+      }
+      return { ...latest, books }
+    })
+    const saved = unprocessed.length + (unprocessed.length === 1 ? ' book classified.' : ' books classified.')
+    if (skipped) toast.success(saved, { description: skipped + (skipped === 1 ? ' book was' : ' books were') + ' already classified and left unchanged.' })
+    else toast.success(saved)
+    return unprocessed.length
+  }
+
   function classifyBooks(items: Entry[], assessment: Assessment | undefined) {
     updateProfile(latest => {
       const books = { ...latest.books }
@@ -203,7 +253,6 @@ function Workspace({ session }: { session: Session | null }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [dialog, setDialog] = useState<'add' | null>(null)
   const [bookSearchOpen, setBookSearchOpen] = useState(false)
   useEffect(() => {
@@ -228,12 +277,17 @@ function Workspace({ session }: { session: Session | null }) {
   const [modalError, setModalError] = useState('')
   const [busy, setBusy] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('folio-sidebar') === 'collapsed')
+  const [grouping, setGrouping] = useState<LibraryGrouping>(() => {
+    const stored = localStorage.getItem('folio-library-group')
+    return stored && stored in libraryGroupings ? stored as LibraryGrouping : 'auto'
+  })
   const [filters, setFilters] = useState(emptyLibraryFilters)
   const [selected, setSelected] = useState(() => new Set<string>())
   const selectionAnchor = useRef<string | null>(null)
   const route = useRoute()
   const isInsights = route === 'insights'
-  const isLibrary = route !== 'settings' && !isInsights
+  const isHome = route === 'home'
+  const isLibrary = route !== 'settings' && !isInsights && !isHome
   const view = libraryViews.find(item => item.page === route) ?? libraryViews[0]
   const previousRoute = useRef(route)
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
@@ -321,11 +375,6 @@ function Workspace({ session }: { session: Session | null }) {
     window.scrollTo(0, 0)
   }, [route])
   useEffect(() => { setSelected(new Set()); selectionAnchor.current = null }, [route, filters])
-  useEffect(() => {
-    if (!notice) return
-    const timeout = setTimeout(() => setNotice(''), 3500)
-    return () => clearTimeout(timeout)
-  }, [notice])
 
   async function setPreferences(patch: Partial<Preferences>) {
     setError('')
@@ -443,7 +492,7 @@ function Workspace({ session }: { session: Session | null }) {
     try {
       await updateBooksReading(items, { status, finished_at: null, finished_year: null })
       clearSelection()
-      setNotice(items.length + (items.length === 1 ? ' book updated.' : ' books updated.'))
+      toast.success(items.length + (items.length === 1 ? ' book updated.' : ' books updated.'))
     } catch (cause) { setError(errorMessage(cause)) }
     finally { setBusy(false) }
   }
@@ -459,7 +508,7 @@ function Workspace({ session }: { session: Session | null }) {
       setFinish(null)
       if (finish.bulk) {
         clearSelection()
-        setNotice(finish.items.length + (finish.items.length === 1 ? ' book updated.' : ' books updated.'))
+        toast.success(finish.items.length + (finish.items.length === 1 ? ' book updated.' : ' books updated.'))
       }
     } catch (cause) { setModalError(errorMessage(cause)) }
     finally { setBusy(false) }
@@ -487,7 +536,7 @@ function Workspace({ session }: { session: Session | null }) {
     try {
       await updateBooksReading(items, patch)
       setBulkEdit(null)
-      setNotice(items.length + (items.length === 1 ? ' book updated.' : ' books updated.'))
+      toast.success(items.length + (items.length === 1 ? ' book updated.' : ' books updated.'))
     } catch (cause) { setModalError(errorMessage(cause)) }
     finally { setBusy(false) }
   }
@@ -516,7 +565,7 @@ function Workspace({ session }: { session: Session | null }) {
           authors: deleting === 'library' ? {} : Object.fromEntries(Object.entries(latest.authors).filter(([id]) => !ids.has(id.split(':', 1)[0]))),
         }))
       } catch { setError('The books were deleted, but Folio could not clear the associated local classification data.') }
-      setNotice(deleting === 'library' ? 'Library deleted.' : deleting.length === 1 ? 'Book deleted.' : deleting.length + ' books deleted.')
+      toast.success(deleting === 'library' ? 'Library deleted.' : deleting.length === 1 ? 'Book deleted.' : deleting.length + ' books deleted.')
     } catch (cause) {
       if (deleting !== 'library' && deleting.length > 1) await reload().catch(() => {})
       setModalError(errorMessage(cause))
@@ -544,9 +593,10 @@ function Workspace({ session }: { session: Session | null }) {
   }
 
   const [copyText, setCopyText] = useState('')
+  const [bulkClassifyOpen, setBulkClassifyOpen] = useState(false)
   async function copyContext() {
     const context = exportMarkdown(entries, true)
-    try { await navigator.clipboard.writeText(context); setNotice('Reading context copied.') }
+    try { await navigator.clipboard.writeText(context); toast.success('Reading context copied.') }
     catch { setCopyText(context) }
   }
 
@@ -591,12 +641,20 @@ function Workspace({ session }: { session: Session | null }) {
   }
   const changeReview = (needsReview: boolean) => setFilters(current => ({ ...current, needsReview }))
 
-  const groupedByYear = scope === 'finished' && filters.year.length !== 1 && !classSort &&
-    (prefs.preferred_sort_order === 'added' || prefs.preferred_sort_order === 'finished')
-  const yearGroups = groupedByYear ? [...years, null].map(year => ({
-    year, items: filtered.filter(item => item.finished_year === year),
-  })).filter(group => group.items.length > 0) : []
-  const displayOrder = groupedByYear ? yearGroups.flatMap(group => group.items) : filtered
+  // "Automatic" keeps the original behaviour: group the Read view by year when sorted by date.
+  const effectiveGrouping = grouping !== 'auto' ? grouping
+    : scope === 'finished' && filters.year.length !== 1 && !classSort &&
+      (prefs.preferred_sort_order === 'added' || prefs.preferred_sort_order === 'finished') ? 'year' : 'none'
+  const groups = effectiveGrouping === 'year'
+    ? [...years, null].map(year => ({
+      key: String(year), label: year ? String(year) : scope === 'finished' ? 'Unknown year' : 'No year read',
+      items: filtered.filter(item => item.finished_year === year),
+    }))
+    : effectiveGrouping === 'status'
+      ? (Object.keys(statuses) as Status[]).map(status => ({ key: status, label: statuses[status], items: filtered.filter(item => item.status === status) }))
+      : []
+  const visibleGroups = groups.filter(group => group.items.length > 0)
+  const displayOrder = visibleGroups.length ? visibleGroups.flatMap(group => group.items) : filtered
 
   const grid = (items: Entry[]) => <div className={'books ' + prefs.preferred_library_view}>{items.map((item) => <article key={item.id} className="book-item">
     <div className="book-selection" data-selected={selected.has(item.id)}>
@@ -604,14 +662,14 @@ function Workspace({ session }: { session: Session | null }) {
     </div>
     <a className="book-cover-link" href={bookHref(item.id)} aria-label={'Open ' + item.book.title}><Cover book={item.book} index={entries.indexOf(item)} /></a>
     <div className="book-text"><a className="book-title" href={bookHref(item.id)}>{item.book.title}</a>{item.book.authors.length > 0 && <div className="book-author">{item.book.authors.join(', ')}</div>}</div>
-    <div className="book-status"><StatusSelect value={item.status} onChange={status => statusChange(item, status)} /></div>
-    {prefs.preferred_library_view === 'list' && <span className="book-year">{item.finished_year ?? '—'}</span>}
+    <div className="book-status"><RowStatus entry={item} change={status => statusChange(item, status)} /></div>
+    {prefs.preferred_library_view === 'list' && <div className="book-year"><RowYear entry={item} save={patch => updateReading(item, patch)} /></div>}
     <div className="book-rating"><Stars rating={item.rating} /></div>
     <div className="book-menu"><Menu trigger={<MoreHorizontal size={19} />} label={'Actions for ' + item.book.title}>
-      <MenuItem className="menu-item" onSelect={() => { window.location.hash = bookHref(item.id) }}>Open details</MenuItem>
-      <MenuItem className="menu-item" onSelect={() => setReviewingBook(item)}>Sync book details</MenuItem>
-      <MenuSeparator className="menu-separator" />
-      <MenuItem className="menu-item danger-text" onSelect={() => askDelete([item])}>Delete book</MenuItem>
+      <DropdownMenuItem onSelect={() => { window.location.hash = bookHref(item.id) }}><BookOpen /> Open details</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => setReviewingBook(item)}><RefreshCw /> Sync book details</DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem variant="destructive" onSelect={() => askDelete([item])}><Trash2 /> Delete book</DropdownMenuItem>
     </Menu></div>
   </article>)}</div>
 
@@ -620,33 +678,56 @@ function Workspace({ session }: { session: Session | null }) {
     {metadataStatus && <JobActivity status={metadataStatus} collapsedLabel="Sync" compact open={() => setOpenJob('metadata')} />}
   </>
 
-  return <div className={'workspace ' + (collapsed ? 'collapsed' : '')}>
+  const accountLabel = session?.user.email ?? 'Demo account'
+  return <TooltipProvider><SidebarProvider className="workspace" open={!collapsed} onOpenChange={open => {
+    localStorage.setItem('folio-sidebar', open ? 'expanded' : 'collapsed'); setCollapsed(!open)
+  }}>
     <Theme value={theme} />
-    <aside className="sidebar">
-      <div className="sidebar-top"><Brand /><Button size="icon" variant="ghost" className="collapse-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} onClick={() => {
-        localStorage.setItem('folio-sidebar', collapsed ? 'expanded' : 'collapsed'); setCollapsed(!collapsed)
-      }}>{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</Button></div>
-      <nav aria-label="Primary navigation">
-        <Button variant="ghost" className="nav-item sidebar-search" title="Search books" aria-label="Search books"
-          onClick={() => setBookSearchOpen(true)}><Search size={18} strokeWidth={1.7} /><span>Search</span></Button>
-        <a className={'nav-item ' + (isLibrary ? 'active' : '')} href="#all" title="Library" aria-label="Library" aria-current={isLibrary ? 'page' : undefined}><LibraryBig size={18} strokeWidth={1.7} /><span>Library</span></a>
-        <a className={'nav-item ' + (isInsights ? 'active' : '')} href="#insights" title="Insights" aria-label="Insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn size={18} strokeWidth={1.7} /><span>Insights</span></a>
-      </nav>
-      <div className="sidebar-bottom">
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="flex-row items-center justify-between gap-2 pt-5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:pt-3">
+        <Brand /><SidebarTrigger aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} />
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup className="mt-6 group-data-[collapsible=icon]:mt-2"><SidebarGroupContent>
+          <nav aria-label="Primary navigation"><SidebarMenu>
+            <SidebarMenuItem><SidebarMenuButton tooltip="Search books" onClick={() => setBookSearchOpen(true)}>
+              <Search /><span>Search</span></SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton asChild tooltip="Home" isActive={isHome}>
+              <a href="#home" aria-current={isHome ? 'page' : undefined}><House /><span>Home</span></a>
+            </SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton asChild tooltip="Library" isActive={isLibrary}>
+              <a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig /><span>Library</span></a>
+            </SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton asChild tooltip="Insights" isActive={isInsights}>
+              <a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn /><span>Insights</span></a>
+            </SidebarMenuButton></SidebarMenuItem>
+          </SidebarMenu></nav>
+        </SidebarGroupContent></SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
         {(importStatus || metadataStatus) && <div className="sidebar-jobs">{compactJobActivity}</div>}
-        <div className="account-row"><a className="account" href="#settings" title={session?.user.email ?? 'Demo account'}><span className="avatar"><UserRound size={16} /></span><span>{session?.user.email ?? 'Demo account'}</span></a>
-        </div>
-      </div>
-    </aside>
+        <SidebarSeparator className="mx-0" />
+        <SidebarMenu><SidebarMenuItem>
+          <SidebarMenuButton asChild size="lg" tooltip={accountLabel} isActive={route === 'settings'}>
+            <a href="#settings"><span className="avatar"><UserRound /></span><span className="truncate">{accountLabel}</span></a>
+          </SidebarMenuButton>
+        </SidebarMenuItem></SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+    <SidebarInset>
     <header className="mobile-header"><Brand />
       <div className="mobile-header-actions">
         {(importStatus || metadataStatus) && <div className="mobile-jobs">{compactJobActivity}</div>}
         <Button variant="ghost" size="icon" aria-label="Search books" onClick={() => setBookSearchOpen(true)}><Search size={19} /></Button>
       </div>
     </header>
-    <main className="main-content">
-      {error && <p role="alert" className="error banner">{error} <Button variant="ghost" onClick={() => setError('')}>Dismiss</Button></p>}
-      {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <div role="alert" className="empty"><p>{loadError}</p><Button onClick={() => void initialize()}>Retry</Button></div> :
+    <div className="main-content">
+      {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription>
+        <AlertAction><Button variant="ghost" size="sm" onClick={() => setError('')}>Dismiss</Button></AlertAction></Alert>}
+      {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <Empty role="alert" className="border border-dashed"><EmptyHeader><EmptyTitle>Couldn't load your library</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader>
+          <EmptyContent><Button variant="outline" onClick={() => void initialize()}>Retry</Button></EmptyContent></Empty> :
+        isHome ? <Home entries={entries} addBook={() => setDialog('add')} importLibrary={startImport} /> :
         isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile} filters={insightFilters} setFilters={setInsightFilters}
           drill={openInsightBooks} /></Suspense> :
         route === 'settings' ? <div className="settings-page">
@@ -654,23 +735,32 @@ function Workspace({ session }: { session: Session | null }) {
           <section>
             <div className="settings-data-row settings-standalone-row">
               <div><h2>Appearance</h2><p>Choose a light or dark theme, or follow your system setting.</p></div>
-              <Select aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value as Preferences['theme'])}>
-                <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
-              </Select>
+              <NativeSelect aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value as Preferences['theme'])}>
+                <NativeSelectOption value="system">System</NativeSelectOption><NativeSelectOption value="light">Light</NativeSelectOption><NativeSelectOption value="dark">Dark</NativeSelectOption>
+              </NativeSelect>
             </div>
           </section>
-          <ExternalClassificationSettings preferences={profile.external} save={external => updateProfile(latest => ({ ...latest, external }))} />
-          {session && <section><h2>Account</h2><p className="muted">{session.user.email}</p><Button onClick={() => void signOut()}><LogOut size={16} /> Sign out</Button></section>}
+          <section>
+            <h2>AI</h2>
+            <div className="settings-data-rows">
+              <ExternalClassificationSettings preferences={profile.external} save={external => updateProfile(latest => ({ ...latest, external }))} />
+              <div className="settings-data-row">
+                <div><h3>Classify books</h3><p>Get a prompt for your AI provider that classifies your books in batches, then paste the replies back to save them.</p></div>
+                <Button variant="outline" disabled={!entries.length} onClick={() => setBulkClassifyOpen(true)}><Sparkles /> Classify books</Button>
+              </div>
+            </div>
+          </section>
+          {session && <section><h2>Account</h2><p className="muted">{session.user.email}</p><Button variant="outline" onClick={() => void signOut()}><LogOut size={16} /> Sign out</Button></section>}
           <section>
             <h2>Reading data</h2>
             <div className="settings-data-rows">
               <div className="settings-data-row">
                 <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
-                <Button onClick={startImport}><FileUp size={16} /> {importing ? 'Open import' : 'Import library'}</Button>
+                <Button variant="outline" onClick={startImport}><FileUp size={16} /> {importing ? 'Open import' : 'Import library'}</Button>
               </div>
               <div className="settings-data-row">
                 <div><h3>Sync book details</h3><p>Fill in missing covers and book information from Open Library.</p></div>
-                {!metadataStatus && <Button disabled={!enriching && !entries.some(item => needsBookMetadata(item.book))}
+                {!metadataStatus && <Button variant="outline" disabled={!enriching && !entries.some(item => needsBookMetadata(item.book))}
                   onClick={() => startMetadata(entries.filter(item => needsBookMetadata(item.book)))}>
                   <RefreshCw size={16} /> Sync
                 </Button>}
@@ -680,11 +770,11 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
               <div className="settings-data-row">
                 <div><h3>Classify books</h3><p>Apply archetype rules or edit weights for multiple books at once.</p></div>
-                <Button disabled={!entries.length} onClick={() => setSelectClassification(true)}>Choose books</Button>
+                <Button variant="outline" disabled={!entries.length} onClick={() => setSelectClassification(true)}>Choose books</Button>
               </div>
               <div className="settings-data-row">
                 <div><h3>Classification rules</h3><p>Set the keywords and weights Folio uses to classify books.</p></div>
-                <Button onClick={() => setRulesOpen(true)}>Edit rules</Button>
+                <Button variant="outline" onClick={() => setRulesOpen(true)}>Edit rules</Button>
               </div>
             </div>
           </section>
@@ -695,24 +785,24 @@ function Workspace({ session }: { session: Session | null }) {
               <div className="settings-data-row">
                 <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
                 <Menu trigger={<><Download size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
-                  <MenuItem className="menu-item" onSelect={() => download('md')}>Markdown</MenuItem>
-                  <MenuItem className="menu-item" onSelect={() => download('json')}>JSON</MenuItem>
-                  <MenuItem className="menu-item" onSelect={() => download('csv')}>CSV</MenuItem>
+                  <DropdownMenuItem onSelect={() => download('md')}>Markdown</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => download('json')}>JSON</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => download('csv')}>CSV</DropdownMenuItem>
                 </Menu>
               </div>
               <div className="settings-data-row">
                 <div><h3>Reading context</h3><p>Copy a short Markdown summary of titles, authors, and ratings for pasting elsewhere.</p></div>
-                <Button onClick={() => void copyContext()}><Copy size={16} /> Copy context</Button>
+                <Button variant="outline" onClick={() => void copyContext()}><Copy size={16} /> Copy context</Button>
               </div>
             </div>
           </section>
           <section>
             <div className="settings-data-row settings-standalone-row">
               <div><h2>Delete library</h2><p>Permanently remove all books, notes, ratings, and reading history. Your account and preferences stay intact.</p></div>
-              <Button className="danger-text" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
+              <Button variant="destructive" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
             </div>
           </section>
-        </div> : entry ? <BookDetail key={entry.id} entry={entry} back={() => { window.location.hash = 'all' }}
+        </div> : entry ? <BookDetail key={entry.id} entry={entry} highlights={highlightStore} back={() => { window.location.hash = 'all' }}
           classifiedMetadata={classes.get(entry.id)}
           classification={<ClassificationEditor entry={entry} profile={profile} save={assessment => classifyBooks([entry], assessment)}
             saveExternal={(assessment, previous) => updateProfile(latest => {
@@ -739,34 +829,47 @@ function Workspace({ session }: { session: Session | null }) {
             }
             await saveRefresh()
           }} updateReading={reading => updateReading(entry, reading)} /> :
-        route.startsWith('book/') ? <div className="empty"><h2>Book not found</h2><a className="button" href="#all">Back to library</a></div> :
+        route.startsWith('book/') ? <Empty className="border border-dashed"><EmptyHeader><EmptyTitle>Book not found</EmptyTitle></EmptyHeader>
+          <EmptyContent><Button variant="outline" asChild><a href="#all">Back to library</a></Button></EmptyContent></Empty> :
         <>
-          <header className="page-heading"><h1>Library</h1><Button variant="primary" className="add-button" onClick={() => setDialog('add')}><Plus size={18} /> Add Book</Button></header>
+          <header className="page-heading"><h1>Library</h1><Button className="add-button" onClick={() => setDialog('add')}><Plus size={18} /> Add Book</Button></header>
           <div className="library-toolbar">
-            <nav className="library-views" aria-label="Reading views">
-              {libraryViews.map(({ page, label }) => <a key={page} href={'#' + page} aria-current={view.page === page ? 'page' : undefined}>{label}</a>)}
-            </nav>
+            <Tabs value={view.page} className="library-views min-w-0">
+              <TabsList variant="line" aria-label="Reading views" className="max-w-full overflow-x-auto">
+                {libraryViews.map(({ page, label }) => <TabsTrigger key={page} value={page} asChild>
+                  <a href={'#' + page} aria-current={view.page === page ? 'page' : undefined}>{label}</a>
+                </TabsTrigger>)}
+              </TabsList>
+            </Tabs>
             <div className="library-toolbar-actions">
               <LibraryFilterMenu groups={filterGroups} needsReview={filters.needsReview} changeReview={changeReview} />
-              <Popover label="Library display settings" trigger={<Settings2 size={19} aria-hidden="true" />}>
+              <Popover label="Library display settings" tooltip="Display options" trigger={<Settings2 size={19} aria-hidden="true" />}>
                 <div className="library-display-row">
                   <span id="library-view-label">View</span>
-                  <div className="view-toggle" aria-labelledby="library-view-label" role="group">
+                  <ToggleGroup type="single" variant="outline" size="sm" aria-labelledby="library-view-label" className="justify-self-end"
+                    value={prefs.preferred_library_view} onValueChange={view => { if (view) void setPreferences({ preferred_library_view: view as 'grid' | 'list' }) }}>
                     {([['grid', Grid2X2], ['list', List]] as const).map(([view, Icon]) =>
-                      <Button size="icon" variant="ghost" key={view} aria-label={view === 'grid' ? 'Grid view' : 'List view'}
-                        aria-pressed={prefs.preferred_library_view === view} onClick={() => void setPreferences({ preferred_library_view: view })}><Icon size={17} /></Button>)}
-                  </div>
+                      <ToggleGroupItem key={view} value={view} aria-label={view === 'grid' ? 'Grid view' : 'List view'}><Icon /></ToggleGroupItem>)}
+                  </ToggleGroup>
                 </div>
-                <label className="library-display-row">Sort by
-                  <Select aria-label="Sort books" value={classSort ?? prefs.preferred_sort_order} onChange={event => {
+                <div className="library-display-row"><Label htmlFor="library-group">Group by</Label>
+                  <NativeSelect id="library-group" size="sm" className="justify-self-end" value={grouping} onChange={event => {
+                    const value = event.target.value as LibraryGrouping
+                    localStorage.setItem('folio-library-group', value); setGrouping(value)
+                  }}>
+                    {Object.entries(libraryGroupings).map(([value, title]) => <NativeSelectOption key={value} value={value}>{title}</NativeSelectOption>)}
+                  </NativeSelect>
+                </div>
+                <div className="library-display-row"><Label htmlFor="library-sort">Sort by</Label>
+                  <NativeSelect id="library-sort" size="sm" className="justify-self-end" value={classSort ?? prefs.preferred_sort_order} onChange={event => {
                     const value = event.target.value
                     if (value in classificationSorts || value in weightSorts) setClassSort(value as ClassificationSort | Archetype)
                     else { setClassSort(undefined); void setPreferences({ preferred_sort_order: value as Sort }) }
                   }}>
                     {Object.entries({ ...sorts, ...classificationSorts, ...weightSorts }).map(([value, title]) =>
-                      <option key={value} value={value}>{title}</option>)}
-                  </Select>
-                </label>
+                      <NativeSelectOption key={value} value={value}>{title}</NativeSelectOption>)}
+                  </NativeSelect>
+                </div>
               </Popover>
             </div>
           </div>
@@ -777,42 +880,46 @@ function Workspace({ session }: { session: Session | null }) {
               <span role="status" className="muted">{selectedBooks.length} selected</span>
               <Menu trigger={<>Actions <ChevronDown size={15} /></>} label="Actions" textTrigger disabled={busy}>
                 <MenuSub label="Reading status">
-                  {Object.entries(statuses).map(([value, label]) => <MenuItem key={value} className="menu-item"
+                  {Object.entries(statuses).map(([value, label]) => <DropdownMenuItem key={value}
                     disabled={selectedBooks.every(item => item.status === value)}
-                    onSelect={() => void changeSelectedStatus(value as Status)}>{label}</MenuItem>)}
+                    onSelect={() => void changeSelectedStatus(value as Status)}>{label}</DropdownMenuItem>)}
                 </MenuSub>
                 <MenuSub label="Reading details">
                   {(Object.keys(readingEdits) as ReadingEdit[]).map(field => {
                     const { label, icon: Icon } = readingEdits[field]
-                    return <MenuItem key={field} className="menu-item"
+                    return <DropdownMenuItem key={field}
                       disabled={field === 'completion' && !selectedBooks.some(item => item.status === 'finished')}
-                      onSelect={() => openReadingEdit(field)}><Icon size={16} />{label}</MenuItem>
+                      onSelect={() => openReadingEdit(field)}><Icon />{label}</DropdownMenuItem>
                   })}
                 </MenuSub>
                 <MenuSub label="Book details">
-                  <MenuItem className="menu-item" onSelect={() => setBulkClass(selectedBooks)}>Edit classification</MenuItem>
-                  <MenuItem className="menu-item" onSelect={() => startMetadata(selectedBooks)}>Sync book details</MenuItem>
+                  <DropdownMenuItem onSelect={() => setBulkClass(selectedBooks)}>Edit classification</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => startMetadata(selectedBooks)}>Sync book details</DropdownMenuItem>
                 </MenuSub>
                 <MenuSub label="Selection">
-                  <MenuItem className="menu-item danger-text" onSelect={() => askDelete(selectedBooks)}><Trash2 size={16} />Delete selected</MenuItem>
+                  <DropdownMenuItem variant="destructive" onSelect={() => askDelete(selectedBooks)}><Trash2 />Delete selected</DropdownMenuItem>
                 </MenuSub>
               </Menu>
               <Button size="icon" variant="ghost" aria-label="Clear selection" title="Clear selection" disabled={busy} onClick={clearSelection}><X size={19} /></Button>
           </div>}
-          {!filtered.length ? <div className="empty"><BookOpen size={29} strokeWidth={1.4} /><h2>{hasFilters ? 'No matching books' : entries.length ? 'No books here yet' : 'Your library is empty'}</h2><p className="muted">{hasFilters ? 'Try a different search or clear your filters.' : 'Add a book or bring in your reading list.'}</p>{!(hasFilters) && <div className="actions"><Button variant="primary" onClick={() => setDialog('add')}><Plus size={17} /> Add Book</Button><Button onClick={startImport}>Import list</Button></div>}</div> : groupedByYear ? <div className="year-groups">{yearGroups.map(({ year, items }) => (
-            <section key={year ?? 'unknown'}><h2>{year ?? 'Unknown year'}</h2>{grid(items)}</section>
+          {!filtered.length ? <Empty className="border border-dashed"><EmptyHeader><EmptyMedia variant="icon"><BookOpen /></EmptyMedia>
+            <EmptyTitle>{hasFilters ? 'No matching books' : entries.length ? 'No books here yet' : 'Your library is empty'}</EmptyTitle>
+            <EmptyDescription>{hasFilters ? 'Try a different search or clear your filters.' : 'Add a book or bring in your reading list.'}</EmptyDescription></EmptyHeader>
+            {!hasFilters && <EmptyContent className="flex-row justify-center"><Button onClick={() => setDialog('add')}><Plus /> Add Book</Button><Button variant="outline" onClick={startImport}>Import list</Button></EmptyContent>}</Empty> : visibleGroups.length ? <div className="year-groups">{visibleGroups.map(({ key, label, items }) => (
+            <section key={key}><h2>{label} <span className="text-base text-muted-foreground tabular-nums">{items.length}</span></h2>{grid(items)}</section>
           ))}</div> : grid(filtered)}
         </>}
-    </main>
+    </div>
     {bookSearchOpen && <Suspense fallback={<Modal title="Search books" description="Find a book in your library by title."
-      close={() => setBookSearchOpen(false)} className="book-search-dialog">
-      <div role="status" className="muted book-search-empty search-loading"><Spinner />Loading book search…</div>
+      close={() => setBookSearchOpen(false)}>
+      <div role="status" className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Spinner />Loading book search…</div>
     </Modal>}><BookSearch entries={entries} loading={loading} close={() => setBookSearchOpen(false)} openBook={id => {
       setBookSearchOpen(false)
       window.location.hash = 'book/' + id
     }} /></Suspense>}
-    {notice && <div role="status" className="toast"><Check size={17} /> {notice}</div>}
-    {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); setNotice('Book added to your library.') }} close={() => setDialog(null)} />}
+    <Toaster theme={theme} position="bottom-right" duration={3500}
+      mobileOffset={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
+    {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); toast.success('Book added to your library.') }} close={() => setDialog(null)} />}
     {reviewingBook && <EnrichBooks key={reviewingBook.id} entries={[reviewingBook]} initialReview={reviewingBook} account={account}
       save={saveBookMetadata} onHistoryChange={updateSyncHistory} open close={() => setReviewingBook(null)} />}
     {enriching && <EnrichBooks entries={enriching} account={account} save={saveBookMetadata} onHistoryChange={updateSyncHistory} open={openJob === 'metadata'}
@@ -824,7 +931,7 @@ function Workspace({ session }: { session: Session | null }) {
     {finish && <Modal title="Mark as read" description={finish.items.length === 1 ? finish.items[0].book.title : 'Set a completion date or year for ' + finish.items.length + ' books.'} close={() => { if (!busy) setFinish(null) }}><form className="form-fields" onSubmit={saveFinish}>
       <Completion reading={finish.reading} change={patch => setFinish({ ...finish, reading: { ...finish.reading, ...patch } })} />
       {modalError && <p role="alert" className="error">{modalError}</p>}
-      <div className="actions"><Button onClick={() => setFinish(null)} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Mark as read'}</Button></div>
+      <div className="actions"><Button variant="outline" onClick={() => setFinish(null)} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Mark as read'}</Button></div>
     </form></Modal>}
     {rulesOpen && <RulesEditor rules={profile.rules ?? defaultRules} close={() => setRulesOpen(false)} save={rules => {
       updateProfile(latest => ({ ...latest, rules, rulesUpdatedAt: new Date().toISOString() }))
@@ -837,23 +944,23 @@ function Workspace({ session }: { session: Session | null }) {
       }} />}
     {bulkClass && <ClassificationForm title="Edit selected archetype classifications" description={'Applies to ' + bulkClass.length + (bulkClass.length === 1 ? ' selected book.' : ' selected books.') + ' Weighted rules evaluate each title separately. Manual weights apply to the entire selection.'}
       close={() => setBulkClass(undefined)} save={assessment => {
-        classifyBooks(bulkClass, assessment); setBulkClass(undefined); setNotice('Classification saved.')
+        classifyBooks(bulkClass, assessment); setBulkClass(undefined); toast.success('Classification saved.')
       }} />}
     {bulkEdit && <Modal title={readingEdits[bulkEdit.field].label}
       description={'Applies to ' + bulkEdit.items.length + ' selected ' + (bulkEdit.items.length === 1 ? 'book' : 'books') + (bulkEdit.field === 'completion' ? ' marked Read.' : '.')}
       close={() => { if (!busy) setBulkEdit(null) }}>
       <form className="form-fields" onSubmit={e => { e.preventDefault(); void saveReadingEdit() }}>
-        {bulkEdit.field === 'started' && <label>Date started<input type="date" min="0001-01-01" max="9999-12-31" value={bulkEdit.reading.started_at ?? ''} onChange={e => changeReadingEdit({ started_at: e.target.value || null })} /></label>}
+        {bulkEdit.field === 'started' && <FormField label="Date started">{id => <Input id={id} type="date" min="0001-01-01" max="9999-12-31" value={bulkEdit.reading.started_at ?? ''} onChange={e => changeReadingEdit({ started_at: e.target.value || null })} />}</FormField>}
         {bulkEdit.field === 'completion' && <Completion reading={bulkEdit.reading} change={changeReadingEdit} />}
-        {bulkEdit.field === 'rating' && <label>Rating<Select value={bulkEdit.reading.rating ?? ''} onChange={e => changeReadingEdit({ rating: Number(e.target.value) || null })}>
-          <option value="">Choose a rating</option>
-          {[1, 2, 3, 4, 5].map(rating => <option key={rating} value={rating}>{rating} {rating === 1 ? 'star' : 'stars'}</option>)}
-        </Select></label>}
+        {bulkEdit.field === 'rating' && <FormField label="Rating">{id => <NativeSelect id={id} className="w-full" value={bulkEdit.reading.rating ?? ''} onChange={e => changeReadingEdit({ rating: Number(e.target.value) || null })}>
+          <NativeSelectOption value="">Choose a rating</NativeSelectOption>
+          {[1, 2, 3, 4, 5].map(rating => <NativeSelectOption key={rating} value={rating}>{rating} {rating === 1 ? 'star' : 'stars'}</NativeSelectOption>)}
+        </NativeSelect>}</FormField>}
         {modalError && <p role="alert" className="error">{modalError}</p>}
         <div className="actions">
-          <Button disabled={busy} onClick={() => setBulkEdit(null)}>Cancel</Button>
-          <Button disabled={busy} onClick={() => void saveReadingEdit(true)}>{bulkEdit.field === 'rating' ? 'Clear rating' : 'Clear date'}</Button>
-          <Button variant="primary" type="submit" disabled={busy || (bulkEdit.field === 'started' ? !bulkEdit.reading.started_at : bulkEdit.field === 'rating' ? !bulkEdit.reading.rating : !bulkEdit.reading.finished_year)}>
+          <Button variant="outline" disabled={busy} onClick={() => setBulkEdit(null)}>Cancel</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void saveReadingEdit(true)}>{bulkEdit.field === 'rating' ? 'Clear rating' : 'Clear date'}</Button>
+          <Button type="submit" disabled={busy || (bulkEdit.field === 'started' ? !bulkEdit.reading.started_at : bulkEdit.field === 'rating' ? !bulkEdit.reading.rating : !bulkEdit.reading.finished_year)}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
         </div>
@@ -865,7 +972,18 @@ function Workspace({ session }: { session: Session | null }) {
       action={deleting === 'library' ? 'Delete library' : deleting.length === 1 ? 'Delete book' : 'Delete books'}
       busy={busy} error={modalError} close={() => setDeleting(null)} confirm={() => void remove()}
     />}
-    {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
-    <div className="mobile-bar"><a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig size={20} />Library</a><a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn size={20} />Insights</a><button type="button" onClick={() => setDialog('add')}><Plus size={20} />Add book</button><a href="#settings"><Settings size={20} />Settings</a></div>
-  </div>
+    {bulkClassifyOpen && <Modal wide title="Classify books with AI"
+      description="Send each batch to your AI provider, then paste the reply to save it and continue." close={() => setBulkClassifyOpen(false)}>
+      <BulkClassify entries={entries} profile={profile} apply={classifyEach} />
+    </Modal>}
+    {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
+    <nav className="mobile-bar" aria-label="Mobile navigation">
+      <Button variant="ghost" asChild><a href="#home" aria-current={isHome ? 'page' : undefined}><House />Home</a></Button>
+      <Button variant="ghost" asChild><a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig />Library</a></Button>
+      <Button variant="ghost" asChild><a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn />Insights</a></Button>
+      <Button variant="ghost" onClick={() => setDialog('add')}><Plus />Add book</Button>
+      <Button variant="ghost" asChild><a href="#settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings />Settings</a></Button>
+    </nav>
+    </SidebarInset>
+  </SidebarProvider></TooltipProvider>
 }
