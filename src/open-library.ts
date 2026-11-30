@@ -121,3 +121,31 @@ export function fillBookMetadata(original: Metadata, found: Metadata): Metadata 
     subjects: original.subjects.length ? original.subjects : found.subjects,
   }
 }
+
+type AuthorRecord = { name?: string; alternate_names?: string[]; gender?: string; nationality?: string }
+const authorDetails = new Map<string, AuthorRecord>()
+const workAuthors = new Map<string, string[]>()
+
+export async function lookupBookAuthor(book: Metadata, name: string) {
+  if (book.external_source !== 'open_library' || !book.external_id)
+    throw new Error('Link this book to Open Library using Sync book details first.')
+  const work = book.external_id
+  let ids = workAuthors.get(work)
+  if (!ids) {
+    const result = await get<{ authors?: { author?: { key?: string } }[] }>('/works/' + encodeURIComponent(work) + '.json')
+    ids = cache(workAuthors, work, [...new Set((result.authors ?? []).flatMap(({ author }) => {
+      const id = author?.key
+      return id && /^\/authors\/OL\d+A$/.test(id) ? [id] : []
+    }))])
+  }
+  if (ids.length > 12) throw new Error('This work has too many contributors for a reliable match. Enter the author details manually.')
+  const matches: { name: string; source: string; gender?: string; nationality?: string }[] = []
+  for (const id of ids) {
+    const author = authorDetails.get(id) ?? cache(authorDetails, id, await get<AuthorRecord>(id + '.json'))
+    if (![author.name, ...(author.alternate_names ?? [])].some(value => value && normalize(value) === normalize(name))) continue
+    const explicit = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined
+    matches.push({ name: author.name ?? name, source: origin + id, gender: explicit(author.gender), nationality: explicit(author.nationality) })
+  }
+  if (matches.length !== 1) throw new Error('Open Library did not return a unique author for this book. You can enter details manually.')
+  return matches[0]
+}

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { blankBook, blankReading, changeStatus, duplicate, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
 import { splitAuthors } from '../markdown'
 import { bookDetails, searchBooks, type Result } from '../open-library'
-import { Button, Cover, Modal, Select } from './ui'
+import { Button, Cover, Modal, Select, Spinner } from './ui'
 
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Try again.'
 
@@ -16,7 +16,7 @@ export function StatusSelect({ value, onChange }: { value: Status; onChange: (st
 export function Completion({ reading, change }: { reading: Reading; change: (patch: Partial<Reading>) => void }) {
   if (reading.status !== 'finished') return null
   return <div className="form-grid">
-    <label>Date finished<input type="date" min="0001-01-01" max="9999-12-31" value={reading.finished_at ?? ''} onChange={e => change({ finished_at: e.target.value || null, finished_year: e.target.value ? Number(e.target.value.slice(0, 4)) : reading.finished_year })} /></label>
+    <label>Completion date<input type="date" min="0001-01-01" max="9999-12-31" value={reading.finished_at ?? ''} onChange={e => change({ finished_at: e.target.value || null, finished_year: e.target.value ? Number(e.target.value.slice(0, 4)) : reading.finished_year })} /></label>
     <label>Completion year<input type="number" placeholder="Unknown" min="1" max="9999" value={reading.finished_year ?? ''} onChange={e => change({ finished_year: e.target.valueAsNumber || null, finished_at: null })} /></label>
   </div>
 }
@@ -38,7 +38,7 @@ export function MetadataFields({ book, change, compact }: { book: Metadata; chan
       </div>
       <ListField label="Genres" values={book.genres} change={genres => patch({ genres })} />
       <ListField label="Subjects" values={book.subjects} change={subjects => patch({ subjects })} />
-      <label>Description<textarea rows={4} value={book.description ?? ''} onChange={e => patch({ description: e.target.value || null })} /></label>
+      <label>Description<textarea aria-label="Description" rows={4} value={book.description ?? ''} onChange={e => patch({ description: e.target.value || null })} /></label>
     </>}
   </div>
 }
@@ -69,7 +69,7 @@ export function SearchResults({ query, select, entries = [] }: { query: string; 
     return () => { clearTimeout(timer); controller.abort() }
   }, [query, attempt])
   if (state === 'idle') return <p className="muted search-message">Search by title, author, or ISBN.</p>
-  if (state === 'loading') return <p role="status" className="muted search-message">Searching Open Library…</p>
+  if (state === 'loading') return <p role="status" className="muted search-message search-loading"><Spinner />Searching Open Library…</p>
   if (state !== 'ready') return <div role="alert" className="search-message error">{state} <Button onClick={() => retry(attempt + 1)}>Retry</Button></div>
   if (!results.length) return <p className="muted search-message">No books found. Try another search or enter the book manually.</p>
   return <div className="results">{results.map((result, i) => {
@@ -124,7 +124,7 @@ export function AddBook({ close, add, entries }: { close: () => void; add: (book
       <div className="actions"><Button onClick={() => { setManual(true); setBook(blankBook) }}><Plus size={16} /> Add manually</Button></div>
     </> : <form onSubmit={save} className="form-fields">
       {manual ? <MetadataFields book={book} change={setBook} /> : <div className="selected-book"><Cover book={book} /><div><strong>{book.title}</strong><p className="muted">{book.authors.join(', ')}</p><span>{book.publication_year}</span></div></div>}
-      {metadataLoading && <p role="status" className="muted">Retrieving book details…</p>}
+      {metadataLoading && <p role="status" className="muted search-loading"><Spinner />Retrieving book details…</p>}
       {notice && <p role="status" className="muted">{notice}</p>}
       <label>Reading status<StatusSelect value={reading.status} onChange={status => setReading(changeStatus(reading, status))} /></label>
       <Completion reading={reading} change={patch => setReading({ ...reading, ...patch })} />

@@ -1,3 +1,5 @@
+import { exportProfile, profileMarkdown } from './insights/export'
+import type { ProfileData } from './insights/classification'
 import { blankBook, blankReading, statuses, type Entry, type Metadata, type Reading, type Status } from './library'
 
 export type ImportRow = { id: number; section: string; title: string; authors: string; status: Status | ''; year: string; date: string }
@@ -8,6 +10,9 @@ export function splitAuthors(value: string) {
 }
 
 function headingStatus(label: string): Status | '' {
+  const heading = label.trim().toLowerCase()
+  const direct = (Object.keys(statuses) as Status[]).find(status => statuses[status].toLowerCase() === heading)
+  if (direct) return direct
   if (/\b(?:dnf|did not finish|abandoned)\b/i.test(label)) return 'dnf'
   if (/\b(?:currently reading|in progress|reading now)\b/i.test(label)) return 'reading'
   if (/\b(?:up next|want to read|to read|tbr|reading queue)\b/i.test(label)) return 'want'
@@ -40,8 +45,8 @@ export function parseMarkdown(source: string): ImportRow[] {
     const statusHeading = [...trail].reverse().find(heading => headingStatus(heading.label))
     const suggested = statusHeading ? headingStatus(statusHeading.label) : ''
     const status = year && suggested !== 'finished' ? '' : suggested
-    const date = item[1].match(/\s+\(finished (\d{4}-\d{2}-\d{2})\)$/i)?.[1] ?? ''
-    const content = item[1].replace(/\s+\(finished \d{4}-\d{2}-\d{2}\)$/i, '')
+    const date = item[1].match(/\s+\((?:read|finished) (\d{4}-\d{2}-\d{2})\)$/i)?.[1] ?? ''
+    const content = item[1].replace(/\s+\((?:read|finished) \d{4}-\d{2}-\d{2}\)$/i, '')
     const dash = content.match(/\s+[-–—]\s+/)
     const by = [...content.matchAll(/\s+by\s+/gi)].at(-1)
     const delimiter = dash ?? by
@@ -75,14 +80,14 @@ export function importValues(row: ImportRow): { book: Metadata; reading: Reading
   }
 }
 
-const statusOrder: Status[] = ['reading', 'want', 'finished', 'dnf']
+const statusOrder: Status[] = ['want', 'reading', 'finished', 'dnf']
 const entryTitle = (entry: Entry) => entry.book.title.replace(/[\r\n]+/g, ' ')
 const authorText = (entry: Entry) => entry.book.authors.join('; ').replace(/[\r\n]+/g, ' ')
 
-export function exportMarkdown(entries: Entry[], concise = false) {
+export function exportMarkdown(entries: Entry[], concise = false, profile?: ProfileData) {
   const out = ['# Reading List']
   const line = (entry: Entry) => {
-    const date = !concise && entry.finished_at ? ' (finished ' + entry.finished_at + ')' : ''
+    const date = !concise && entry.finished_at ? ' (read ' + entry.finished_at + ')' : ''
     const rating = concise && entry.rating ? ' [' + entry.rating + '/5]' : ''
     return '- ' + entryTitle(entry) + (authorText(entry) ? ' — ' + authorText(entry) : '') + date + rating
   }
@@ -99,11 +104,11 @@ export function exportMarkdown(entries: Entry[], concise = false) {
       out.push('### ' + (year || 'Unknown year'), '', ...group.filter(entry => (entry.finished_year ?? 0) === year).map(line), '')
     }
   }
-  return out.join('\n').trimEnd() + '\n'
+  return out.join('\n').trimEnd() + '\n' + (profile ? '\n' + profileMarkdown(entries, profile) : '')
 }
 
-export function exportJson(entries: Entry[]) {
-  return JSON.stringify({ version: 1, library: entries }, null, 2)
+export function exportJson(entries: Entry[], profile?: ProfileData) {
+  return JSON.stringify({ version: profile ? 2 : 1, library: entries, ...(profile && { profile: exportProfile(entries, profile) }) }, null, 2)
 }
 
 export function exportCsv(entries: Entry[]) {

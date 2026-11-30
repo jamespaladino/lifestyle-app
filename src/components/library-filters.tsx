@@ -1,0 +1,105 @@
+import { ChevronDown, ListFilter, Search, X } from 'lucide-react'
+import { useState } from 'react'
+import { words } from '../insights/classification'
+import { Button, Menu, MenuCheckboxItem, MenuChoice, MenuSub } from './ui'
+
+export type FilterGroup = {
+  label: string
+  values: readonly string[]
+  options: [value: string, label: string][]
+  change: (value: string, checked: boolean) => void
+  searchPlaceholder?: string
+}
+
+export function LibraryFilterMenu({ groups, needsReview, changeReview }: {
+  groups: FilterGroup[]
+  needsReview?: boolean
+  changeReview?: (checked: boolean) => void
+}) {
+  return <Menu label="Filters" align="start" contentClassName="menu-sub-content" trigger={<ListFilter size={19} aria-hidden="true" />}>
+    {groups.map(group => <MenuSub label={group.label} key={group.label} disabled={!group.searchPlaceholder && !group.options.length && !group.values.length}
+      onFocus={group.searchPlaceholder ? event => {
+        if (event.target === event.currentTarget) event.currentTarget.querySelector('input')?.focus()
+      } : undefined}>
+      <FilterOptions group={group} />
+    </MenuSub>)}
+    {changeReview && <MenuCheckboxItem className="menu-item" checked={needsReview} onCheckedChange={changeReview} onSelect={event => event.preventDefault()}>
+      <MenuChoice>Needs review</MenuChoice>
+    </MenuCheckboxItem>}
+  </Menu>
+}
+
+function FilterOptions({ group, selectedFirst = false }: { group: FilterGroup; selectedFirst?: boolean }) {
+  const [search, setSearch] = useState('')
+  const [initiallyChecked] = useState(() => new Set(selectedFirst ? group.values : []))
+  const terms = words(search).split(' ').filter(Boolean)
+  const ordered = selectedFirst ? [...group.options].sort(([a], [b]) => Number(initiallyChecked.has(b)) - Number(initiallyChecked.has(a))) : group.options
+  const options = terms.length ? ordered.filter(([, label]) => {
+    const normalized = words(label)
+    return terms.every(term => normalized.includes(term))
+  }) : ordered
+
+  return <>
+    {group.searchPlaceholder && <div className="menu-option-search">
+      <Search size={15} aria-hidden="true" />
+      <input type="search" aria-label={group.searchPlaceholder} placeholder={group.searchPlaceholder}
+        value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => {
+          if (event.key === 'Escape' || event.key === 'Tab') return
+          event.stopPropagation()
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            const items = event.currentTarget.closest('[role="menu"]')?.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')
+            if (items?.length) items[event.key === 'ArrowUp' ? items.length - 1 : 0]?.focus()
+          }
+        }} />
+    </div>}
+    {options.map(([value, label]) => <MenuCheckboxItem key={value} className="menu-item"
+      checked={group.values.includes(value)} onCheckedChange={checked => group.change(value, checked)}
+      onSelect={event => event.preventDefault()}>
+      <MenuChoice>{label}</MenuChoice>
+    </MenuCheckboxItem>)}
+    {!options.length && <p className="menu-option-empty" role="status">{terms.length ? 'No matches' : 'No options available'}</p>}
+  </>
+}
+
+export function ActiveLibraryFilters({ groups, needsReview, clearReview, clearAll, label = 'Active library filters' }: {
+  groups: FilterGroup[]
+  needsReview?: boolean
+  clearReview?: () => void
+  clearAll?: () => void
+  label?: string
+}) {
+  const active = groups.filter(group => group.values.length > 0)
+  if (!active.length && !needsReview) return null
+  return <ul className="library-filter-chips" aria-label={label}>
+    {active.map(group => {
+      const [value] = group.values
+      if (group.values.length === 1) {
+        const label = group.label + ': ' + (group.options.find(([option]) => option === value)?.[1] ?? value)
+        return <li key={group.label}><FilterChip label={label} remove={() => group.change(value, false)} /></li>
+      }
+      const count = group.values.length + ' selected'
+      return <li key={group.label} className="library-filter-group">
+        <span className="library-filter-group-label">{group.label}</span>
+        <span className="library-filter-group-operator">any of</span>
+        <Menu label={'Edit ' + group.label + ' filters, ' + count} textTrigger align="start"
+          triggerClassName="library-filter-group-edit" contentClassName="menu-sub-content"
+          trigger={<>{count}<ChevronDown size={13} aria-hidden="true" /></>}>
+          <FilterOptions group={group} selectedFirst />
+        </Menu>
+        <Button size="icon" variant="ghost" className="library-filter-group-clear"
+          aria-label={'Clear ' + group.label + ' filters'} onClick={() => group.values.forEach(value => group.change(value, false))}>
+          <X size={14} aria-hidden="true" />
+        </Button>
+      </li>
+    })}
+    {needsReview && clearReview && <li><FilterChip label="Needs review" remove={clearReview} /></li>}
+    {clearAll && <li><Button variant="ghost" className="library-filter-clear-all" aria-label="Clear filters" onClick={clearAll}>Clear</Button></li>}
+  </ul>
+}
+
+function FilterChip({ label, remove }: { label: string; remove: () => void }) {
+  return <Button className="library-filter-chip" onClick={remove} aria-label={'Remove filter: ' + label}>
+    <span>{label}</span><X size={14} aria-hidden="true" />
+  </Button>
+}

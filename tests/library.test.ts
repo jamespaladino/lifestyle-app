@@ -90,7 +90,7 @@ describe('library selection and completion', () => {
 describe('export', () => {
   it('groups Markdown by status and year with an unknown-year section', () => {
     const data = [entry('Emma', 'reading'), entry('Persuasion', 'finished', 2025), entry('Mansfield Park', 'finished')]
-    expect(exportMarkdown(data)).toContain('## Finished\n\n### 2025\n\n- Persuasion — Jane Austen')
+    expect(exportMarkdown(data)).toContain('## Read\n\n### 2025\n\n- Persuasion — Jane Austen')
     expect(exportMarkdown(data)).toContain('### Unknown year\n\n- Mansfield Park')
   })
   it('retains IDs, metadata and notes in JSON', () => {
@@ -103,4 +103,37 @@ describe('export', () => {
     expect(csv).toContain('"Title, ""Subtitle"""')
     expect(csv).toContain('"\'=1+1\nsecond line"')
   })
+})
+
+it('matches any checked option within a filter group and intersects groups', () => {
+  const books = [
+    entry('Finished previously', 'finished', 2025),
+    entry('Finished this year', 'finished', 2026),
+    entry('Unknown completion', 'finished'),
+    entry('Queued title', 'want'),
+  ]
+  const filtered = selectLibrary(books, {
+    ...emptyFilters,
+    status: ['finished', 'want'],
+    year: ['2025', 'unknown'],
+    author: ['Jane Austen'],
+  })
+  expect(filtered.map(({ book }) => book.title)).toEqual(['Finished previously', 'Unknown completion'])
+})
+
+it('round-trips the current status labels and still accepts old reading-list headings', () => {
+  const books = [entry('Persuasion', 'want'), entry('Emma', 'reading'),
+    { ...entry('Northanger Abbey', 'finished', 2025), finished_at: '2025-04-12' }]
+  const markdown = exportMarkdown(books)
+  expect(markdown).toContain('## To Read')
+  expect(markdown).toContain('## Reading')
+  expect(markdown).toContain('## Read\n')
+  expect(markdown).toContain('(read 2025-04-12)')
+  const legacy = markdown.replace('## To Read', '## Want to Read').replace('## Reading', '## Currently Reading')
+    .replace('## Read\n', '## Finished\n').replace('(read 2025', '(finished 2025')
+  for (const source of [markdown, legacy]) {
+    const parsed = parseMarkdown(source)
+    expect(parsed.map(row => row.status)).toEqual(['want', 'reading', 'finished'])
+    expect(parsed[2].date).toBe('2025-04-12')
+  }
 })

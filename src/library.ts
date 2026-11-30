@@ -1,5 +1,5 @@
-export const statuses = { want: 'Want to Read', reading: 'Currently Reading', finished: 'Finished', dnf: 'Did Not Finish' } as const
-export const sorts = { added: 'Recently added', finished: 'Recently finished', title: 'Title', author: 'Author', rating: 'Rating', publication: 'Publication year' } as const
+export const statuses = { want: 'To Read', reading: 'Reading', finished: 'Read', dnf: 'Did Not Finish' } as const
+export const sorts = { added: 'Recently added', finished: 'Recently read', title: 'Title', author: 'Author', rating: 'Rating', publication: 'Publication year' } as const
 export type Status = keyof typeof statuses
 export type Sort = keyof typeof sorts
 export type Preferences = {
@@ -99,16 +99,25 @@ export interface Filters {
 }
 export const emptyFilters: Filters = { query: '', status: '', author: '', genre: '', year: '', rating: '', needsReview: false }
 
-export function selectLibrary(entries: Entry[], filters: Filters = emptyFilters, sort: Sort = 'added') {
+type Facets = Pick<Filters, 'status' | 'author' | 'genre' | 'year' | 'rating'>
+export type LibraryFilters = Omit<Filters, keyof Facets> & {
+  [Key in keyof Facets]: Facets[Key] | readonly Facets[Key][]
+}
+
+function matchesFacet<T extends string>(values: T | readonly T[], test: (option: T) => boolean) {
+  return typeof values === 'string' ? !values || test(values) : !values.length || values.some(test)
+}
+
+export function selectLibrary(entries: Entry[], filters: LibraryFilters = emptyFilters, sort: Sort = 'added') {
   const words = filters.query.trim().toLowerCase().split(/\s+/).map(normalize).filter(Boolean)
   const result = entries.filter(({ book, ...entry }) => {
     const haystack = normalize([book.title, book.subtitle, ...book.authors, book.isbn].join(' '))
     return words.every(word => haystack.includes(word)) &&
-      (!filters.status || entry.status === filters.status) &&
-      (!filters.author || book.authors.includes(filters.author)) &&
-      (!filters.genre || book.genres.includes(filters.genre)) &&
-      (!filters.year || (filters.year === 'unknown' ? entry.status === 'finished' && !entry.finished_year : String(entry.finished_year) === filters.year)) &&
-      (!filters.rating || String(entry.rating) === filters.rating)
+      matchesFacet(filters.status, status => entry.status === status) &&
+      matchesFacet(filters.author, author => book.authors.includes(author)) &&
+      matchesFacet(filters.genre, genre => book.genres.includes(genre)) &&
+      matchesFacet(filters.year, year => year === 'unknown' ? entry.status === 'finished' && !entry.finished_year : String(entry.finished_year) === year) &&
+      matchesFacet(filters.rating, rating => String(entry.rating) === rating)
   })
   const completion = (entry: Entry) => entry.finished_at ?? (entry.finished_year ? String(entry.finished_year).padStart(4, '0') : '')
   const compare: Record<Sort, (a: Entry, b: Entry) => number> = {

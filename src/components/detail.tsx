@@ -1,20 +1,32 @@
-import { ArrowLeft, Pencil, Star, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { changeStatus, readingFields, type Entry, type Metadata, type Reading } from '../library'
-import { Completion, errorMessage, MetadataFields, StatusSelect } from './book-forms'
-import { Button, Cover, Modal } from './ui'
+import { ArrowLeft, Bookmark, Check, Eye, MoreHorizontal, Pencil, Star, Trash2, X } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { changeStatus, readingFields, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
+import { Completion, errorMessage, MetadataFields } from './book-forms'
+import { Button, Cover, Menu, MenuItem, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, Modal, Popover, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 
-export function BookDetail({ entry, back, remove, editBook, updateReading }: {
-  entry: Entry; back: () => void; remove: () => void; editBook: (book: Metadata) => Promise<void>; updateReading: (reading: Partial<Reading>) => Promise<void>
+const statusIcons = { want: Bookmark, reading: Eye, finished: Check, dnf: X }
+const ratings = [1, 2, 3, 4, 5] as const
+
+function SelectedMenuOption() {
+  return <span className="detail-menu-indicator" aria-hidden="true">
+    <MenuItemIndicator asChild><Check size={14} /></MenuItemIndicator>
+  </span>
+}
+
+export function BookDetail({ entry, back, remove, editBook, updateReading, classification, classifiedMetadata }: {
+  classifiedMetadata?: Pick<Metadata, 'genres' | 'subjects'>; classification?: ReactNode; entry: Entry; back: () => void; remove: () => void; editBook: (book: Metadata) => Promise<void>; updateReading: (reading: Partial<Reading>) => Promise<void>
 }) {
   const [book, setBook] = useState<Metadata | null>(null)
-  const [reading, setReading] = useState(readingFields(entry))
+  const [readingDraft, setReadingDraft] = useState<Partial<Reading>>({})
+  const [readingSave, setReadingSave] = useState('')
+  const [openStatus, setOpenStatus] = useState<Status>()
+  const reading = { ...readingFields(entry), ...readingDraft }
+  const queuedReading = useRef<Partial<Reading>>({})
+  const savingReading = useRef(false)
   const [notes, setNotes] = useState(entry.notes)
   const [notesState, setNotesState] = useState('')
-  const [error, setError] = useState('')
   const [metadataError, setMetadataError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState(false)
   const notesRequest = useRef(Promise.resolve())
   const persisted = useRef(entry.notes)
   const latest = useRef(notes)
@@ -45,18 +57,33 @@ export function BookDetail({ entry, back, remove, editBook, updateReading }: {
     return () => clearTimeout(timer)
   }, [notes])
   useEffect(() => () => { void saveNotes(latest.current, false) }, [])
-  useEffect(() => {
-    if (!editing) setReading(readingFields(entry))
-  }, [entry.status, entry.rating, entry.started_at, entry.finished_at, entry.finished_year, editing])
+  async function saveReading() {
+    if (savingReading.current || !Object.keys(queuedReading.current).length) return
+    savingReading.current = true
+    setReadingSave('Saving…')
+    try {
+      while (Object.keys(queuedReading.current).length) {
+        const patch = queuedReading.current
+        queuedReading.current = {}
+        try { await updateRef.current(patch) }
+        catch (cause) {
+          queuedReading.current = { ...patch, ...queuedReading.current }
+          throw cause
+        }
+      }
+      setReadingDraft({})
+      setReadingSave('')
+    } catch (cause) {
+      setReadingSave('Could not save reading details. ' + errorMessage(cause))
+    } finally { savingReading.current = false }
+  }
 
-  async function saveReading(e: FormEvent) {
-    e.preventDefault()
-    setError('')
-    setBusy(true)
-    const { notes: _notes, ...fields } = reading
-    try { await updateReading(fields); setEditing(false) }
-    catch (error) { setError(errorMessage(error)) }
-    finally { setBusy(false) }
+  function changeReading(patch: Partial<Reading>) {
+    if (patch.finished_at && !/^\d{4}-\d{2}-\d{2}$/.test(patch.finished_at)) return
+    if (patch.finished_year != null && (!Number.isInteger(patch.finished_year) || patch.finished_year < 1 || patch.finished_year > 9999)) return
+    setReadingDraft(current => ({ ...current, ...patch }))
+    queuedReading.current = { ...queuedReading.current, ...patch }
+    void saveReading()
   }
 
   async function saveBook(e: FormEvent) {
@@ -70,39 +97,134 @@ export function BookDetail({ entry, back, remove, editBook, updateReading }: {
   }
 
   const info = entry.book
+  const { genres, subjects } = classifiedMetadata ?? info
+  function selectStatus(status: Status) {
+    if (reading.status === status) return
+    const { finished_at, finished_year } = changeStatus(reading, status)
+    changeReading({ status, finished_at, finished_year })
+  }
   return <div className="detail-page">
     <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Back to library</Button>
     <div className="detail-layout">
       <Cover book={info} />
       <div className="detail-body">
-        <header><h1>{info.title}</h1>{info.subtitle && <p className="subtitle">{info.subtitle}</p>}<p className="muted">{[info.authors.join(', '), info.publication_year ? (info.publication_year < 0 ? Math.abs(info.publication_year) + ' BCE' : info.publication_year) : null].filter(Boolean).join(' · ')}</p></header>
-        <div className="detail-metadata">
-          {info.description && <p className="preserve-lines">{info.description}</p>}
-          <dl>{info.isbn && <div><dt>ISBN</dt><dd>{info.isbn}</dd></div>}{info.page_count && <div><dt>Pages</dt><dd>{info.page_count}</dd></div>}{info.genres.length > 0 && <div><dt>Genres</dt><dd>{info.genres.join(', ')}</dd></div>}{info.subjects.length > 0 && <div><dt>Subjects</dt><dd>{info.subjects.join(', ')}</dd></div>}</dl>
-          <Button onClick={() => { setBook(info); setMetadataError('') }}><Pencil size={15} /> Edit book information</Button>
-        </div>
-        <section className="detail-section">
-          <h2>Reading details</h2>
-          <form className="form-fields" onSubmit={saveReading}>
-            <div className="form-grid">
-              <label>Reading status<StatusSelect value={reading.status} onChange={status => { setEditing(true); setReading(changeStatus(reading, status)) }} /></label>
-              <label>Date started<input type="date" min="0001-01-01" max="9999-12-31" value={reading.started_at ?? ''} onChange={e => { setEditing(true); setReading({ ...reading, started_at: e.target.value || null }) }} /></label>
+        <header>
+          <div className="detail-title-row">
+            <h1>{info.title}</h1>
+            <div className="detail-title-actions">
+              <Menu trigger={<MoreHorizontal size={20} />} label="Book actions" disabled={busy}>
+                <MenuItem className="menu-item" onSelect={() => { setBook({ ...info, genres, subjects }); setMetadataError('') }}>
+                  <Pencil size={15} /> Edit book information
+                </MenuItem>
+                <MenuSub label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
+                  <MenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
+                    {ratings.map(rating => <MenuRadioItem className="menu-item" key={rating} value={String(rating)}
+                      aria-label={rating + ' out of 5 stars'}>
+                      <SelectedMenuOption />
+                      <span className="detail-rating-stars" aria-hidden="true">
+                        {ratings.map(star => <Star key={star} size={14} fill={star <= rating ? 'currentColor' : 'none'} />)}
+                      </span>
+                      <span>{rating}</span>
+                    </MenuRadioItem>)}
+                    <MenuSeparator className="menu-separator" />
+                    <MenuRadioItem className="menu-item" value="0"><SelectedMenuOption />Clear rating</MenuRadioItem>
+                  </MenuRadioGroup>
+                </MenuSub>
+                <MenuSeparator className="menu-separator" />
+                <MenuItem className="menu-item danger-text" onSelect={remove}><Trash2 size={16} /> Delete book</MenuItem>
+              </Menu>
             </div>
-            <Completion reading={reading} change={patch => { setEditing(true); setReading({ ...reading, ...patch }) }} />
-            <fieldset><legend>Your rating</legend><div className="rating-picker">{[1, 2, 3, 4, 5].map(rating => <Button key={rating} size="icon" variant="ghost" aria-label={rating + ' out of 5 stars'} aria-pressed={rating === reading.rating} onClick={() => { setEditing(true); setReading({ ...reading, rating }) }}><Star size={21} fill={rating <= (reading.rating ?? 0) ? 'currentColor' : 'none'} /></Button>)}{reading.rating && <Button variant="ghost" onClick={() => { setEditing(true); setReading({ ...reading, rating: null }) }}>Clear</Button>}</div></fieldset>
-            {error && <p className="error" role="alert">{error}</p>}
-            <div><Button variant="primary" type="submit" disabled={!editing || busy}>{busy ? 'Saving…' : 'Save reading details'}</Button></div>
-          </form>
+          </div>
+          {info.subtitle && <p className="subtitle">{info.subtitle}</p>}
+          <p className="muted">{[info.authors.join(', '), info.publication_year ? (info.publication_year < 0 ? Math.abs(info.publication_year) + ' BCE' : info.publication_year) : null].filter(Boolean).join(' · ')}</p>
+        </header>
+        <section className="detail-section detail-reading" aria-label="Reading details">
+          <div className="detail-status-buttons" role="group" aria-label="Reading status">
+            {(Object.entries(statuses) as [Status, string][]).map(([status, label]) => {
+              const Icon = statusIcons[status]
+              const current = reading.status === status
+              if (status === 'want') return <Button key={status} variant={current ? 'primary' : 'outline'} aria-pressed={current}
+                onClick={() => { setOpenStatus(undefined); selectStatus(status) }}>
+                <Icon size={16} aria-hidden="true" />{label}
+              </Button>
+              return <Popover key={status} label={label} align="start" textTrigger pressed={current} open={openStatus === status}
+                onOpenChange={open => {
+                  if (open) { setOpenStatus(status); selectStatus(status) }
+                  else setOpenStatus(value => value === status ? undefined : value)
+                }}
+                trigger={<><Icon size={16} aria-hidden="true" />{label}</>}>
+                <div className="form-fields detail-status-fields">
+                  <label>Date started<input type="date" min="0001-01-01" max="9999-12-31" value={reading.started_at ?? ''}
+                    onChange={event => {
+                      if (event.target.validity.valid) changeReading({ started_at: event.target.value || null })
+                    }} /></label>
+                  {status === 'finished' && <Completion reading={reading} change={changeReading} />}
+                </div>
+              </Popover>
+            })}
+          </div>
+          {readingSave.startsWith('Could') ? <div className="notes-status">
+            <p className="error" role="alert">{readingSave}</p><Button onClick={() => void saveReading()}>Retry</Button>
+          </div> : readingSave && <p className="muted detail-save-status" role="status">{readingSave}</p>}
         </section>
-        <section className="detail-section"><h2>Personal notes</h2>
-          <textarea aria-label="Personal notes" rows={7} placeholder="What stayed with you?" value={notes} onChange={e => { setNotes(e.target.value); setNotesState('Waiting to save…') }} />
-          <div className="notes-status" role="status">{notesState}{notesState.startsWith('Could') && <Button onClick={() => void saveNotes(notes, true)}>Retry</Button>}</div>
-        </section>
-        <Button className="danger-text" onClick={remove}><Trash2 size={16} /> Delete book</Button>
+        {classification}
+        <Tabs defaultValue="info" className="detail-tabs" onValueChange={value => {
+          if (value === 'info' && notes !== persisted.current) void saveNotes(notes, true)
+        }}>
+          <TabsList aria-label="Book detail tabs">
+            <TabsTrigger value="info">Book info</TabsTrigger>
+            <TabsTrigger value="notes">Notes</TabsTrigger>
+          </TabsList>
+          <TabsContent value="info">
+            <div className="detail-metadata">
+              {info.description && <section className="book-info-section">
+                <h2>Description</h2>
+                <BookDescription text={info.description} />
+              </section>}
+              {(Boolean(info.isbn || info.page_count) || genres.length > 0 || subjects.length > 0) && <section className="book-info-section">
+                <h2>Details</h2>
+                <dl>
+                  {info.isbn && <div><dt>ISBN</dt><dd>{info.isbn}</dd></div>}
+                  {info.page_count && <div><dt>Pages</dt><dd>{info.page_count}</dd></div>}
+                  {genres.length > 0 && <div><dt>Genres</dt><dd>{genres.join(', ')}</dd></div>}
+                  {subjects.length > 0 && <div><dt>Subjects</dt><dd>{subjects.join(', ')}</dd></div>}
+                </dl>
+              </section>}
+            </div>
+          </TabsContent>
+          <TabsContent value="notes">
+            <textarea aria-label="Personal notes" rows={7} placeholder="What stayed with you?" value={notes}
+              onChange={event => { setNotes(event.target.value); setNotesState('Waiting to save…') }} />
+            <div className="notes-status" role="status">{notesState}{notesState.startsWith('Could') && <Button onClick={() => void saveNotes(notes, true)}>Retry</Button>}</div>
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
     {book && <Modal title="Edit book information" description="Update the bibliographic details for your copy." close={() => { if (!busy) setBook(null) }}>
       <form onSubmit={saveBook} className="form-fields"><MetadataFields book={book} change={setBook} />{metadataError && <p className="error" role="alert">{metadataError}</p>}<div className="actions"><Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save book information'}</Button></div></form>
     </Modal>}
+  </div>
+}
+
+function BookDescription({ text }: { text: string }) {
+  const id = useId()
+  const paragraph = useRef<HTMLParagraphElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [truncated, setTruncated] = useState(false)
+
+  useLayoutEffect(() => {
+    const node = paragraph.current
+    if (!node || expanded) return
+    const measure = () => setTruncated(node.scrollHeight > node.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [text, expanded])
+
+  return <div className="book-description">
+    <p ref={paragraph} id={id} className={'preserve-lines' + (expanded ? '' : ' book-description-clamped')}>{text}</p>
+    {(truncated || expanded) && <Button variant="ghost" className="book-description-toggle" aria-controls={id}
+      aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Read less' : 'Read more'}</Button>}
   </div>
 }

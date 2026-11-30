@@ -234,7 +234,7 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
           const file = e.target.files?.[0]
           if (file) { try { setSource(await file.text()) } catch (error) { setError(errorMessage(error)) } }
         }} /></label>
-        <label>Or paste Markdown<textarea value={source} onChange={e => setSource(e.target.value)} rows={8} placeholder="## Finished" /></label>
+        <label>Or paste Markdown<textarea value={source} onChange={e => setSource(e.target.value)} rows={8} placeholder="## Read" /></label>
         <div className="actions"><Button variant="primary" disabled={!source.trim()} onClick={preview}><FileUp size={16} /> Preview books</Button></div>
       </div> : <>
         <p className="muted">{rows.length} found · {duplicateIds.size} potential duplicates skipped · {excluded.size} excluded · {saved.length} saved</p>
@@ -253,14 +253,14 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
               updateSelected({ year: bulkYear, date: '' }, selectedFinished)
               setBulkYear('')
             }}>
-              <input aria-label="Completion year for selected finished books" type="number" min="1" max="9999" placeholder="Year" value={bulkYear} onChange={e => setBulkYear(e.target.value)} disabled={busy || !selectedFinished.length} required />
+              <input aria-label="Completion year for selected books marked Read" type="number" min="1" max="9999" placeholder="Year" value={bulkYear} onChange={e => setBulkYear(e.target.value)} disabled={busy || !selectedFinished.length} required />
               <Button type="submit" disabled={busy || !selectedFinished.length || !bulkYear}>Set year</Button>
               <Button disabled={busy || !selectedFinished.some(row => row.year || row.date)} onClick={() => updateSelected({ year: '', date: '' }, selectedFinished)}>Clear year</Button>
             </form>
             <Button disabled={busy || selectedRows.every(row => excluded.has(row.id))} onClick={() => setSelectedExcluded(true)}>Exclude</Button>
             <Button disabled={busy || selectedRows.every(row => !excluded.has(row.id))} onClick={() => setSelectedExcluded(false)}>Restore</Button>
             <Button variant="ghost" disabled={busy} onClick={() => setSelected(new Set())}>Clear selection</Button>
-            <p className="muted">Year actions apply to selected Finished books. Import saves all eligible rows.</p>
+            <p className="muted">Year actions apply to selected books marked Read. Import saves all eligible rows.</p>
           </div>}
         </div>
         <div className="import-list" ref={list}>
