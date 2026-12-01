@@ -9,7 +9,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -19,22 +19,30 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 // Folio's serif headings for dialog and sheet titles.
 export const headingTitle = 'font-serif text-2xl font-normal leading-tight tracking-tight'
 
-export function Modal({ title, description, children, close, wide = false, open = true, className }: {
-  title: string; description: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string
+// With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
+// for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
+export function Modal({ title, description, children, close, wide = false, open = true, className, footer, showCloseButton }: {
+  title: string; description: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
 }) {
+  const pinned = footer !== undefined
+  const header = <DialogHeader className={pinned ? 'shrink-0 px-6 pt-6 pr-14' : 'pr-8'}>
+    <DialogTitle className={headingTitle}>{title}</DialogTitle>
+    <DialogDescription>{description}</DialogDescription>
+  </DialogHeader>
   return <Dialog open={open} onOpenChange={next => { if (!next) close() }}>
-    <DialogContent className={cn('max-h-[90dvh] overflow-y-auto p-6 sm:max-w-[540px]', wide && 'sm:max-w-[910px]', className)}>
-      <DialogHeader className="pr-8">
-        <DialogTitle className={headingTitle}>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
-      {children}
+    <DialogContent showCloseButton={showCloseButton} className={cn('flex max-h-[90dvh] flex-col sm:max-w-[540px]', pinned ? 'gap-0 overflow-hidden p-0' : 'overflow-y-auto p-6',
+      wide && 'sm:max-w-[910px]', className)}>
+      {header}
+      {pinned ? <>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-4 pb-6">{children}</div>
+        {footer && <DialogFooter className="mx-0 mb-0 shrink-0 px-6 py-4">{footer}</DialogFooter>}
+      </> : children}
     </DialogContent>
   </Dialog>
 }
 
-export function ConfirmDelete({ title, description, action, busy, error, close, confirm }: {
-  title: string; description: string; action: string; busy: boolean; error: string; close: () => void; confirm: () => void
+export function ConfirmDelete({ title, description, action, busy, error, close, confirm, busyLabel = 'Deleting…' }: {
+  title: string; description: string; action: string; busy: boolean; error: string; close: () => void; confirm: () => void; busyLabel?: string
 }) {
   return <AlertDialog open onOpenChange={next => { if (!next && !busy) close() }}>
     <AlertDialogContent>
@@ -46,7 +54,7 @@ export function ConfirmDelete({ title, description, action, busy, error, close, 
       <AlertDialogFooter>
         <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
         {/* A plain Button, not AlertDialogAction, so the dialog stays open while deleting. */}
-        <Button variant="destructive" disabled={busy} onClick={confirm}>{busy ? 'Deleting…' : action}</Button>
+        <Button variant="destructive" disabled={busy} onClick={confirm}>{busy ? busyLabel : action}</Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

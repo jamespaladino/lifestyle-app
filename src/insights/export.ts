@@ -1,5 +1,5 @@
 import type { Entry } from '../library'
-import { archetypes, authorRecordId, classification, defaultRules, type ProfileData } from './classification'
+import { archetypes, authorRecordId, classification, type ProfileData } from './classification'
 import { externalProviders } from './external-classification'
 import { readingStatistics } from './statistics'
 
@@ -13,7 +13,7 @@ export function exportProfile(entries: Entry[], profile: ProfileData) {
         nationality: saved?.nationality || 'Unknown', source: saved?.source ?? null }
     }),
   }))
-  return { version: 2, rules: profile.rules ?? defaultRules, books, statistics: readingStatistics(entries, profile) }
+  return { version: 2, books, statistics: readingStatistics(entries, profile) }
 }
 
 export function profileMarkdown(entries: Entry[], profile: ProfileData) {
@@ -36,8 +36,7 @@ export function profileMarkdown(entries: Entry[], profile: ProfileData) {
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...data.books.map((book, index) => '| ' + [
         clean(entries[index].book.title), list(book.genres), list(book.subjects), list(book.tags),
-        (book.weights ? archetypes.map(name => name + ' ' + book.weights![name] + '%').join(', ') : 'Unclassified'), (book.source ?? '—') + (book.provider ? ' · ' + externalProviders[book.provider.id].label + (book.provider.model ? ' · ' + clean(book.provider.model) : '') + (book.provider.url ? ' (' + clean(book.provider.url) + ')' : '') : '') + ' (genres: ' + book.genresSource + ', subjects: ' + book.subjectsSource + ')'
-          + (book.matchedRules.length ? ' · ' + list(book.matchedRules) : ''), clean(book.rationale ?? '—'), clean(book.updatedAt ?? '—'), list(book.perspectives), list(book.settings),
+        (book.weights ? archetypes.map(name => name + ' ' + book.weights![name] + '%').join(', ') : 'Unclassified'), (book.source ?? '—') + (book.provider ? ' · ' + externalProviders[book.provider.id].label + (book.provider.model ? ' · ' + clean(book.provider.model) : '') + (book.provider.url ? ' (' + clean(book.provider.url) + ')' : '') : '') + ' (genres: ' + book.genresSource + ', subjects: ' + book.subjectsSource + ')', clean(book.rationale ?? '—'), clean(book.updatedAt ?? '—'), list(book.perspectives), list(book.settings),
       ].join(' | ') + ' |')].join('\n'),
     '### Author metadata',
     ['| Book | Author | Gender | Nationality | Linked record |', '| --- | --- | --- | --- | --- |',

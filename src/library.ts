@@ -1,4 +1,4 @@
-export const statuses = { want: 'To Read', reading: 'Reading', finished: 'Read', dnf: 'Did Not Finish' } as const
+export const statuses = { want: 'To Read', reading: 'Reading', finished: 'Read' } as const
 export const sorts = { added: 'Recently added', finished: 'Recently read', title: 'Title', author: 'Author', rating: 'Rating', publication: 'Publication year' } as const
 export type Status = keyof typeof statuses
 export type Sort = keyof typeof sorts

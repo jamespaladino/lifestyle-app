@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleHelp } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleHelp, Search, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { createSyncHistory, needsSyncReview, type SyncResult } from '../book-sync-history'
 import type { Entry, Metadata } from '../library'
@@ -6,7 +6,7 @@ import { bookDetails, fillBookMetadata, matchBookMetadata, type Result } from '.
 import { errorMessage, SearchResults } from './book-forms'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Modal } from './common'
 import { Progress, type JobStatus } from './progress'
@@ -20,10 +20,9 @@ const resultLabels: Record<SyncResult, string> = {
 
 type ResultRow = { entry: Entry; message: string; review?: boolean; error?: boolean; retry?: boolean }
 
-export function EnrichBooks({ entries, account, save, open, background, close, report, onHistoryChange, initialReview }: {
+export function EnrichBooks({ entries, account, save, open, background, close, report, onHistoryChange }: {
   entries: Entry[]
   account: string
-  initialReview?: Entry
   save: (entry: Entry, book: Metadata) => Promise<Metadata>
   open: boolean; background?: () => void; close: () => void; report?: (status: JobStatus | null) => void; onHistoryChange: () => void
 }) {
@@ -36,8 +35,9 @@ export function EnrichBooks({ entries, account, save, open, background, close, r
   const [outcome, setOutcome] = useState<'complete' | 'interrupted' | 'stopped' | null>(null)
   const [stopping, setStopping] = useState(false)
   const [current, setCurrent] = useState('')
-  const [review, setReview] = useState<Entry | null>(initialReview ?? null)
-  const [query, setQuery] = useState(initialReview?.book.title ?? '')
+  const [review, setReview] = useState<Entry | null>(null)
+  const [query, setQuery] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const [reviewError, setReviewError] = useState('')
   const [resultTab, setResultTab] = useState<string | null>(null)
   const controller = useRef<AbortController | null>(null)
@@ -128,8 +128,7 @@ export function EnrichBooks({ entries, account, save, open, background, close, r
   }
 
   function closeReview() {
-    if (initialReview) close()
-    else setReview(null)
+    setReview(null)
   }
 
   async function choose(result: Result) {
@@ -167,12 +166,44 @@ export function EnrichBooks({ entries, account, save, open, background, close, r
     </Fragment>
   }
 
-  return <Modal className="book-sync-modal" open={open} title={review ? 'Review book match' : 'Sync book details'}
+  const footer =
+    <div className="flex w-full flex-wrap items-center justify-end gap-2">
+      {!busy && !review && (summary || results.length > 0) && <p className="book-sync-summary muted" role="status">
+        {summary || `${results.length} previously checked · ${pendingCount} left to sync.`}
+      </p>}
+      {review ? <>
+        {busy && <p className="book-sync-summary muted" role="status">Saving match…</p>}
+        {reviewError && <p className="book-sync-summary error" role="alert">{reviewError}</p>}
+        <Button variant="outline" disabled={busy} onClick={closeReview}>Back to results</Button>
+      </> : syncBusy ? <>
+        <Button variant="outline" onClick={background}>Run in background</Button>
+        {canControl && <><Button variant="outline" onClick={togglePause}>{paused ? 'Resume sync' : 'Pause sync'}</Button>
+          <Button variant="destructive" onClick={stopSync}>Stop sync</Button></>}
+      </> : <>
+        {!summary && !results.length && <Button variant="outline" onClick={close}>Cancel</Button>}
+        {(!summary || outcome === 'interrupted') && pendingCount > 0 &&
+          <Button onClick={() => void lookup()}>{results.length ? 'Resume sync' : 'Sync book details'}</Button>}
+        {!summary && pendingCount === 0 && <Button variant="outline" onClick={() => void lookup(true)}>Check again</Button>}
+        {(summary || results.length > 0) && <Button variant="outline" onClick={close}>Done</Button>}
+      </>}
+    </div>
+
+  return <Modal className="h-[min(36rem,90dvh)]" open={open} title={review ? 'Review book match' : 'Sync book details'}
     description={review ? review.book.title : 'Look up ' + entries.length + (entries.length === 1 ? ' book' : ' books') + ' in Open Library and fill in missing metadata.'}
-    close={() => { if (busy) background?.(); else if (review) closeReview(); else close() }}>
+    close={() => { if (busy) background?.(); else if (review) closeReview(); else close() }} footer={footer}>
     <div className={'book-sync-body' + (showResults ? ' with-results' : review ? ' reviewing' : '')}>
       {review && <>
-        <Input type="search" aria-label="Search Open Library" value={query} readOnly={busy} onChange={event => setQuery(event.target.value)} />
+        <InputGroup className="shrink-0">
+          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+          <InputGroupInput ref={searchInput} role="searchbox" aria-label="Search Open Library"
+            value={query} readOnly={busy} onChange={event => setQuery(event.target.value)} />
+          {query && <InputGroupAddon align="inline-end">
+            <InputGroupButton size="icon-xs" aria-label="Clear search" disabled={busy} onClick={() => {
+              setQuery('')
+              searchInput.current?.focus()
+            }}><X aria-hidden="true" /></InputGroupButton>
+          </InputGroupAddon>}
+        </InputGroup>
         <fieldset className="review-match-results" disabled={busy} aria-label="Search results" aria-busy={busy}>
           <SearchResults query={query} select={choose} />
         </fieldset>
@@ -198,26 +229,6 @@ export function EnrichBooks({ entries, account, save, open, background, close, r
             : <p className="muted sync-results-empty">No books completed yet.</p>}
         </TabsContent>
       </Tabs>}
-    </div>
-    <div className="actions book-sync-actions">
-      {!busy && !review && (summary || results.length > 0) && <p className="book-sync-summary muted" role="status">
-        {summary || `${results.length} previously checked · ${pendingCount} left to sync.`}
-      </p>}
-      {review ? <>
-        {busy && <p className="book-sync-summary muted" role="status">Saving match…</p>}
-        {reviewError && <p className="book-sync-summary error" role="alert">{reviewError}</p>}
-        <Button variant="outline" disabled={busy} onClick={closeReview}>{initialReview ? 'Cancel' : 'Back to results'}</Button>
-      </> : syncBusy ? <>
-        <Button variant="outline" onClick={background}>Run in background</Button>
-        {canControl && <><Button variant="outline" onClick={togglePause}>{paused ? 'Resume sync' : 'Pause sync'}</Button>
-          <Button variant="destructive" onClick={stopSync}>Stop sync</Button></>}
-      </> : <>
-        {!summary && !results.length && <Button variant="outline" onClick={close}>Cancel</Button>}
-        {(!summary || outcome === 'interrupted') && pendingCount > 0 &&
-          <Button onClick={() => void lookup()}>{results.length ? 'Resume sync' : 'Sync book details'}</Button>}
-        {!summary && pendingCount === 0 && <Button variant="outline" onClick={() => void lookup(true)}>Check again</Button>}
-        {(summary || results.length > 0) && <Button variant="outline" onClick={close}>Done</Button>}
-      </>}
     </div>
   </Modal>
 }

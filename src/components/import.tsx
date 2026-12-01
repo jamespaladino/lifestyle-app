@@ -226,23 +226,35 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
     if (failed.length) setError(failed.join('\n'))
   }
 
-  return <Modal open={open} wide title={selection ? 'Review match' : 'Import library'} description={selection ? selection.title : 'Bring in a Markdown reading list and review each section before saving.'} close={() => { if (busy) background(); else if (selection) setSelection(null); else close() }}>
-    {selection ? <>
-      <InputGroup className="add-search"><InputGroupAddon><Search /></InputGroupAddon>
+  const footer = selection ? <>
+    <Button variant="outline" onClick={() => {
+      setReview(current => ({ ...current, [selection.id]: { message: 'Keep original' } }))
+      setSelection(null)
+    }}>Keep original</Button>
+    <Button variant="outline" onClick={() => setSelection(null)}>Back to preview</Button>
+  </> : !rows.length ? <Button disabled={!source.trim()} onClick={preview}>
+    <FileUp size={16} /> Preview books
+  </Button> : <div className="flex w-full flex-wrap justify-end gap-2">
+    {busy ? <Button variant="outline" onClick={background}>Run in background</Button> :
+      <Button variant="outline" onClick={() => { setRows([]); setError(''); setResult(''); setMatchSummary('') }}>Change source</Button>}
+    {progress?.canPause && <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>}
+    {progress?.canStop ? <Button variant="outline" onClick={() => { controller.current?.abort(); resume() }}>Skip remaining lookups</Button> :
+      <Button variant="outline" disabled={busy || !matchable.length} onClick={() => void matchAll()}>Match metadata</Button>}
+    <Button aria-describedby={feedbackId} disabled={!!importReason} onClick={save}>Import {candidates.length ? candidates.length + ' ' : ''}{candidates.length === 1 ? 'book' : 'books'}</Button>
+  </div>
+
+  return <Modal open={open} wide title={selection ? 'Review match' : 'Import library'} description={selection ? selection.title : 'Bring in a Markdown reading list and review each section before saving.'} close={() => { if (busy) background(); else if (selection) setSelection(null); else close() }} footer={footer}>
+    {selection ? <div className="grid gap-4">
+      <InputGroup><InputGroupAddon><Search /></InputGroupAddon>
         <InputGroupInput aria-label="Search for a matching book" value={query} onChange={e => setQuery(e.target.value)} /></InputGroup>
       <SearchResults query={query} select={selectMatch} />
-      <div className="actions"><Button variant="outline" onClick={() => {
-        setReview(current => ({ ...current, [selection.id]: { message: 'Keep original' } }))
-        setSelection(null)
-      }}>Keep original</Button><Button variant="outline" onClick={() => setSelection(null)}>Back to preview</Button></div>
-    </> : <>
-      {!rows.length ? <div className="form-fields">
+    </div> : <>
+      {!rows.length ? <div className="grid gap-4">
         <FormField label="Markdown file">{id => <Input id={id} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={async e => {
           const file = e.target.files?.[0]
           if (file) { try { setSource(await file.text()) } catch (error) { setError(errorMessage(error)) } }
         }} />}</FormField>
         <FormField label="Or paste Markdown">{id => <Textarea id={id} value={source} onChange={e => setSource(e.target.value)} rows={8} placeholder="## Read" />}</FormField>
-        <div className="actions"><Button disabled={!source.trim()} onClick={preview}><FileUp size={16} /> Preview books</Button></div>
       </div> : <>
         <p className="muted">{rows.length} found · {duplicateIds.size} potential duplicates skipped · {excluded.size} excluded · {saved.length} saved</p>
         <div className="import-bulk">
@@ -269,6 +281,24 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
             <Button variant="ghost" disabled={busy} onClick={() => setSelected(new Set())}>Clear selection</Button>
             <p className="muted">Year actions apply to selected books marked Read. Import saves all eligible rows.</p>
           </div>}
+        </div>
+        <div className="mt-4 grid gap-2 text-sm [&_p:empty]:hidden">
+          {progress && <div className="progress">
+            <div role="status">
+              <p>{paused ? 'Import paused' : progress.label} · {progress.done} of {progress.total} {progress.label === 'Saving books' ? 'processed' : 'checked'}</p>
+              <p className="muted">{progress.title}</p>
+            </div>
+            <Progress label={progress.label} value={progress.done} max={progress.total} />
+          </div>}
+          {!progress && matchSummary && <p className="muted" role="status">{matchSummary}</p>}
+          <p id={feedbackId} role="status" className={blocked.length && !busy ? 'error' : 'muted'}>
+            {importReason || (matchSummary ? '' : 'Import checks Open Library for covers and book details. You can also match and review details before importing.')}
+          </p>
+          {!busy && blocked.length > 0 && <Button variant="ghost" className="justify-self-start" onClick={() => {
+            list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+          }}>Go to first issue</Button>}
+          {error && <p className="error preserve-lines" role="alert">{error}</p>}
+          {result && <p role="status">{result}</p>}
         </div>
         <div className="import-list" ref={list}>
           {groups.map(section => {
@@ -297,32 +327,6 @@ export function ImportBooks({ entries, add, open, background, close, report }: {
               })}
             </section>
           })}
-        </div>
-        <div className="import-footer">
-          {progress && <div className="progress">
-            <div role="status">
-              <p>{paused ? 'Import paused' : progress.label} · {progress.done} of {progress.total} {progress.label === 'Saving books' ? 'processed' : 'checked'}</p>
-              <p className="muted">{progress.title}</p>
-            </div>
-            <Progress label={progress.label} value={progress.done} max={progress.total} />
-          </div>}
-          {!progress && matchSummary && <p className="muted" role="status">{matchSummary}</p>}
-          <p id={feedbackId} role="status" className={blocked.length && !busy ? 'error' : 'muted'}>
-            {importReason || (matchSummary ? '' : 'Import checks Open Library for covers and book details. You can also match and review details before importing.')}
-          </p>
-          {!busy && blocked.length > 0 && <Button variant="ghost" className="import-review-button" onClick={() => {
-            list.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
-          }}>Go to first issue</Button>}
-          {error && <p className="error preserve-lines" role="alert">{error}</p>}
-          {result && <p role="status">{result}</p>}
-          <div className="actions import-actions">
-            {busy ? <Button variant="outline" onClick={background}>Run in background</Button> :
-              <Button variant="outline" onClick={() => { setRows([]); setError(''); setResult(''); setMatchSummary('') }}>Change source</Button>}
-            {progress?.canPause && <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>}
-            {progress?.canStop ? <Button variant="outline" onClick={() => { controller.current?.abort(); resume() }}>Skip remaining lookups</Button> :
-              <Button variant="outline" disabled={busy || !matchable.length} onClick={() => void matchAll()}>Match metadata</Button>}
-            <Button aria-describedby={feedbackId} disabled={!!importReason} onClick={save}>Import {candidates.length ? candidates.length + ' ' : ''}{candidates.length === 1 ? 'book' : 'books'}</Button>
-          </div>
         </div>
       </>}
       {!rows.length && error && <p className="error preserve-lines" role="alert">{error}</p>}

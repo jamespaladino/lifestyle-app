@@ -27,7 +27,7 @@ describe('reading-list import', () => {
   it('handles bullets, checkboxes, emphasis, multiple authors, and fenced text', () => {
     const rows = parseMarkdown('## Did not finish\n~~~\n- Ignore me\n~~~\n* [x] **Learning by Doing** — A. Ng & B. Lee\n## Finished\n### 2012\n2) Next – C. Quinn')
     expect(rows).toHaveLength(2)
-    expect(rows[0]).toMatchObject({ title: 'Learning by Doing', status: 'dnf' })
+    expect(rows[0]).toMatchObject({ title: 'Learning by Doing', status: 'want' })
     expect(importValues(rows[0]).book.authors).toEqual(['A. Ng', 'B. Lee'])
     expect(rows[1]).toMatchObject({ status: 'finished', year: '2012' })
   })

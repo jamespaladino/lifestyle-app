@@ -5,7 +5,10 @@ type Document = {
   cover_i?: number; isbn?: string[]; edition_key?: string[]; number_of_pages_median?: number
 }
 type Work = { description?: string | { value?: string }; subjects?: string[]; covers?: number[] }
-type Edition = { number_of_pages?: number; isbn_13?: string[]; isbn_10?: string[] }
+type Edition = {
+  key?: string; title?: string; subtitle?: string; number_of_pages?: number; isbn_13?: string[]; isbn_10?: string[]
+  works?: { key: string }[]; authors?: { key: string }[]; covers?: number[]; publish_date?: string
+}
 export type Result = { book: Metadata; edition?: string }
 
 const origin = 'https://openlibrary.org'
@@ -19,31 +22,58 @@ function cache<T>(map: Map<string, T>, key: string, value: T) {
   return value
 }
 
-async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+async function get<T>(path: string, signal?: AbortSignal): Promise<T>
+async function get<T>(path: string, signal: AbortSignal | undefined, allowMissing: true): Promise<T | null>
+async function get<T>(path: string, signal?: AbortSignal, allowMissing = false): Promise<T | null> {
   const timeout = AbortSignal.timeout(12000)
   const abort = signal ? AbortSignal.any([signal, timeout]) : timeout
   const response = await fetch(origin + path, { signal: abort })
-  if (!response.ok) throw new Error('Open Library is temporarily unavailable. Try again or enter the book manually.')
+  if (allowMissing && response.status === 404) return null
+  if (!response.ok) throw new Error('Open Library is temporarily unavailable. Try again in a moment.')
   return response.json() as Promise<T>
 }
 
 export async function searchBooks(query: string, signal?: AbortSignal): Promise<Result[]> {
   const input = query.trim().replace(/\s+/g, ' ')
-  const key = input.toLowerCase()
+  const isbnInput = input.replace(/^ISBN(?:-1[03])?\s*:?\s*/i, '').replace(/[\s-]/g, '').toUpperCase()
+  const isbn = /^(?:\d{9}[\dX]|\d{13})$/.test(isbnInput) ? isbnInput : null
+  const key = isbn ?? input.toLowerCase()
   const existing = searches.get(key)
   if (existing) return existing
-  const isbn = input.replace(/[\s-]/g, '')
-  const params = new URLSearchParams({ fields, limit: '12' })
-  if (/^(?:\d{9}[\dXx]|\d{13})$/.test(isbn)) params.set('isbn', isbn)
-  else params.set('q', input)
+  const params = new URLSearchParams({ fields, limit: '12', q: isbn ? 'isbn:' + isbn : input })
   const data = await get<{ docs: Document[] }>('/search.json?' + params, signal)
-  return cache(searches, key, (data.docs ?? []).filter(doc => doc.key && doc.title).map(doc => ({
+  const results: Result[] = (data.docs ?? []).filter(doc => doc.key && doc.title).map(doc => ({
     book: { ...blankBook, external_source: 'open_library', external_id: doc.key.split('/').at(-1) ?? null,
       title: doc.title, subtitle: doc.subtitle ?? null, authors: doc.author_name ?? [], publication_year: doc.first_publish_year ?? null,
-      isbn: params.has('isbn') ? isbn : doc.isbn?.[0] ?? null, page_count: doc.number_of_pages_median ?? null,
+      isbn: isbn ?? doc.isbn?.[0] ?? null, page_count: doc.number_of_pages_median ?? null,
       cover_url: doc.cover_i ? cover(doc.cover_i) : null },
-    edition: params.has('isbn') ? undefined : doc.edition_key?.[0],
-  })))
+    edition: isbn ? undefined : doc.edition_key?.[0],
+  }))
+  if (isbn && !results.length) {
+    const result = await lookupIsbn(isbn, signal)
+    if (result) results.push(result)
+  }
+  return results.length ? cache(searches, key, results) : results
+}
+
+async function lookupIsbn(isbn: string, signal?: AbortSignal): Promise<Result | undefined> {
+  const edition = await get<Edition>('/isbn/' + isbn + '.json', signal, true)
+  if (!edition?.title) return
+  const authors = await Promise.allSettled((edition.authors ?? [])
+    .filter(({ key }) => /^\/authors\/OL\d+A$/.test(key))
+    .map(({ key }) => get<AuthorRecord>(key + '.json', signal)))
+  signal?.throwIfAborted()
+  const coverId = edition.covers?.find(id => id > 0)
+  const year = edition.publish_date?.match(/\b\d{4}\b/)?.[0]
+  return {
+    edition: edition.key?.split('/').at(-1),
+    book: {
+      ...blankBook, external_source: 'open_library', external_id: edition.works?.[0]?.key.split('/').at(-1) ?? null,
+      title: edition.title, subtitle: edition.subtitle ?? null, isbn, page_count: edition.number_of_pages ?? null,
+      authors: authors.flatMap(author => author.status === 'fulfilled' && author.value.name ? [author.value.name] : []),
+      publication_year: year ? Number(year) : null, cover_url: coverId ? cover(coverId) : null,
+    },
+  }
 }
 
 function cover(id: number) {

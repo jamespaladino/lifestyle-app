@@ -90,47 +90,50 @@ export function AskExternalAI({ entry, profile, onPreview }: {
     else setLaunchStatus(fallback)
   }
 
-  return <div className="form-fields">
-        <Collapsible className="external-prompt">
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" className="external-prompt-trigger">Classification prompt <ChevronDown size={15} aria-hidden="true" /></Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="external-prompt-content">
-            <Textarea aria-label="Classification prompt" readOnly value={prompt} rows={7} onFocus={event => event.target.select()} />
-          </CollapsibleContent>
-        </Collapsible>
-        <FieldSet><FieldLegend variant="label">Provider</FieldLegend>
-          <RadioGroup className="external-provider-options" value={preferences.provider} onValueChange={id => {
-            setPreferences({ ...preferences, provider: id as ExternalProvider })
-            setLaunchStatus(''); setError('')
-          }}>
-            {Object.entries(externalProviders).map(([id, item]) => <Field key={id} orientation="horizontal" className="w-fit">
-              <RadioGroupItem value={id} id={'classification-provider-' + id} />
-              <FieldLabel htmlFor={'classification-provider-' + id} className="font-normal">{item.label}</FieldLabel>
-            </Field>)}
-          </RadioGroup>
-        </FieldSet>
-        {preferences.provider === 'other' && <FormField label="Custom provider URL">{id => <Input id={id} inputMode="url" value={preferences.customUrl ?? ''}
-          placeholder="https://example.com/chat" onChange={event => {
-            setPreferences({ ...preferences, customUrl: event.target.value })
-          }} />}</FormField>}
-        {launchStatus && <p role="status" className="muted">{launchStatus}</p>}
-        <div className="actions external-ai-actions">
-          <Button variant="outline" disabled={!url} onClick={() => launch()}>Copy &amp; open {label}</Button>
-          {preferences.provider === 'claude' && <Button variant="ghost" onClick={() => launch(true)}>Copy &amp; open Claude on the web</Button>}
-        </div>
-        <FormField label="AI response JSON">{id => <Textarea id={id} rows={5} value={raw} placeholder='{"artist":20,"warrior":45,"philosopher":35,"rationale":"…"}'
-          onChange={event => { setRaw(event.target.value); setError('') }} />}</FormField>
-        <div><Button variant="outline" disabled={!raw.trim() || !url} onClick={() => {
-          setError('')
-          try {
-            const parsed = parseExternalClassification(raw)
-            onPreview({ ...parsed, provider: {
-              id: preferences.provider,
-              ...(preferences.provider === 'other' && url ? { url } : {}),
-            } })
-          } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not read the response.') }
-        }}>Preview response</Button></div>
-        {error && <p role="alert" className="error">{error}</p>}
+  return <div className="grid gap-4">
+    <Collapsible className="grid gap-2">
+      <CollapsibleTrigger asChild>
+        <Button variant="outline" className="group w-full justify-between">
+          Classification prompt <ChevronDown className="text-muted-foreground group-data-[state=open]:rotate-180" aria-hidden="true" />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="p-1">
+        <Textarea aria-label="Classification prompt" readOnly value={prompt} rows={7} onFocus={event => event.target.select()} />
+      </CollapsibleContent>
+    </Collapsible>
+    <FieldSet><FieldLegend variant="label">Provider</FieldLegend>
+      <RadioGroup className="flex flex-wrap gap-x-3 gap-y-2" value={preferences.provider} onValueChange={id => {
+        setPreferences({ ...preferences, provider: id as ExternalProvider })
+        setLaunchStatus(''); setError('')
+      }}>
+        {Object.entries(externalProviders).map(([id, item]) => <Field key={id} orientation="horizontal" className="w-fit">
+          <RadioGroupItem value={id} id={'classification-provider-' + id} />
+          <FieldLabel htmlFor={'classification-provider-' + id} className="font-normal">{item.label}</FieldLabel>
+        </Field>)}
+      </RadioGroup>
+    </FieldSet>
+    {preferences.provider === 'other' && <FormField label="Custom provider URL">{id => <Input id={id} inputMode="url" value={preferences.customUrl ?? ''}
+      placeholder="https://example.com/chat" onChange={event => {
+        setPreferences({ ...preferences, customUrl: event.target.value })
+        setLaunchStatus('')
+      }} />}</FormField>}
+    {launchStatus && <p role="status" className="muted">{launchStatus}</p>}
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" disabled={!url} onClick={() => launch()}>Copy &amp; open {label}</Button>
+      {preferences.provider === 'claude' && <Button variant="ghost" onClick={() => launch(true)}>Copy &amp; open Claude on the web</Button>}
+    </div>
+    <FormField label="AI response JSON">{id => <Textarea id={id} rows={5} value={raw} placeholder='{"artist":20,"warrior":45,"philosopher":35,"rationale":"…"}'
+      onChange={event => { setRaw(event.target.value); setError('') }} />}</FormField>
+    <div><Button disabled={!raw.trim() || !url} onClick={() => {
+      setError('')
+      try {
+        const parsed = parseExternalClassification(raw)
+        onPreview({ ...parsed, provider: {
+          id: preferences.provider,
+          ...(preferences.provider === 'other' && url ? { url } : {}),
+        } })
+      } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not read the response.') }
+    }}>Preview response</Button></div>
+    {error && <p role="alert" className="error">{error}</p>}
   </div>
 }

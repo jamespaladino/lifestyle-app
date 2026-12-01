@@ -13,7 +13,7 @@ function headingStatus(label: string): Status | '' {
   const heading = label.trim().toLowerCase()
   const direct = (Object.keys(statuses) as Status[]).find(status => statuses[status].toLowerCase() === heading)
   if (direct) return direct
-  if (/\b(?:dnf|did not finish|abandoned)\b/i.test(label)) return 'dnf'
+  if (/\b(?:dnf|did not finish|abandoned)\b/i.test(label)) return 'want'
   if (/\b(?:currently reading|in progress|reading now)\b/i.test(label)) return 'reading'
   if (/\b(?:up next|want to read|to read|tbr|reading queue)\b/i.test(label)) return 'want'
   if (/\b(?:finished|completed|read earlier|previously read|past reads)\b/i.test(label)) return 'finished'
@@ -80,7 +80,7 @@ export function importValues(row: ImportRow): { book: Metadata; reading: Reading
   }
 }
 
-const statusOrder: Status[] = ['want', 'reading', 'finished', 'dnf']
+const statusOrder: Status[] = ['want', 'reading', 'finished']
 const entryTitle = (entry: Entry) => entry.book.title.replace(/[\r\n]+/g, ' ')
 const authorText = (entry: Entry) => entry.book.authors.join('; ').replace(/[\r\n]+/g, ' ')
 

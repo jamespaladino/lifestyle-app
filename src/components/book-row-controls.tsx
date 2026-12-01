@@ -1,5 +1,5 @@
 // Inline controls for a library row: reading status and completion year.
-import { Bookmark, Calendar, Check, Eye, X } from 'lucide-react'
+import { Bookmark, Calendar, Check, Eye } from 'lucide-react'
 import { useState } from 'react'
 import { statuses, type Entry, type Reading, type Status } from '@/library'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Input } from '@/components/ui/input'
 import { FormField } from './common'
 
-export const statusIcons = { want: Bookmark, reading: Eye, finished: Check, dnf: X } satisfies Record<Status, unknown>
+export const statusIcons = { want: Bookmark, reading: Eye, finished: Check } satisfies Record<Status, unknown>
 
 export function RowStatus({ entry, change }: { entry: Entry; change: (status: Status) => void }) {
   const Icon = statusIcons[entry.status]

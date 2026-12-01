@@ -109,11 +109,9 @@ export function readingStatistics(entries: Entry[], profile: ProfileData, filter
   const genres = distribution(selected, row => row.classification.genres)
   const archetype = exposure(selected)
   const observations: string[] = []
-  if (subjects[0] && subjects[0].count > (subjects[1]?.count ?? 0)) observations.push(subjects[0].label + ' is the most frequently recorded subject (' + subjects[0].count + ' books).')
   const least = [...archetype.weights].sort((a, b) => a.weight - b.weight)
   if (archetype.classified && least[0].weight + 1e-10 < least[1].weight) observations.push(least[0].label + ' has the smallest share among classified books.')
   if (archetype.total > archetype.classified) observations.push((archetype.total - archetype.classified) + ' of ' + archetype.total + ' books in this selection have no assigned archetype.')
-  if (selected.length && subjects.length === 0) observations.push('None of these books has recorded subjects.')
   const recent = evolution.find(bucket => bucket.year === year)
   const previous = evolution.find(bucket => bucket.year === year - 1)
   if (recent && previous) {

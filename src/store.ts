@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { defaults, duplicate, type Entry, type Metadata, type Preferences, type Reading } from './library'
+import { defaults, duplicate, type Entry, type Metadata, type Preferences, type Reading, type Status } from './library'
 import { demoEntries } from './demo'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -20,6 +20,13 @@ export interface LibraryStore {
   preferences(preferences: Partial<Preferences>): Promise<void>
 }
 
+type StoredEntry = Omit<Entry, 'status'> & { status: Status | 'dnf' }
+
+function readEntry(entry: StoredEntry): Entry {
+  const { status } = entry
+  return { ...entry, status: status === 'dnf' ? 'want' : status }
+}
+
 function readLocal(): Snapshot {
   const stored = localStorage.getItem(storageKey)
   return stored ? JSON.parse(stored) : { entries: demoEntries(), preferences: defaults }
@@ -38,7 +45,10 @@ function checkDuplicate(entries: Entry[], book: Metadata, except?: string) {
 }
 
 const local: LibraryStore = {
-  async load() { return readLocal() },
+  async load() {
+    const snapshot = readLocal()
+    return { ...snapshot, entries: snapshot.entries.map(readEntry) }
+  },
   async add(book, reading) {
     const id = crypto.randomUUID()
     const bookId = crypto.randomUUID()
@@ -103,8 +113,8 @@ export function createStore(userId?: string): LibraryStore {
     for (let offset = 0; ; offset += size) {
       const result = await client!.from('user_books').select('*, book:books(*)').eq('user_id', userId).order('id').range(offset, offset + size - 1)
       verify(result)
-      const page = (result.data ?? []) as Entry[]
-      entries.push(...page)
+      const page = (result.data ?? []) as StoredEntry[]
+      entries.push(...page.map(readEntry))
       if (page.length < size) return entries
     }
   }

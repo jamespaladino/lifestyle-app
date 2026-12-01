@@ -15,6 +15,43 @@ describe('highlights', () => {
     expect(() => validateHighlight({ text: 'x'.repeat(10001), page: null })).toThrow('characters')
   })
 
+  it('preserves existing highlights and stores page notes and highlight comments', async () => {
+    const storage = memoryStorage()
+    const store = createHighlightStore(undefined, storage)
+    await store.add('book-a', { text: 'Existing passage', page: null })
+
+    const highlight = await store.add('book-a', { kind: 'highlight', text: 'New passage', page: 18, note: '  My comment  ' })
+    const note = await store.add('book-a', { kind: 'note', text: 'My page note', page: 21 })
+
+    const reloaded = createHighlightStore(undefined, storage)
+    expect(await reloaded.list('book-a')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ text: 'Existing passage' }),
+      expect.objectContaining({ id: highlight.id, page: 18, note: 'My comment' }),
+    ]))
+    expect(await reloaded.list('book-a')).toHaveLength(2)
+    expect(await reloaded.list('book-a', 'note')).toEqual([expect.objectContaining({ id: note.id, page: 21 })])
+    const marginalia = await reloaded.list('book-a', 'all')
+    expect(marginalia).toHaveLength(3)
+    expect(marginalia).toEqual(expect.arrayContaining([
+      expect.objectContaining({ text: 'Existing passage' }),
+      expect.objectContaining({ id: highlight.id, kind: 'highlight' }),
+      expect.objectContaining({ id: note.id, kind: 'note' }),
+    ]))
+  })
+
+  it('searches notes, passages, and attached comments across the library', async () => {
+    const store = createHighlightStore(undefined, memoryStorage())
+    const passage = await store.add('book-a', { text: 'A SEA of stars', page: 4 })
+    const note = await store.add('book-b', { kind: 'note', text: 'A sea of questions', page: null })
+    const comment = await store.add('book-c', { text: 'The horizon', note: 'a sea of possibilities', page: 9 })
+    await store.add('book-a', { text: 'Unrelated passage', page: null })
+    const signal = new AbortController().signal
+    expect((await store.search('sea of', signal)).map(item => item.id).sort())
+      .toEqual([passage.id, note.id, comment.id].sort())
+    expect(await store.search('%', signal)).toEqual([])
+    expect(await store.search('', signal)).toEqual([])
+  })
+
   it('stores highlights per book, newest first, and removes them', async () => {
     const store = createHighlightStore(undefined, memoryStorage())
     const first = await store.add('book-a', { text: 'First', page: null })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { demoEntries } from '../src/demo'
-import { classification, createAssessment, isProcessed } from '../src/insights/classification'
+import { classification, createAssessment } from '../src/insights/classification'
 import {
   bulkClassificationPrompt, classificationPrompt, externalUrl, parseBulkClassification, parseExternalClassification, prefilledUrl,
 } from '../src/insights/external-classification'
@@ -73,13 +73,11 @@ describe('external classification', () => {
     expect(() => parseBulkClassification(`{"id":"${first}"}`, items)).toThrow('JSON array')
   })
 
-  it('treats stored assessments as processed, including ones marked unclassified', () => {
+  it('treats a book as classified once it has a saved AI assessment', () => {
     const [entry] = demoEntries()
     const profile = emptyProfile()
-    expect(isProcessed(classification(entry, profile))).toBe(false)
-    profile.books[entry.id] = { assessment: createAssessment(null, 'manual') }
-    expect(isProcessed(classification(entry, profile))).toBe(true)
+    expect(classification(entry, profile).classified).toBe(false)
     profile.books[entry.id] = { assessment: createAssessment({ Artist: 50, Warrior: 25, Philosopher: 25 }, 'external-ai', 'Why.') }
-    expect(isProcessed(classification(entry, profile))).toBe(true)
+    expect(classification(entry, profile).classified).toBe(true)
   })
 })

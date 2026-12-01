@@ -3,7 +3,7 @@
 import { ChevronDown, CircleCheck, ExternalLink } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Entry } from '@/library'
-import { classification, isProcessed, type ProfileData, type Weights } from '@/insights/classification'
+import { classification, type ProfileData, type Weights } from '@/insights/classification'
 import {
   bulkClassificationBatchSize, bulkClassificationPrompt, defaultExternalPreferences, externalProviders, externalUrl,
   parseBulkClassification, prefilledUrl, type BulkClassificationResult, type ExternalPreferences, type ExternalProvider,
@@ -17,25 +17,11 @@ import { Progress } from '@/components/ui/progress'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from './common'
 
-export type BulkClassificationScope = 'unreviewed' | 'unclassified'
 export type AppliedClassification = { entry: Entry; weights: Weights; rationale: string; provider: { id: ExternalProvider; url?: string } }
 
-const scopeLabels: Record<BulkClassificationScope, string> = {
-  unreviewed: 'Books not yet classified',
-  unclassified: 'Books with no archetype weights',
-}
-
-// Only books nobody has classified yet: processed books (manual, AI, or marked unclassified) are never re-sent.
-// To redo a single book, use Ask AI from its detail page.
-function inScope(current: ReturnType<typeof classification>, scope: BulkClassificationScope) {
-  if (isProcessed(current)) return false
-  return scope === 'unclassified' ? !current.classified : true
-}
-
-export function BulkClassify({ entries, profile, apply, initialScope = 'unreviewed' }: {
-  entries: Entry[]; profile: ProfileData; apply: (results: AppliedClassification[]) => number | void; initialScope?: BulkClassificationScope
+export function BulkClassify({ entries, profile, apply }: {
+  entries: Entry[]; profile: ProfileData; apply: (results: AppliedClassification[]) => number | void
 }) {
-  const [scope, setScope] = useState(initialScope)
   const [preferences, setPreferences] = useState<ExternalPreferences>(profile.external ?? defaultExternalPreferences)
   // Books saved this session, kept in the progress count after they leave the "not yet classified" scope.
   const [handled, setHandled] = useState(() => new Set<string>())
@@ -47,17 +33,12 @@ export function BulkClassify({ entries, profile, apply, initialScope = 'unreview
   const [saved, setSaved] = useState(0)
 
   const items = useMemo(() => entries.map(entry => ({ entry, current: classification(entry, profile) })), [entries, profile])
-  const counts = useMemo(() => Object.fromEntries((Object.keys(scopeLabels) as BulkClassificationScope[])
-    .map(key => [key, items.filter(item => inScope(item.current, key)).length])) as Record<BulkClassificationScope, number>, [items])
-  // Saved books leave the scope once classified; keep them counted so progress stays stable.
-  const scoped = items.filter(item => inScope(item.current, scope) || handled.has(item.entry.id))
+  const scoped = items.filter(item => !item.current.classified || handled.has(item.entry.id))
   const pending = scoped.filter(item => !handled.has(item.entry.id))
   const batch = pending.slice(0, bulkClassificationBatchSize)
   const prompt = useMemo(() => batch.length ? bulkClassificationPrompt(batch) : '', [batch.map(item => item.entry.id).join()])
   const url = externalUrl(preferences)
   const label = externalProviders[preferences.provider].label
-
-  function reset() { setRaw(''); setProblems([]); setError(''); setStatus('') }
 
   function launch() {
     if (!url) return
@@ -78,7 +59,7 @@ export function BulkClassify({ entries, profile, apply, initialScope = 'unreview
     try { reply = parseBulkClassification(raw, batch) }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not read the response.'); return }
     // A book classified elsewhere since this prompt was made (detail page, another tab) is not overwritten.
-    const done = new Set(items.filter(item => isProcessed(item.current)).map(item => item.entry.id))
+    const done = new Set(items.filter(item => item.current.classified).map(item => item.entry.id))
     const results = reply.results.filter(result => !done.has(result.entry.id))
     const issues = [...reply.errors, ...reply.results.filter(result => done.has(result.entry.id))
       .map(result => result.entry.book.title + ': already classified, so it was left unchanged.')]
@@ -97,12 +78,6 @@ export function BulkClassify({ entries, profile, apply, initialScope = 'unreview
 
   return <div className="grid gap-4">
     <div className="grid gap-4 sm:grid-cols-2">
-      <FormField label="Books to classify">{id => <NativeSelect id={id} className="w-full" value={scope} onChange={event => {
-        setScope(event.target.value as BulkClassificationScope); setHandled(new Set()); reset()
-      }}>
-        {(Object.keys(scopeLabels) as BulkClassificationScope[]).map(key =>
-          <NativeSelectOption key={key} value={key}>{scopeLabels[key]} ({counts[key]})</NativeSelectOption>)}
-      </NativeSelect>}</FormField>
       <FormField label="AI provider">{id => <NativeSelect id={id} className="w-full" value={preferences.provider}
         onChange={event => { setPreferences({ ...preferences, provider: event.target.value as ExternalProvider }); setStatus('') }}>
         {Object.entries(externalProviders).map(([key, item]) => <NativeSelectOption key={key} value={key}>{item.label}</NativeSelectOption>)}
@@ -123,7 +98,7 @@ export function BulkClassify({ entries, profile, apply, initialScope = 'unreview
       <EmptyHeader><EmptyMedia variant="icon"><CircleCheck /></EmptyMedia>
         <EmptyTitle>{saved ? 'Classification complete' : 'Nothing to classify'}</EmptyTitle>
         <EmptyDescription>{saved ? saved + (saved === 1 ? ' book was' : ' books were') + ' classified. You can review any book from its detail page.'
-          : 'Every book in this selection already has a classification. To redo one, use Ask AI on its detail page.'}</EmptyDescription>
+          : 'Every book in your library already has a classification.'}</EmptyDescription>
       </EmptyHeader>
     </Empty> : <>
       <div className="grid gap-2">
