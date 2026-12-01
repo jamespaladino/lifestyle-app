@@ -8,13 +8,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { FieldLegend, FieldSet } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { statusIcons } from './book-row-controls'
-import { Cover, FormField, Modal } from './common'
+import { BlankState, Cover, FormField, Modal } from './common'
 
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Try again.'
 
@@ -94,11 +93,8 @@ export function SearchResults({ query, select, entries = [], fill = false }: { q
   // `fill` takes the remaining height of a fixed-height dialog; otherwise a fixed 320px.
   const area = 'search-area my-3 ' + (fill ? 'min-h-0 flex-1' : 'h-80')
   const blank = (media: ReactNode, title: string, description: string, extra?: { role?: 'status' | 'alert'; action?: ReactNode }) =>
-    <Empty role={extra?.role} className={area + ' gap-3 border border-dashed p-6'}>
-      <EmptyHeader><EmptyMedia variant="icon">{media}</EmptyMedia><EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription></EmptyHeader>
-      {extra?.action && <EmptyContent>{extra.action}</EmptyContent>}
-    </Empty>
+    <BlankState role={extra?.role} className={area + (fill ? ' min-h-0' : ' flex-none')}
+      title={title} description={description} icon={media}>{extra?.action}</BlankState>
   if (state === 'idle') return blank(<Search />, 'Find a book', 'Search Open Library by title, author, or ISBN.')
   if (state === 'loading') return blank(<Spinner />, 'Searching Open Library…', 'Looking for editions that match "' + query.trim() + '".', { role: 'status' })
   if (state !== 'ready') return blank(<CircleAlert className="text-destructive" />, "Couldn't search Open Library", state,

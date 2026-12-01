@@ -11,11 +11,10 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Progress } from '@/components/ui/progress'
 import { Textarea } from '@/components/ui/textarea'
-import { FormField } from './common'
+import { BlankState, FormField } from './common'
 
 export type AppliedClassification = { entry: Entry; weights: Weights; rationale: string; provider: { id: ExternalProvider; url?: string } }
 
@@ -73,8 +72,7 @@ export function BulkClassify({ entries, profile, apply }: {
     setProblems(issues)
   }
 
-  if (!items.length) return <Empty><EmptyHeader><EmptyTitle>No books yet</EmptyTitle>
-    <EmptyDescription>Add or import books, then classify them here.</EmptyDescription></EmptyHeader></Empty>
+  if (!items.length) return <BlankState title="No books yet" description="Add or import books, then classify them here." />
 
   return <div className="grid gap-4">
     <div className="grid gap-4 sm:grid-cols-2">
@@ -94,13 +92,9 @@ export function BulkClassify({ entries, profile, apply }: {
       <Progress aria-label="Classification progress" value={scoped.length ? (scoped.length - pending.length) / scoped.length * 100 : 100} />
     </div>
 
-    {!pending.length ? <Empty className="border border-dashed">
-      <EmptyHeader><EmptyMedia variant="icon"><CircleCheck /></EmptyMedia>
-        <EmptyTitle>{saved ? 'Classification complete' : 'Nothing to classify'}</EmptyTitle>
-        <EmptyDescription>{saved ? saved + (saved === 1 ? ' book was' : ' books were') + ' classified. You can review any book from its detail page.'
-          : 'Every book in your library already has a classification.'}</EmptyDescription>
-      </EmptyHeader>
-    </Empty> : <>
+    {!pending.length ? <BlankState icon={<CircleCheck />} title={saved ? 'Classification complete' : 'Nothing to classify'}
+      description={saved ? saved + (saved === 1 ? ' book was' : ' books were') + ' classified. You can review any book from its detail page.'
+        : 'Every book in your library already has a classification.'} /> : <>
       <div className="grid gap-2">
         <p className="text-sm font-medium">1. Send this batch of {batch.length} {batch.length === 1 ? 'book' : 'books'} to {label}</p>
         <div className="flex flex-wrap gap-2">

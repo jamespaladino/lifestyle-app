@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -22,15 +23,15 @@ export const headingTitle = 'font-serif text-2xl font-normal leading-tight track
 // With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
 // for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
 export function Modal({ title, description, children, close, wide = false, open = true, className, footer, showCloseButton }: {
-  title: string; description: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
+  title: string; description?: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
 }) {
   const pinned = footer !== undefined
   const header = <DialogHeader className={pinned ? 'shrink-0 px-6 pt-6 pr-14' : 'pr-8'}>
     <DialogTitle className={headingTitle}>{title}</DialogTitle>
-    <DialogDescription>{description}</DialogDescription>
+    {description && <DialogDescription>{description}</DialogDescription>}
   </DialogHeader>
   return <Dialog open={open} onOpenChange={next => { if (!next) close() }}>
-    <DialogContent showCloseButton={showCloseButton} className={cn('flex max-h-[90dvh] flex-col sm:max-w-[540px]', pinned ? 'gap-0 overflow-hidden p-0' : 'overflow-y-auto p-6',
+    <DialogContent {...(!description && { 'aria-describedby': undefined })} showCloseButton={showCloseButton} className={cn('flex max-h-[90dvh] flex-col sm:max-w-[540px]', pinned ? 'gap-0 overflow-hidden p-0' : 'overflow-y-auto p-6',
       wide && 'sm:max-w-[910px]', className)}>
       {header}
       {pinned ? <>
@@ -39,6 +40,20 @@ export function Modal({ title, description, children, close, wide = false, open 
       </> : children}
     </DialogContent>
   </Dialog>
+}
+
+export function BlankState({ title, description, icon, children, className, role }: {
+  title: string; description?: string; icon?: ReactNode; children?: ReactNode
+  className?: string; role?: 'alert' | 'status'
+}) {
+  return <Empty role={role} className={cn('min-h-32', className)}>
+    <EmptyHeader>
+      {icon && <EmptyMedia variant="icon">{icon}</EmptyMedia>}
+      <EmptyTitle>{title}</EmptyTitle>
+      {description && <EmptyDescription>{description}</EmptyDescription>}
+    </EmptyHeader>
+    {children && <EmptyContent className="flex-row flex-wrap justify-center">{children}</EmptyContent>}
+  </Empty>
 }
 
 export function ConfirmDelete({ title, description, action, busy, error, close, confirm, busyLabel = 'Deleting…' }: {

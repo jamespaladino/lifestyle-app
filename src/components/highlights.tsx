@@ -7,20 +7,22 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { DialogClose } from '@/components/ui/dialog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Spinner } from '@/components/ui/spinner'
-import { ConfirmDelete, Cover, FormField, Menu, Modal } from './common'
+import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
-export function NotebookPanel({ entry, store, match, children }: {
-  entry: Entry; store: HighlightStore; match?: NotebookMatch; children?: ReactNode
-}) {
+export function NotebookPanel({ entry, library, store, match, children }: {
+  store: HighlightStore; match?: NotebookMatch; children?: ReactNode
+} & ({ entry: Entry; library?: never } | { library: Entry[]; entry?: never })) {
+  const entryId = entry?.id
+  const books = new Map(library?.map(item => [item.id, item.book.title]))
+  const legacyNotes = library?.filter(item => item.notes.trim()) ?? []
   const panel = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<Highlight[] | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -31,10 +33,10 @@ export function NotebookPanel({ entry, store, match, children }: {
 
   async function load() {
     setLoadError('')
-    try { setItems(await store.list(entry.id, 'all')) }
+    try { setItems(await (entryId ? store.list(entryId, 'all') : store.listAll())) }
     catch (cause) { setLoadError(errorText(cause, 'Could not load the notebook.')) }
   }
-  useEffect(() => { setItems(null); void load() }, [entry.id, store])
+  useEffect(() => { setItems(null); void load() }, [entryId, store])
 
   useEffect(() => {
     if (!match) return
@@ -55,21 +57,24 @@ export function NotebookPanel({ entry, store, match, children }: {
     finally { setBusy(false) }
   }
 
-  return <div ref={panel} className="grid gap-4">
+  const visibleItems = items?.filter(item => !library || books.has(item.entry_id))
+  return <div ref={panel} className="flex flex-1 flex-col gap-4">
     {children}
-    {loadError ? <Empty className="border border-dashed">
-      <EmptyHeader><EmptyTitle>Couldn't load notebook</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader>
-      <EmptyContent><Button variant="outline" onClick={() => void load()}>Retry</Button></EmptyContent>
-    </Empty> : !items ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+    {loadError ? <BlankState role="alert" title="Couldn't load notebook" description={loadError}>
+      <Button variant="outline" onClick={() => void load()}>Retry</Button>
+    </BlankState> : !items ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Spinner /> Loading notebook…
-    </p> : items.length ? <ul className="grid gap-3" aria-label={'Notebook for ' + entry.book.title}>
-      {items.map(item => <AnnotationCard key={item.id} item={item} term={match?.id === item.id ? match.term : undefined} remove={() => { setDeleteError(''); setDeleting(item) }} />)}
-    </ul> : !children && <Empty className="border border-dashed">
-      <EmptyHeader>
-        <EmptyMedia variant="icon"><BookOpen /></EmptyMedia>
-        <EmptyTitle>No notes or highlights yet</EmptyTitle>
-      </EmptyHeader>
-    </Empty>}
+    </p> : visibleItems?.length || legacyNotes.length ? <ul className="grid gap-3" aria-label={entry ? 'Notebook for ' + entry.book.title : 'Library notebook entries'}>
+      {visibleItems?.map(item => <AnnotationCard key={item.id} item={item} bookTitle={books.get(item.entry_id)}
+        term={match?.id === item.id ? match.term : undefined} remove={() => { setDeleteError(''); setDeleting(item) }} />)}
+      {legacyNotes.map(item => <li key={'legacy:' + item.id}><Card>
+        <CardContent className="grid gap-2">
+          <AnnotationBookLink id={item.id} title={item.book.title} />
+          <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><NotebookPen className="size-3.5" /> Note</span>
+          <p className="preserve-lines text-sm wrap-anywhere">{item.notes}</p>
+        </CardContent>
+      </Card></li>)}
+    </ul> : !children && <BlankState icon={<BookOpen />} title="No notes or highlights yet" />}
     {deleting && <ConfirmDelete title={`Delete ${kind}?`} description={`This ${kind} will be removed from the book.`}
       action={`Delete ${kind}`} busy={busy} error={deleteError} close={() => setDeleting(null)} confirm={() => void remove()} />}
   </div>
@@ -82,11 +87,18 @@ export function NotebookText({ text, term }: { text: string; term?: string }) {
     index % 2 ? <mark key={index} data-notebook-match="" className="rounded-sm bg-primary/25 text-foreground">{part}</mark> : part)
 }
 
-function AnnotationCard({ item, term, remove }: { item: Highlight; term?: string; remove: () => void }) {
+function AnnotationBookLink({ id, title }: { id: string; title: string }) {
+  return <a className="mb-1 inline-block font-medium wrap-anywhere hover:underline" href={'#book/' + id}>{title}</a>
+}
+
+function AnnotationCard({ item, bookTitle, term, remove }: {
+  item: Highlight; bookTitle?: string; term?: string; remove: () => void
+}) {
   const kind = item.kind ?? 'highlight'
   const date = new Date(item.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   return <li><Card className="relative py-4">
     <CardContent className="pr-12">
+      {bookTitle && <AnnotationBookLink id={item.entry_id} title={bookTitle} />}
       <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {kind === 'highlight' ? <><Highlighter className="size-3.5" /> Highlight</> : <><NotebookPen className="size-3.5" /> Note</>}
       </div>

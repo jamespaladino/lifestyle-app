@@ -8,7 +8,6 @@ import { ActiveLibraryFilters, type FilterGroup } from './library-filters'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
@@ -19,7 +18,7 @@ import { Progress } from '@/components/ui/progress'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
-import { FormField } from './common'
+import { BlankState, FormField } from './common'
 
 type Drill = (label: string, ids: string[]) => void
 const wholePercent = (value: number) => new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(value)
@@ -65,7 +64,7 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 
 function Ranking({ rows, drill, empty, limit = 8 }: { rows: Distribution[]; drill: Drill; empty: string; limit?: number }) {
   const [expanded, setExpanded] = useState(false)
-  if (!rows.length) return <p className="text-sm text-muted-foreground">{empty}</p>
+  if (!rows.length) return <BlankState title={empty} />
   const maximum = Math.max(...rows.map(row => row.count))
   return <div className="grid gap-2">
     <ItemGroup className="gap-1 has-data-[size=xs]:gap-1">{(expanded ? rows : rows.slice(0, limit)).map(row => <div role="listitem" key={row.label + ':' + row.ids[0]}>
@@ -85,9 +84,15 @@ const radarConfig = {
 } satisfies ChartConfig
 
 function Radar({ exposure, drill }: { exposure: ReturnType<typeof readingStatistics>['archetype']; drill: InsightDrill }) {
+  const unclassifiedAction = exposure.unclassifiedIds.length > 0 && <Button variant="outline" size="sm" className="justify-self-start"
+    onClick={() => drill('Unclassified', exposure.unclassifiedIds, { archetype: unclassified })}>
+    View unclassified books ({exposure.unclassifiedIds.length}) <ArrowUpRight size={14} />
+  </Button>
+  if (!exposure.classified) return <BlankState title="No classified books in this selection">{unclassifiedAction}</BlankState>
+
   const data = exposure.weights.map((row, index) => ({ ...row, color: colors[index] }))
   return <div className="grid min-w-0 items-center gap-4 @2xl:grid-cols-2">
-    {exposure.classified > 0 ? <ChartContainer config={radarConfig} className="aspect-square max-h-64 w-full min-w-0"
+    <ChartContainer config={radarConfig} className="aspect-square max-h-64 w-full min-w-0"
       role="img" aria-label={'Archetype radar, ' +
         exposure.weights.map(row => row.label + ' ' + wholePercent(row.share)).join(', ')}>
       <RadarChart data={data} outerRadius="72%">
@@ -102,9 +107,7 @@ function Radar({ exposure, drill }: { exposure: ReturnType<typeof readingStatist
           dot={({ cx, cy, payload }) => <circle key={payload.label} cx={cx} cy={cy} r={5} fill={payload.color} stroke="var(--card)" strokeWidth={2} />}
           activeDot={false} isAnimationActive={false} />
       </RadarChart>
-    </ChartContainer> : <Empty className="min-h-32 border border-dashed p-4 md:p-6">
-      <EmptyHeader><EmptyTitle>No classified books in this selection</EmptyTitle></EmptyHeader>
-    </Empty>}
+    </ChartContainer>
     <div className="grid min-w-0 gap-3">
       <ItemGroup className="gap-0 has-data-[size=sm]:gap-0">{exposure.weights.map((row, index) => <Fragment key={row.label}>
         {index > 0 && <ItemSeparator className="my-0" />}
@@ -113,15 +116,13 @@ function Radar({ exposure, drill }: { exposure: ReturnType<typeof readingStatist
           <ItemMedia><span className="size-2.5 rounded-full" style={{ background: colors[index] }} /></ItemMedia>
           <ItemContent><ItemTitle>{row.label}</ItemTitle></ItemContent>
           <ItemActions className="gap-2 sm:gap-4">
-            <span className="font-semibold tabular-nums">{exposure.classified ? wholePercent(row.share) : '—'}</span>
+            <span className="font-semibold tabular-nums">{wholePercent(row.share)}</span>
             <span className="w-16 text-right text-xs text-muted-foreground tabular-nums">{row.count} {row.count === 1 ? 'book' : 'books'}</span>
           </ItemActions>
         </button></Item></div>
       </Fragment>)}</ItemGroup>
       <p className="text-sm text-muted-foreground">{exposure.classified} of {exposure.total} selected books classified.</p>
-      {exposure.unclassifiedIds.length > 0 && <Button variant="outline" size="sm" className="justify-self-start" onClick={() => drill('Unclassified', exposure.unclassifiedIds, { archetype: unclassified })}>
-        View unclassified books ({exposure.unclassifiedIds.length}) <ArrowUpRight size={14} />
-      </Button>}
+      {unclassifiedAction}
     </div>
   </div>
 }
@@ -275,7 +276,7 @@ export function Insights({ entries, profile, filters, setFilters, drill }: {
             </CollapsibleContent>
           </Card>
         </Collapsible>)}
-      </div> : <Card><CardContent className="text-muted-foreground">No completed books in this selection.</CardContent></Card>}
+      </div> : <BlankState title="No completed books in this selection." />}
     </section>
   </div>
 }

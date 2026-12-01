@@ -23,12 +23,12 @@ The build output is in `dist/`. Serve it over HTTPS for production so clipboard 
 
 ## Enable accounts and sync
 
-1. Create or select a Supabase project. Run [the library migration](supabase/migrations/001_library.sql) and then [the highlights migration](supabase/migrations/002_highlights.sql) in its SQL Editor, or apply it with `supabase db push` from a linked Supabase CLI project.
+1. Create or select a Supabase project. Run the migrations in order in the SQL Editor: [library](supabase/migrations/001_library.sql), [highlights](supabase/migrations/002_highlights.sql), and [book annotations](supabase/migrations/003_book_annotations.sql). A linked Supabase CLI project can apply the same migrations.
 2. Enable the **Email** authentication provider. In Authentication → URL Configuration, set **Site URL** to your public app origin and add your development and deployment URLs as allowed redirects. For the default dev server, add `http://localhost:5173/` or the exact loopback URL you use.
 3. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using the project's URL and browser-safe publishable key. A legacy anon key also works. Keep administrative keys out of frontend configuration.
 4. Restart Vite or rebuild the deployment. Create an account, confirm your email if required, and sign in with the same account on both devices. The app refreshes on return to the tab and periodically while open.
 
-Check the project's email delivery settings if confirmation messages do not arrive. The migration separates bibliographic records, personal reading records, and preferences, and applies row-level security to all three tables. Bibliographic copies are scoped to each account so manually entered books and corrections stay private. Open Library work IDs provide a stable identity for duplicates.
+Check the project's email delivery settings if confirmation messages do not arrive. The migrations apply account-scoped row-level security to books, reading records, preferences, notes, and highlights. Bibliographic copies are scoped to each account so manually entered books and corrections stay private. Open Library work IDs provide a stable identity for duplicates.
 
 ## Import and export
 

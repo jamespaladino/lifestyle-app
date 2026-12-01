@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Modal } from './common'
+import { BlankState, Modal } from './common'
 import { Progress, type JobStatus } from './progress'
 import { useJobPause } from './use-job-pause'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
@@ -221,12 +221,12 @@ export function EnrichBooks({ entries, account, save, open, background, close, r
         <TabsContent value="review" className="sync-result-panel">
           {needsReview.length > 0
             ? <ItemGroup className="gap-0" aria-label="Books that need review">{needsReview.map(renderResult)}</ItemGroup>
-            : <p className="muted sync-results-empty">No books need review.</p>}
+            : <BlankState className="h-full" title="No books need review." />}
         </TabsContent>
         <TabsContent value="completed" className="sync-result-panel">
           {completed.length > 0
             ? <ItemGroup className="gap-0" aria-label="Completed books">{completed.map(renderResult)}</ItemGroup>
-            : <p className="muted sync-results-empty">No books completed yet.</p>}
+            : <BlankState className="h-full" title="No books completed yet." />}
         </TabsContent>
       </Tabs>}
     </div>

@@ -4,7 +4,7 @@ import { words } from '../insights/classification'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
-import { Menu, MenuCheckboxItem, MenuSub } from './common'
+import { BlankState, Menu, MenuCheckboxItem, MenuSub } from './common'
 
 const scrollingMenu = 'max-h-(--radix-dropdown-menu-content-available-height) max-w-[min(18rem,calc(100vw-1rem))] overflow-y-auto'
 
@@ -63,7 +63,7 @@ function FilterOptions({ group, selectedFirst = false }: { group: FilterGroup; s
       onSelect={event => event.preventDefault()}>
       {label}
     </MenuCheckboxItem>)}
-    {!options.length && <p className="px-2 py-1.5 text-sm text-muted-foreground" role="status">{terms.length ? 'No matches' : 'No options available'}</p>}
+    {!options.length && <BlankState role="status" className="min-h-0 px-2 py-3" title={terms.length ? 'No matches' : 'No options available'} />}
   </>
 }
 

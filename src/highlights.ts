@@ -27,6 +27,7 @@ const searchLimit = 50
 
 export interface HighlightStore {
   search(term: string, signal: AbortSignal): Promise<Highlight[]>
+  listAll(): Promise<Highlight[]>
   list(entryId: string, kind?: AnnotationKind | 'all'): Promise<Highlight[]>
   add(entryId: string, highlight: NewHighlight): Promise<Highlight>
   remove(id: string): Promise<void>
@@ -56,6 +57,7 @@ function localStore(account: string, storage: Pick<Storage, 'getItem' | 'setItem
       return read().filter(item => containsNotebookText(item.text, term) || containsNotebookText(item.note ?? '', term))
         .sort(newestFirst).slice(0, searchLimit)
     },
+    async listAll() { return read().sort(newestFirst) },
     async list(entryId, kind = 'highlight') {
       return read().filter(item => item.entry_id === entryId && (kind === 'all' || (item.kind ?? 'highlight') === kind)).sort(newestFirst)
     },
@@ -88,6 +90,18 @@ export function createHighlightStore(userId?: string, storage: Pick<Storage, 'ge
         for (const row of result.data as Row[]) matches.set(row.id, fromRow(row))
       }
       return [...matches.values()].sort(newestFirst).slice(0, searchLimit)
+    },
+    async listAll() {
+      const entries: Highlight[] = []
+      const pageSize = 500
+      for (let offset = 0; ; offset += pageSize) {
+        const result = await client.from('highlights').select(columns).eq('user_id', userId)
+          .order('created_at', { ascending: false }).order('id').range(offset, offset + pageSize - 1)
+        if (result.error) throw new Error(result.error.message)
+        const page = (result.data as Row[]).map(fromRow)
+        entries.push(...page)
+        if (page.length < pageSize) return entries
+      }
     },
     async list(entryId, kind = 'highlight') {
       const query = client.from('highlights').select(columns).eq('user_id', userId).eq('user_book_id', entryId)

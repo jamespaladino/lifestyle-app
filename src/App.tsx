@@ -1,4 +1,4 @@
-import { BookOpen, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, House, LibraryBig, List, LogOut, Pause, PenLine, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, UserRound, X } from 'lucide-react'
+import { BookOpen, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, House, LibraryBig, List, LogOut, NotebookPen, Pause, Pen, PenLine, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -6,7 +6,7 @@ import { createSyncHistory, needsSyncReview } from './book-sync-history'
 import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
 import { createHighlightStore, type NotebookMatch } from './highlights'
-import { AddAnnotation } from './components/highlights'
+import { AddAnnotation, NotebookPanel } from './components/highlights'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
 import { RowStatus, RowYear, statusIcons } from './components/book-row-controls'
 import { BulkClassify, type AppliedClassification } from './components/bulk-classification'
@@ -29,7 +29,7 @@ import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -44,7 +44,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { ConfirmDelete, Cover, FormField, Menu, Modal, Popover, SelectionCheckbox, Stars } from './components/common'
+import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal, Popover, SelectionCheckbox, Stars } from './components/common'
 
 const BookSearch = lazy(() => import('./components/book-search'))
 const Insights = lazy(() => import('./components/insights').then(module => ({ default: module.Insights })))
@@ -185,6 +185,115 @@ function JobActivity({ status, icon: Icon, collapsedLabel, open, compact = false
   </div>
 }
 
+function accountName(user: Session['user']) {
+  const metadata = user.user_metadata
+  if (typeof metadata.display_name === 'string' && metadata.display_name.trim()) return metadata.display_name.trim()
+  const firstName = [metadata.first_name, metadata.given_name, metadata.full_name, metadata.name]
+    .find((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+  return firstName?.trim().split(/\s+/)[0]
+}
+
+function ChangeEmail({ currentEmail, close }: { currentEmail?: string; close: () => void }) {
+  const formId = useId()
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const nextEmail = email.trim()
+  const unchanged = nextEmail.toLowerCase() === currentEmail?.toLowerCase()
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!supabase || busy || !nextEmail || unchanged) return
+    setBusy(true)
+    setError('')
+    try {
+      const { data, error } = await supabase.auth.updateUser({ email: nextEmail }, {
+        emailRedirectTo: window.location.origin + window.location.pathname,
+      })
+      if (error) throw error
+      setMessage(data.user?.email?.toLowerCase() === nextEmail.toLowerCase()
+        ? 'Your email address was updated.'
+        : 'Follow the confirmation links Supabase sends to complete the change. Check your new inbox and your current inbox.')
+    } catch (cause) {
+      setError(errorMessage(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <Modal title="Change email"
+    close={() => { if (!busy) close() }}
+    footer={message ? <Button onClick={close}>Done</Button> : <>
+      <Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>
+      <Button type="submit" form={formId} disabled={busy || !nextEmail || unchanged}>
+        {busy ? 'Sending…' : 'Send confirmation'}
+      </Button>
+    </>}>
+    {message ? <p role="status" className="text-sm">{message}</p> :
+      <form id={formId} className="grid gap-3" onSubmit={submit}>
+        <FormField label="New email">{id => <Input id={id} type="email" autoComplete="email" required readOnly={busy}
+          value={email} onChange={event => { setEmail(event.target.value); setError('') }} />}</FormField>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      </form>}
+  </Modal>
+}
+
+function AccountSettings({ user }: { user: Session['user'] }) {
+  const { email } = user
+  const [changingEmail, setChangingEmail] = useState(false)
+  const nameId = useId()
+  const emailName = email?.split('@')[0].split(/[._+-]/)[0] ?? ''
+  const defaultName = accountName(user) ?? emailName.charAt(0).toUpperCase() + emailName.slice(1)
+  const [name, setName] = useState(defaultName)
+  const saved = useRef(name)
+  const [saving, setSaving] = useState(false)
+  const [feedback, setFeedback] = useState('')
+
+  async function saveName() {
+    const value = name.trim()
+    if (!supabase || saving || value === saved.current) return
+    if (!value) { setFeedback('Enter a name.'); return }
+    setSaving(true)
+    setFeedback('')
+    try {
+      const { error } = await supabase.auth.updateUser({ data: { display_name: value } })
+      if (error) throw error
+      saved.current = value
+      setName(value)
+    } catch (cause) {
+      setFeedback(errorMessage(cause))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <section>
+    <h2>Account</h2>
+    <div className="settings-data-rows">
+      <dl><div className="settings-data-row">
+        <dt className="text-sm font-medium">Email</dt>
+        <dd className="flex min-w-0 max-w-[70vw] flex-wrap items-center justify-end gap-2 text-right text-sm text-muted-foreground">
+          <span className="min-w-0 wrap-anywhere">{email}</span>
+          <Button variant="outline" size="icon-sm" aria-label="Change email" title="Change email"
+            onClick={() => setChangingEmail(true)}><Pen /></Button>
+        </dd>
+      </div></dl>
+      <form onSubmit={event => { event.preventDefault(); void saveName() }}>
+        <Field orientation="horizontal" className="settings-data-row">
+          <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+          <Input id={nameId} value={name} autoComplete="given-name" maxLength={80} readOnly={saving} aria-busy={saving}
+            className="w-[min(15rem,60vw)]" aria-invalid={Boolean(feedback)} aria-describedby={feedback ? nameId + '-error' : undefined}
+            onChange={event => { setName(event.target.value); setFeedback('') }}
+            onBlur={() => void saveName()} />
+        </Field>
+        {feedback && <p id={nameId + '-error'} role="alert" className="text-right text-sm text-destructive">{feedback}</p>}
+      </form>
+    </div>
+    {changingEmail && <ChangeEmail currentEmail={email} close={() => setChangingEmail(false)} />}
+  </section>
+}
+
 function Workspace({ session }: { session: Session | null }) {
   const finishFormId = useId()
   const readingEditFormId = useId()
@@ -286,7 +395,8 @@ function Workspace({ session }: { session: Session | null }) {
   const route = useRoute()
   const isInsights = route === 'insights'
   const isHome = route === 'home'
-  const isLibrary = route !== 'settings' && !isInsights && !isHome
+  const isNotebook = route === 'notebook'
+  const isLibrary = route !== 'settings' && !isInsights && !isHome && !isNotebook
   const view = libraryViews.find(item => item.page === route) ?? libraryViews[0]
   const previousRoute = useRef(route)
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
@@ -679,7 +789,7 @@ function Workspace({ session }: { session: Session | null }) {
     setCollapsed(!open)
   }
 
-  const accountLabel = session?.user.email ?? 'Demo account'
+  const accountLabel = session ? accountName(session.user) ?? session.user.email ?? 'Account' : 'Demo account'
   return <TooltipProvider><SidebarProvider className="workspace" open={!collapsed} onOpenChange={setSidebarOpen}>
     <Theme value={theme} />
     <Sidebar collapsible="icon">
@@ -702,6 +812,9 @@ function Workspace({ session }: { session: Session | null }) {
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Library" isActive={isLibrary}>
               <a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig /><span>Library</span></a>
             </SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem><SidebarMenuButton asChild tooltip="Notebook" isActive={isNotebook}>
+              <a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen /><span>Notebook</span></a>
+            </SidebarMenuButton></SidebarMenuItem>
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Insights" isActive={isInsights}>
               <a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn /><span>Insights</span></a>
             </SidebarMenuButton></SidebarMenuItem>
@@ -718,9 +831,9 @@ function Workspace({ session }: { session: Session | null }) {
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton size="lg" tooltip={accountLabel} aria-label={accountLabel + ' menu'}
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
-                <Avatar className="rounded-lg after:rounded-lg group-data-[collapsible=icon]:size-4">
-                  <AvatarFallback className="rounded-lg bg-sidebar-accent text-sidebar-accent-foreground group-data-[collapsible=icon]:text-[0.625rem]">
-                    {session?.user.email ? session.user.email.slice(0, 2).toUpperCase() : <UserRound className="size-4" />}
+                <Avatar size="sm" aria-hidden="true" className="rounded-md after:rounded-md group-data-[collapsible=icon]:size-4!">
+                  <AvatarFallback className="rounded-md bg-sidebar-accent text-sidebar-accent-foreground group-data-[collapsible=icon]:text-[0.625rem]">
+                    {Array.from(accountLabel)[0]?.toLocaleUpperCase()}
                   </AvatarFallback>
                 </Avatar>
                 <span className="min-w-0 flex-1 truncate font-medium">{accountLabel}</span>
@@ -766,13 +879,22 @@ function Workspace({ session }: { session: Session | null }) {
     <div className="main-content">
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription>
         <AlertAction><Button variant="ghost" size="sm" onClick={() => setError('')}>Dismiss</Button></AlertAction></Alert>}
-      {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <Empty role="alert" className="border border-dashed"><EmptyHeader><EmptyTitle>Couldn't load your library</EmptyTitle><EmptyDescription>{loadError}</EmptyDescription></EmptyHeader>
-          <EmptyContent><Button variant="outline" onClick={() => void initialize()}>Retry</Button></EmptyContent></Empty> :
+      {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <BlankState role="alert" title="Couldn't load your library" description={loadError}>
+          <Button variant="outline" onClick={() => void initialize()}>Retry</Button>
+        </BlankState> :
         isHome ? <Home entries={entries} addBook={() => setDialog('add')} importLibrary={startImport} /> :
+        isNotebook ? <div className="notebook-page mx-auto flex w-full max-w-4xl flex-1 flex-col">
+          <header className="page-heading flex-wrap">
+            <h1>Notebook</h1>
+            <Button variant="outline" disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /> Add to notebook</Button>
+          </header>
+          <NotebookPanel key={notebookRevision} library={entries} store={highlightStore} />
+        </div> :
         isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile} filters={insightFilters} setFilters={setInsightFilters}
           drill={openInsightBooks} /></Suspense> :
         route === 'settings' ? <div className="settings-page">
           <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
+          {session && <AccountSettings user={session.user} />}
           <section>
             <div className="settings-data-row settings-standalone-row">
               <div><h2>Appearance</h2><p>Choose a light or dark theme, or follow your system setting.</p></div>
@@ -791,7 +913,6 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
-          {session && <section><h2>Account</h2><p className="muted">{session.user.email}</p><Button variant="outline" onClick={() => void signOut()}><LogOut size={16} /> Sign out</Button></section>}
           <section>
             <h2>Reading data</h2>
             <div className="settings-data-rows">
@@ -847,8 +968,9 @@ function Workspace({ session }: { session: Session | null }) {
             back={() => { window.location.hash = 'all' }} classifiedMetadata={classes.get(entry.id)}
             {...classificationParts} remove={() => askDelete([entry])} updateReading={reading => updateReading(entry, reading)} />}
         </BookClassification> :
-        route.startsWith('book/') ? <Empty className="border border-dashed"><EmptyHeader><EmptyTitle>Book not found</EmptyTitle></EmptyHeader>
-          <EmptyContent><Button variant="outline" asChild><a href="#all">Back to library</a></Button></EmptyContent></Empty> :
+        route.startsWith('book/') ? <BlankState icon={<BookOpen />} title="Book not found">
+          <Button variant="outline" asChild><a href="#all">Back to library</a></Button>
+        </BlankState> :
         <>
           <header className="page-heading flex-wrap">
             <h1>Library</h1>
@@ -939,10 +1061,12 @@ function Workspace({ session }: { session: Session | null }) {
               </CommandDialog>}
               <Button size="icon" variant="ghost" aria-label="Clear selection" title="Clear selection" disabled={busy} onClick={clearSelection}><X size={19} /></Button>
           </div>}
-          {!filtered.length ? <Empty className="border border-dashed"><EmptyHeader><EmptyMedia variant="icon"><BookOpen /></EmptyMedia>
-            <EmptyTitle>{hasFilters ? 'No matching books' : entries.length ? 'No books here yet' : 'Your library is empty'}</EmptyTitle>
-            <EmptyDescription>{hasFilters ? 'Try a different search or clear your filters.' : 'Add a book or bring in your reading list.'}</EmptyDescription></EmptyHeader>
-            {!hasFilters && <EmptyContent className="flex-row justify-center"><Button onClick={() => setDialog('add')}><Plus /> Add Book</Button><Button variant="outline" onClick={startImport}>Import list</Button></EmptyContent>}</Empty> : visibleGroups.length ? <div className="year-groups">{visibleGroups.map(({ key, label, items }) => (
+          {!filtered.length ? <BlankState icon={<BookOpen />}
+            title={hasFilters ? 'No matching books' : entries.length ? 'No books here yet' : 'Your library is empty'}
+            description={hasFilters ? 'Try a different search or clear your filters.' : 'Add a book or bring in your reading list.'}>
+            {!hasFilters && <><Button onClick={() => setDialog('add')}><Plus /> Add book</Button>
+              <Button variant="outline" onClick={startImport}>Import list</Button></>}
+          </BlankState> : visibleGroups.length ? <div className="year-groups">{visibleGroups.map(({ key, label, items }) => (
             <section key={key}><h2>{label} <span className="text-base text-muted-foreground tabular-nums">{items.length}</span></h2>{grid(items)}</section>
           ))}</div> : grid(filtered)}
         </>}
@@ -960,7 +1084,7 @@ function Workspace({ session }: { session: Session | null }) {
     {dialog === 'annotation' && <AddAnnotation entries={entries} chooseBook initialEntryId={entry?.id}
       store={highlightStore} close={() => setDialog(null)}
       added={item => {
-        if (item.entry_id === entry?.id) setNotebookRevision(value => value + 1)
+        setNotebookRevision(value => value + 1)
         toast.success(item.kind === 'note' ? 'Note saved' : 'Highlight saved')
       }} />}
     {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); toast.success(book.title, { description: 'Added to your library' }) }} close={() => setDialog(null)} />}
@@ -1016,6 +1140,7 @@ function Workspace({ session }: { session: Session | null }) {
     <nav className="mobile-bar" aria-label="Mobile navigation">
       <Button variant="ghost" asChild><a href="#home" aria-current={isHome ? 'page' : undefined}><House />Home</a></Button>
       <Button variant="ghost" asChild><a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig />Library</a></Button>
+      <Button variant="ghost" asChild><a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen />Notebook</a></Button>
       <Button variant="ghost" asChild><a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn />Insights</a></Button>
       <Button variant="ghost" onClick={() => setDialog('add')}><Plus />Add book</Button>
       <Button variant="ghost" asChild><a href="#settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings />Settings</a></Button>
