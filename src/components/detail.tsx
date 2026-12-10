@@ -132,7 +132,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         {info.subtitle && <p className="subtitle">{info.subtitle}</p>}
         <p className="muted">{[info.authors.join(', '), info.publication_year ? (info.publication_year < 0 ? Math.abs(info.publication_year) + ' BCE' : info.publication_year) : null].filter(Boolean).join(' · ')}</p>
         <section className="detail-section detail-reading" aria-label="Reading details">
-          <div className="grid grid-cols-3 gap-2 *:w-full" role="group" aria-label="Reading status">
+          <div className="grid grid-cols-3 gap-2 *:h-auto *:w-full *:flex-col *:gap-1 *:py-2.5" role="group" aria-label="Reading status">
             {(Object.entries(statuses) as [Status, string][]).map(([status, label]) => {
               const Icon = statusIcons[status]
               const current = reading.status === status
