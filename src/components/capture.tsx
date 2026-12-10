@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
 import { Cover, FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { cn } from '@/lib/utils'
-import { BookOpen, ChevronDown, File, PenLine, ScanText, XIcon } from 'lucide-react'
+import { BookOpen, ChevronDown, File, ScanText, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 
@@ -72,8 +72,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   // Page and chapter are set in a small drawer (a dialog on larger screens) from the floating button bar.
   const [openDetail, setOpenDetail] = useState<Detail>()
   // The reader's note is written under the passage once they ask for it.
-  const [noteShown, setNoteShown] = useState(() => Boolean(editing?.content))
-  const [focusNote, setFocusNote] = useState(false)
+  // New highlights have no note; one saved earlier with a note can still change it.
+  const noteShown = Boolean(editing?.content)
   const noteRef = useRef<HTMLTextAreaElement>(null)
   // The note grows with its text. Safari doesn't support CSS field-sizing yet, so it is sized here instead.
   useEffect(() => {
@@ -224,23 +224,14 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     {detailField(openDetail)}
   </Modal>
   const bar = <div className="grid gap-3">
-    {(opening || reading) && <div className="flex items-center gap-3">
-      <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
-        <p className="text-sm">{status}</p>
-        {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
-      </div>
-      <Button variant="ghost" size="icon-sm" aria-label="Stop reading the photo" onClick={() => reader.current?.abort()}><XIcon /></Button>
-    </div>}
     {/* The reader's note sits just above the buttons, at the bottom like the bar itself. */}
-    {noteShown && <Textarea ref={noteRef} aria-label="Your note on this passage" autoFocus={focusNote} className="max-h-[30dvh] min-h-16"
+    {noteShown && <Textarea ref={noteRef} aria-label="Your note on this passage" className="max-h-[30dvh] min-h-16"
       value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
     {/* One row that scrolls sideways when the labels get long. */}
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
       <Button variant="outline" size="sm" className="shrink-0" disabled={busy || opening || reading} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>
       {detailButton('page', File, page.trim() ? 'Page ' + page.trim() : 'Page')}
       {detailButton('chapter', BookOpen, chapter.trim() ? 'Chapter ' + chapter.trim() : 'Chapter')}
-      {!noteShown && <Button variant="outline" size="sm" className="shrink-0" disabled={busy}
-        onClick={() => { setNoteShown(true); setFocusNote(true) }}><PenLine /> Note</Button>}
     </div>
   </div>
   // The text fills the form without a border; on phones the button bar floats above the keyboard.
@@ -261,9 +252,19 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       {chooseBook && !editing && <BookPicker entries={entries} value={bookId} disabled={locked} change={setBookId} />}
       <PhotoInput inputRef={pickerRef} choose={source => void openPhoto(source)} />
       {/* The placeholders say what each box is for; the labels stay for screen readers. */}
-      <Textarea aria-label="Passage" className={cn(writing, 'font-serif placeholder:font-sans')} value={text} disabled={reading}
-        maxLength={notebookLimits.text} placeholder="The author's words. Read from a photo, pasted, or typed."
-        onChange={event => setText(event.target.value)} />
+      {/* While a photo is read, its progress sits in the middle of the passage area. */}
+      <div className="relative flex flex-1 flex-col">
+        <Textarea aria-label="Passage" className={cn(writing, 'font-serif placeholder:font-sans', (opening || reading) && 'invisible')} value={text}
+          readOnly={opening || reading} maxLength={notebookLimits.text} placeholder="The author's words. Read from a photo, pasted, or typed."
+          onChange={event => setText(event.target.value)} />
+        {(opening || reading) && <div className="absolute inset-0 flex items-center justify-center">
+          <div className="grid w-full max-w-64 justify-items-center gap-3 text-center" role="status" aria-live="polite">
+            <p className="text-sm text-muted-foreground">{status}</p>
+            <Progress value={reading ? progress.progress * 100 : 0} aria-label="Text reading progress" />
+            <Button variant="outline" size="sm" onClick={() => reader.current?.abort()}>Cancel</Button>
+          </div>
+        </div>}
+      </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {pageRoot ? <div ref={barRef} className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
         style={{ bottom: visible?.below ?? 0, paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{bar}</div>
