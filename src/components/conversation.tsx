@@ -258,7 +258,8 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const answering = streaming !== null
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
 
-  // The question box floats over the end of the thread, which scrolls behind it; only the box itself hides text.
+  // The question box sits over the end of the thread. Its wrapper's padding has a background, so text never shows
+  // beside or below the box; the thread only reaches up to the box's top edge.
   const thread = <Conversation className="min-h-0">
     <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: composerHeight + 16 }}>
       {passages.filter(passage => !inMessages.has(passage.id)).map(passage => <Quote key={passage.id} passage={passage} />)}
@@ -288,7 +289,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     <ConversationScrollButton style={{ bottom: composerHeight + 8 }} />
   </Conversation>
 
-  // Each part of the question box has its own background, so the thread shows around it but not through it.
   const composer = <div className="grid w-full gap-2">
     {error && <p role="alert" className="justify-self-start rounded-md bg-background px-2 py-1 text-sm text-destructive">{error}</p>}
     {!status ? <p role="status" className="flex items-center gap-2 justify-self-start rounded-md bg-background px-2 py-1 text-sm text-muted-foreground"><Spinner /> Connecting…</p>
@@ -341,7 +341,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   // body padding the negative margins replace.
   const body = <div className={cn('relative flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6')}>
     {thread}
-    <div ref={composerRef} className={cn('pointer-events-none absolute inset-x-0 bottom-0 *:pointer-events-auto', pageRoot ? 'px-4' : 'px-6 pb-6')}
+    <div ref={composerRef} className={cn('absolute inset-x-0 bottom-0 bg-background', pageRoot ? 'px-4' : 'px-6 pb-6')}
       style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>{composer}</div>
   </div>
 
