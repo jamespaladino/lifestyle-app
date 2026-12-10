@@ -1,6 +1,6 @@
 // A conversation with the reading companion about one book, optionally starting from passages or notes.
 // The whole thread is saved in the Notebook; only the recent part is sent with each question.
-import { ArrowUp, Copy, KeyRound, MessagesSquare, Plus, RotateCcw, Square, XIcon } from 'lucide-react'
+import { Copy, KeyRound, MessagesSquare, Plus, RotateCcw, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
@@ -259,8 +259,10 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
 
   // The question box floats over the end of the thread, so text scrolls behind it and only the box covers it.
+  // One spacing is used at the sides, between the last message and the box, and below the box.
+  const space = pageRoot ? 16 : 24
   const thread = <Conversation className="min-h-0">
-    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: composerHeight + 16 }}>
+    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: composerHeight + space }}>
       {passages.filter(passage => !inMessages.has(passage.id)).map(passage => <Quote key={passage.id} passage={passage} />)}
       {notes.map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
@@ -323,15 +325,12 @@ export function ConversationView({ notebook, book, conversationId, start, close,
           // On phones Return adds a new line, and the send button sends.
           onKeyDownCapture={event => { if (phone && event.key === 'Enter') event.stopPropagation() }} />
       </PromptInputBody>
-      <PromptInputFooter className="px-2 pb-2">
+      <PromptInputFooter>
         <PromptInputTools>
-          <PromptInputButton aria-label="Add a photo" disabled={!loaded || sending || answering} onClick={() => pickerRef.current?.click()}>
-            <Plus />
-          </PromptInputButton>
+          <PromptInputButton aria-label="Add a photo" onClick={() => pickerRef.current?.click()}><Plus /></PromptInputButton>
         </PromptInputTools>
-        <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} disabled={!answering && !canSend}>
-          {answering ? <Square /> : sending ? <Spinner /> : <ArrowUp />}
-        </PromptInputSubmit>
+        <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} status={answering ? 'streaming' : sending ? 'submitted' : undefined}
+          disabled={!answering && !canSend} />
       </PromptInputFooter>
     </PromptInput>}
   </div>
