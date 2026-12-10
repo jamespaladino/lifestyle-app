@@ -17,7 +17,7 @@ import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
-import { Cover, FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
+import { Cover, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { cn } from '@/lib/utils'
 import { BookOpen, ChevronDown, File, ScanText, XIcon } from 'lucide-react'
 
@@ -294,9 +294,10 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
 function BookPicker({ entries, value, disabled, change }: { entries: Entry[]; value: string; disabled: boolean; change: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   const entry = entries.find(item => item.id === value)
-  return <FormField label="Book">{id => <Popover modal open={open} onOpenChange={setOpen}>
+  // No visible label: the cover and title say what it is; screen readers hear "Book".
+  return <Popover modal open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button id={id} variant="outline" disabled={disabled} className="h-auto min-h-20 w-full justify-start gap-3 rounded-xl px-3 py-2 text-left">
+      <Button variant="outline" aria-label={'Book: ' + (entry?.book.title ?? 'choose a book')} disabled={disabled} className="h-auto min-h-20 w-full justify-start gap-3 rounded-xl px-3 py-2 text-left">
         <span className="w-10 shrink-0" aria-hidden="true">
           {entry ? <Cover key={entry.id} book={entry.book} className="[&_.cover-art_small]:hidden [&_.cover-art_span]:hidden" />
             : <span className="flex aspect-[2/3] items-center justify-center rounded-sm bg-muted text-muted-foreground"><BookOpen /></span>}
@@ -324,5 +325,5 @@ function BookPicker({ entries, value, disabled, change }: { entries: Entry[]; va
         </CommandResults>
       </Command>
     </PopoverContent>
-  </Popover>}</FormField>
+  </Popover>
 }
