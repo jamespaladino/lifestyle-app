@@ -22,7 +22,7 @@ import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
 import { InputGroupTextarea } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { FormField, Modal, usePhone, usePhonePage } from './common'
+import { FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { PhotoInput, type PhotoSource } from './capture'
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from './ai-elements/conversation'
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
@@ -65,6 +65,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   const phone = usePhone()
   const { root: pageRoot, visible } = usePhonePage(close)
+  const [composerRef, composerHeight] = useHeight(80)
 
   useEffect(() => {
     let current = true
@@ -257,9 +258,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const answering = streaming !== null
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
 
-  // The thread scrolls on its own above the question box.
+  // The question box floats over the end of the thread, so text scrolls behind it and only the box covers it.
   const thread = <Conversation className="min-h-0">
-    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: 16 }}>
+    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: composerHeight + 16 }}>
       {passages.filter(passage => !inMessages.has(passage.id)).map(passage => <Quote key={passage.id} passage={passage} />)}
       {notes.map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
@@ -284,7 +285,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
         </MessageContent>
       </Message>}
     </ConversationContent>
-    <ConversationScrollButton />
+    <ConversationScrollButton style={{ bottom: composerHeight + 8 }} />
   </Conversation>
 
   const composer = <div className="grid w-full gap-2">
@@ -335,12 +336,14 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     </PromptInput>}
   </div>
 
-  // The bottom space matches the side padding: 16px on phones (or the home bar's inset), 24px in the drawer, whose
-  // body padding the negative margins replace.
-  const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6')}>
-    {thread}
-    <div className={cn('shrink-0', pageRoot ? 'px-4' : 'px-6 pb-6')}
-      style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>{composer}</div>
+  // The bottom space sits outside the scrolling area, so no text shows below the box. It matches the side padding:
+  // 16px on phones (or the home bar's inset), 24px in the drawer, whose body padding the negative margins replace.
+  const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6 pb-6')}
+    style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {thread}
+      <div ref={composerRef} className={cn('pointer-events-none absolute inset-x-0 bottom-0 *:pointer-events-auto', pageRoot ? 'px-4' : 'px-6')}>{composer}</div>
+    </div>
   </div>
 
   if (pageRoot) return createPortal(<section aria-label={title} className="fixed inset-x-0 z-20 flex flex-col bg-background"
