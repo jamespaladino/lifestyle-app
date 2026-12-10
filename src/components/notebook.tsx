@@ -1,6 +1,6 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, Camera, ChevronDown, Copy, ImageUp, Plus, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Paperclip, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
+import { BookOpen, Camera, ChevronDown, Copy, Plus, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Paperclip, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
@@ -20,7 +20,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { decode, fullCrop, renderForOcr } from '@/capture/image'
 import { recognize } from '@/capture/ocr'
-import { CaptureDialog, PhotoInputs, type PhotoSource } from './capture'
+import { CaptureDialog, PhotoInput, type PhotoSource } from './capture'
 import { CommandResults, CommandRow } from './command'
 import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal } from './common'
 
@@ -95,8 +95,7 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
   const [deleteError, setDeleteError] = useState('')
   const [capturing, setCapturing] = useState<{ source?: PhotoSource } | null>(null)
   const [writing, setWriting] = useState(false)
-  const cameraRef = useRef<HTMLInputElement>(null)
-  const uploadRef = useRef<HTMLInputElement>(null)
+  const pickerRef = useRef<HTMLInputElement>(null)
 
   function added(next: NotebookEntry, passage?: Passage) {
     if (passage) setPassages(current => new Map(current).set(passage.id, passage))
@@ -160,11 +159,8 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
         </InputGroupAddon>}
       </InputGroup>
       {entry && <div className="ml-auto flex items-center gap-2">
-        <PhotoInputs cameraRef={cameraRef} uploadRef={uploadRef} choose={source => setCapturing({ source })} />
-        <Menu label="Capture a passage" primary trigger={<><Camera /> Capture</>} triggerClassName="h-8">
-          <DropdownMenuItem onSelect={() => cameraRef.current?.click()}><Camera /> Take a photo</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => uploadRef.current?.click()}><ImageUp /> Choose a photo</DropdownMenuItem>
-        </Menu>
+        <PhotoInput inputRef={pickerRef} choose={source => setCapturing({ source })} />
+        <Button size="sm" onClick={() => pickerRef.current?.click()}><Camera /> Capture</Button>
         <Menu label="Add to Notebook" textTrigger trigger={<><Plus /> Add</>} triggerClassName="h-8">
           <DropdownMenuItem onSelect={() => setCapturing({})}><Highlighter /> Paste or type a passage</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setWriting(true)}><NotebookPen /> Write a note</DropdownMenuItem>

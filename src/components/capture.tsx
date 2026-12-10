@@ -13,7 +13,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField, Modal } from './common'
 import { cn } from '@/lib/utils'
-import { Camera, ImageUp, XIcon } from 'lucide-react'
+import { ImagePlus, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -21,19 +21,16 @@ type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
 const thumbnailEdge = 400
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
-// Hidden file inputs for the camera and the photo library. `capture` opens the rear camera on phones.
-export function PhotoInputs({ cameraRef, uploadRef, choose }: {
-  cameraRef: React.RefObject<HTMLInputElement | null>; uploadRef: React.RefObject<HTMLInputElement | null>; choose: (source: PhotoSource) => void
+// A hidden photo picker. Without `capture`, phones show their own menu (take a photo, photo library or
+// files) and computers open a file chooser, so one input covers both.
+export function PhotoInput({ inputRef, choose }: {
+  inputRef: React.RefObject<HTMLInputElement | null>; choose: (source: PhotoSource) => void
 }) {
-  const pick = (method: PhotoSource['method']) => (event: React.ChangeEvent<HTMLInputElement>) => {
+  return <input ref={inputRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={event => {
     const file = firstImage(event.target.files)
     event.target.value = ''
-    if (file) choose({ file, method })
-  }
-  return <>
-    <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={pick('camera')} />
-    <input ref={uploadRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={pick('upload')} />
-  </>
+    if (file) choose({ file, method: 'upload' })
+  }} />
 }
 
 export function CaptureDialog({ notebook, book, initial, close, saved }: {
@@ -42,8 +39,7 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
 }) {
   const formId = useId()
   const reader = useRef<AbortController | null>(null)
-  const cameraRef = useRef<HTMLInputElement>(null)
-  const uploadRef = useRef<HTMLInputElement>(null)
+  const pickerRef = useRef<HTMLInputElement>(null)
   const [photo, setPhoto] = useState<Photo | null>(null)
   const [opening, setOpening] = useState(Boolean(initial))
   const [thumbnail, setThumbnail] = useState<string>()
@@ -186,11 +182,9 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
         event.preventDefault()
         void openPhoto({ file: image, method: 'drop' })
       }}>
-      <PhotoInputs cameraRef={cameraRef} uploadRef={uploadRef} choose={source => void openPhoto(source)} />
-      {!photo && !opening && <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => cameraRef.current?.click()}><Camera /> Take a photo</Button>
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => uploadRef.current?.click()}><ImageUp /> Choose a photo</Button>
-      </div>}
+      <PhotoInput inputRef={pickerRef} choose={source => void openPhoto(source)} />
+      {!photo && !opening && <Button variant="outline" size="sm" className="justify-self-start" disabled={busy}
+        onClick={() => pickerRef.current?.click()}><ImagePlus /> Add a photo</Button>}
       {(photo || opening) && <div className="flex items-center gap-3">
         <div className="relative shrink-0">
           {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
