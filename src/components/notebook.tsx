@@ -184,7 +184,6 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
 }) {
   const date = new Date(item.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   const passage = item.type === 'highlight' ? passages.get(item.passageIds[0]) : undefined
-  const label = entryLabels[item.type].label.toLowerCase()
   const showTitle = item.type === 'conversation' || !isDerivedTitle(item, passage)
 
   async function copy() {
@@ -204,8 +203,8 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
           {ask && <DropdownMenuItem onSelect={ask}><MessagesSquare /> Ask about this</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete {label}</DropdownMenuItem>
+          {(ask || item.type !== 'conversation') && <DropdownMenuSeparator />}
+          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete</DropdownMenuItem>
         </Menu>
       </CardAction>
     </CardHeader>
