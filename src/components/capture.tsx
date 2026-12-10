@@ -7,7 +7,6 @@ import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } 
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
@@ -171,7 +170,7 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
 
   const status = opening ? 'Opening photo…'
     : reading ? (progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…') + ' ' + Math.round(progress.progress * 100) + '%'
-    : ocr ? (ocr.built ? 'Text read from photo' : 'No text found') : ''
+    : ''
   return <Modal title="Capture a passage" description={book.book.title} close={() => { if (!busy) close() }}
     footer={<div className="flex w-full items-center gap-2">
       <Button variant="outline" className="ml-auto" disabled={busy} onClick={close}>Cancel</Button>
@@ -189,21 +188,19 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
         void openPhoto({ file: image, method: 'drop' })
       }}>
       <PhotoInputs cameraRef={cameraRef} uploadRef={uploadRef} choose={source => void openPhoto(source)} />
-      {(photo || opening) && <Card className="py-3">
-        <CardContent className="flex items-center gap-3 px-3">
-          <div className="relative shrink-0">
-            {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
-              : <span className="flex h-20 w-16 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
-            {photo && <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" disabled={busy}
-              aria-label="Remove photo and retake" onClick={retake}><XIcon /></Button>}
-          </div>
-          <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
-            <p className="text-sm">{status}</p>
-            {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
-            {reading && progress.stage === 'loading' && <p className="text-xs text-muted-foreground">The first time, this downloads the English reading model (about 10 MB).</p>}
-          </div>
-        </CardContent>
-      </Card>}
+      {(photo || opening) && <div className="flex items-center gap-3">
+        <div className="relative shrink-0">
+          {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
+            : <span className="flex h-20 w-16 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
+          {photo && <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" disabled={busy}
+            aria-label="Remove photo and retake" onClick={retake}><XIcon /></Button>}
+        </div>
+        <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
+          {status && <p className="text-sm">{status}</p>}
+          {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
+          {reading && progress.stage === 'loading' && <p className="text-xs text-muted-foreground">The first time, this downloads the English reading model (about 10 MB).</p>}
+        </div>
+      </div>}
       <FormField label="Passage">{id => <Textarea id={id} rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
         maxLength={notebookLimits.text} placeholder="The author's words. Read from the photo, pasted, or typed."
         onChange={event => setText(event.target.value)} />}</FormField>
