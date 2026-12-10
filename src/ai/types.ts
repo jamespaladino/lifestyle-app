@@ -42,8 +42,6 @@ export type ChatUsage = {
 
 export type ChatEvent =
   | { type: 'text'; text: string }
-  // A summary of the model's reasoning, when it reasons before answering.
-  | { type: 'reasoning'; text: string }
   | { type: 'done'; provider: string; model: string; tier: ModelTier; usage: ChatUsage; warning?: string }
   | { type: 'error'; message: string }
 

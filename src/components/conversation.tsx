@@ -3,6 +3,8 @@
 import { Copy, KeyRound, MessagesSquare, MoreHorizontal, Plus, RotateCcw, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
+// Streamdown's keyframes for words fading in as an answer streams.
+import 'streamdown/styles.css'
 import { toast } from 'sonner'
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
@@ -26,7 +28,7 @@ import { PhotoInput, type PhotoSource } from './capture'
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from './ai-elements/conversation'
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from './ai-elements/prompt-input'
-import { Reasoning, ReasoningContent, ReasoningTrigger } from './ai-elements/reasoning'
+import { Shimmer } from './ai-elements/shimmer'
 import { Suggestion } from './ai-elements/suggestion'
 import { reference } from './notebook'
 
@@ -56,9 +58,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const [status, setStatus] = useState<CompanionStatus>()
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState<string | null>(null)
-  // The model's reasoning summary while it answers, and kept for replies given while this is open.
-  const [thinking, setThinking] = useState('')
-  const [reasonings, setReasonings] = useState(new Map<string, string>())
   // The reply being answered again, hidden while its replacement streams.
   const [replacing, setReplacing] = useState<string>()
   const [sending, setSending] = useState(false)
@@ -197,12 +196,10 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     const abort = new AbortController()
     controller.current = abort
     let text = ''
-    let thought = ''
-    setStreaming(''); setThinking(''); setError(''); setReplacing(replaces)
+    setStreaming(''); setError(''); setReplacing(replaces)
     const reply: ChatMessage = { id: newId(), conversationId: current.id, role: 'assistant', content: '', attachedPassageIds: [], modelTier: tier, replaces, createdAt: '' }
     try {
-      const done = await streamChat(requestFor(thread, current, tier, quoted), piece => { text += piece; setStreaming(text) }, abort.signal,
-        piece => { thought += piece; setThinking(thought) })
+      const done = await streamChat(requestFor(thread, current, tier, quoted), piece => { text += piece; setStreaming(text) }, abort.signal)
       Object.assign(reply, { content: text, provider: done.provider, model: done.model, usage: done.usage })
       if (done.warning) toast.warning(done.warning)
       if (done.provider !== 'mock') {
@@ -224,7 +221,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       setReplacing(undefined)
     }
     reply.createdAt = new Date().toISOString()
-    if (thought) setReasonings(map => new Map(map).set(reply.id, thought))
     setMessages(list => [...list, reply])
     try { await notebook.saveMessage(reply); changed?.() }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save the answer.') }
@@ -321,7 +317,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
           {message.attachedPassageIds.flatMap(id => passages.find(passage => passage.id === id) ?? []).map(passage => <Quote key={passage.id} passage={passage} />)}
           <Message from="user"><MessageContent className="preserve-lines">{message.content}</MessageContent></Message>
         </Fragment>
-        : <Reply key={message.id} message={message} reasoning={reasonings.get(message.id)} last={message.id === lastId} busy={answering} retry={() => retry(message)} />)}
+        : <Reply key={message.id} message={message} last={message.id === lastId} busy={answering} retry={() => retry(message)} />)}
       {/* Passages not yet asked about: the starting passage, or one sent without a question. */}
       {pending.map(passage => <Quote key={passage.id} passage={passage} />)}
       {/* A wrapping row rather than the Suggestions scroller, so all four show at once. */}
@@ -330,11 +326,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       </div>}
       {answering && <Message from="assistant" aria-live="polite">
         <MessageContent>
-          {(thinking || !streaming) && <Reasoning isStreaming={!streaming}>
-            <ReasoningTrigger />
-            {thinking && <ReasoningContent>{thinking}</ReasoningContent>}
-          </Reasoning>}
-          {streaming && <MessageResponse skipHtml mode="streaming">{streaming}</MessageResponse>}
+          {/* A shimmer until the first words arrive, then each word fades in with a caret at the end. */}
+          {streaming ? <MessageResponse skipHtml mode="streaming" animated isAnimating caret="block">{streaming}</MessageResponse>
+            : <Shimmer className="text-muted-foreground">Thinking…</Shimmer>}
         </MessageContent>
       </Message>}
     </ConversationContent>
@@ -419,7 +413,7 @@ function Quote({ passage }: { passage: Passage }) {
   </figure>
 }
 
-function Reply({ message, reasoning, last, busy, retry }: { message: ChatMessage; reasoning?: string; last: boolean; busy: boolean; retry: () => void }) {
+function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boolean; busy: boolean; retry: () => void }) {
   async function copy() {
     try { await navigator.clipboard.writeText(message.content); toast.success('Copied') }
     catch { toast.error('Could not copy to the clipboard.') }
@@ -427,7 +421,6 @@ function Reply({ message, reasoning, last, busy, retry }: { message: ChatMessage
   const usage = message.usage
   return <Message from="assistant">
     <MessageContent>
-      {reasoning && <Reasoning defaultOpen={false}><ReasoningTrigger /><ReasoningContent>{reasoning}</ReasoningContent></Reasoning>}
       {message.content && <MessageResponse skipHtml>{message.content}</MessageResponse>}
       {message.error && <p role="alert" className="text-destructive">{message.error}</p>}
       {message.stopped && <p className="text-xs text-muted-foreground">Stopped</p>}
