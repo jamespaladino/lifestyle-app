@@ -20,7 +20,6 @@ import { FieldDescription, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
-import { InputGroupTextarea } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { PhotoInput, type PhotoSource } from './capture'
@@ -28,10 +27,22 @@ import { Conversation, ConversationContent, ConversationEmptyState, Conversation
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from './ai-elements/prompt-input'
 import { Reasoning, ReasoningContent, ReasoningTrigger } from './ai-elements/reasoning'
+import { Suggestion, Suggestions } from './ai-elements/suggestion'
 import { reference } from './notebook'
 
 export type ConversationStart = { passageIds?: string[]; contextEntryIds?: string[] }
 
+// Questions offered under a passage sent without one. `fill` puts the question in the box for the reader to finish.
+const suggestions: { label: string; prompt: string; fill?: true }[] = [
+  { label: 'Explain this', prompt: 'Explain this passage.' },
+  { label: 'Simplify this', prompt: 'Say this passage again in simpler words.' },
+  { label: 'Define a term', prompt: 'Define "" as it is used here.', fill: true },
+  { label: 'What is the author arguing?', prompt: 'What is the author arguing here?' },
+  { label: 'Challenge this argument', prompt: 'What are the strongest objections to this argument?' },
+  { label: 'How can I apply this?', prompt: 'How could I apply this in my own life?' },
+  { label: 'Connect this to other ideas', prompt: 'How does this connect to other thinkers, books or ideas?' },
+  { label: 'Quiz me on this passage', prompt: 'Quiz me on this passage. Ask one question at a time and wait for my answer.' },
+]
 const tierLabels: Record<ModelTier, string> = { standard: 'Standard', deep: 'Deep' }
 
 export function ConversationView({ notebook, book, conversationId, start, close, changed }: {
@@ -114,7 +125,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       // Stray marks from the page edge or gutter are left out.
       const text = combine(result.paragraphs.filter(paragraph => !likelyNoise(paragraph)))
       setAttachment(current => current && { ...current, text, result, progress: null })
-      if (!text) setError("Couldn't find text in this photo. Type the passage into the box, or try another photo.")
+      // The read text goes into the question box, after anything already typed, for correcting there.
+      if (text) setInput(current => current.trim() ? current.trimEnd() + '\n\n' + text : text)
+      else setError("Couldn't find text in this photo. Type the passage into the box, or try another photo.")
     } catch (cause) {
       if (cause instanceof OcrCancelledError || abort.signal.aborted) return
       setAttachment(current => current && { ...current, progress: null })
@@ -124,18 +137,21 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     }
   }
 
+  // Removes the photo, and its read text from the question box while that text is still unchanged there.
   function removeAttachment() {
     reader.current?.abort()
+    const read = attachment?.text.trim()
+    if (read) setInput(current => current.includes(read) ? current.replace(read, '').trim() : current)
     setAttachment(null)
     setError('')
   }
 
   // Saves the attached photo and its corrected text as a passage of this book.
-  async function savePassage(current: Attachment) {
+  async function savePassage(current: Attachment, text: string) {
     const stored = await render(current.bitmap, { rotation: 0, crop: fullCrop, maxEdge: storedEdge })
     const asset = await notebook.saveAsset(book.id, stored.blob, stored)
     try {
-      return await notebook.createPassage({ bookId: book.id, correctedText: current.text.trim(), captureMethod: current.method, assetId: asset.id,
+      return await notebook.createPassage({ bookId: book.id, correctedText: text, captureMethod: current.method, assetId: asset.id,
         originalOcrText: current.result?.text || undefined, recognition: current.result && { engine: 'tesseract', language: current.result.language,
           confidence: current.result.confidence, durationMs: current.result.durationMs } })
     } catch (cause) {
@@ -148,8 +164,10 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const shown = messages.filter(message => !messages.some(other => other.replaces === message.id))
   const listed = replacing ? shown.filter(message => message.id !== replacing) : shown
   const lastId = shown.at(-1)?.id
+  const inMessages = new Set(shown.flatMap(message => message.attachedPassageIds))
+  const answering = streaming !== null
 
-  async function ensureConversation(question: string, quoted: Passage[]) {
+  async function ensureConversation(titleFrom: string, quoted: Passage[]) {
     if (conversation) {
       const passageIds = quoted.map(passage => passage.id)
       if (passageIds.every(id => conversation.passageIds.includes(id))) return conversation
@@ -158,7 +176,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       return updated
     }
     const { conversation: created } = await notebook.createConversation({
-      bookId: book.id, title: deriveTitle(question), passageIds: quoted.map(passage => passage.id),
+      bookId: book.id, title: deriveTitle(titleFrom), passageIds: quoted.map(passage => passage.id),
       contextEntryIds: notes.map(note => note.id), readingAngleEnabled: false, libraryContextEnabled: false,
     })
     setConversation(created)
@@ -216,31 +234,52 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save the answer.') }
   }
 
-  async function ask(question: string) {
+  // Asks `question`, attaching every passage not yet attached to a question, and `added` if given.
+  async function ask(question: string, added?: Passage) {
     const text = question.trim()
-    if (!text || streaming !== null || sending || attachment?.progress) return
+    if (!text || answering || (sending && !added)) return
     setError(''); setSending(true)
-    let quoted = passages
+    const quoted = added ? [...passages, added] : passages
     try {
-      const added = attachment?.text.trim() ? await savePassage(attachment) : undefined
-      if (added) {
-        quoted = [...passages, added]
-        setPassages(quoted)
-        setAttachment(null)
-      }
       const current = await ensureConversation(text, quoted)
-      // The first question carries the passages the conversation started with; later ones, any photo added to them.
-      const attached = !messages.length ? quoted.map(passage => passage.id) : added ? [added.id] : []
+      const attached = quoted.filter(passage => !inMessages.has(passage.id)).map(passage => passage.id)
       const message: ChatMessage = { id: newId(), conversationId: current.id, role: 'user', content: text,
         attachedPassageIds: attached, createdAt: new Date().toISOString() }
       await notebook.saveMessage(message)
       setMessages(list => [...list, message])
-      setInput('')
       changed?.()
       setSending(false)
       await answer([...shown, message], current, undefined, quoted)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not send the question.')
+    } finally { setSending(false) }
+  }
+
+  // Sends what is in the question box. With a photo, its read text becomes a passage and anything typed around it
+  // is the question; if the read text was corrected in the box, all of it is the passage. A passage sent without a
+  // question is added to the conversation, and suggested questions appear under it.
+  async function send() {
+    const content = input.trim()
+    if (!content || answering || sending || attachment?.progress) return
+    if (!attachment) {
+      setInput('')
+      return void ask(content)
+    }
+    const read = attachment.text.trim()
+    const at = read ? input.indexOf(read) : -1
+    const passageText = at >= 0 ? read : content
+    const question = at >= 0 ? (input.slice(0, at) + input.slice(at + read.length)).trim() : ''
+    setError(''); setSending(true)
+    try {
+      const added = await savePassage(attachment, passageText)
+      setPassages(list => [...list, added])
+      setAttachment(null)
+      setInput('')
+      if (question) return void await ask(question, added)
+      await ensureConversation(passageText, [...passages, added])
+      changed?.()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the passage.')
     } finally { setSending(false) }
   }
 
@@ -250,12 +289,23 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     void answer(shown.slice(0, index), conversation, reply.id)
   }
 
+  function suggest(item: typeof suggestions[number]) {
+    if (!item.fill) return void ask(item.prompt)
+    setInput(item.prompt)
+    requestAnimationFrame(() => {
+      const box = inputRef.current
+      if (!box) return
+      box.focus()
+      const cursor = item.prompt.indexOf('""') + 1
+      box.setSelectionRange(cursor, cursor)
+    })
+  }
+
   function stop() { controller.current?.abort() }
 
   const title = conversation?.title ?? 'Ask about ' + book.book.title
   const ready = status?.available && !status.locked
-  const inMessages = new Set(shown.flatMap(message => message.attachedPassageIds))
-  const answering = streaming !== null
+  const pending = passages.filter(passage => !inMessages.has(passage.id))
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
 
   // The question box floats over the end of the thread, so text scrolls behind it and only the box covers it.
@@ -263,7 +313,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const space = pageRoot ? 16 : 24
   const thread = <Conversation className="min-h-0">
     <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: composerHeight + space }}>
-      {passages.filter(passage => !inMessages.has(passage.id)).map(passage => <Quote key={passage.id} passage={passage} />)}
       {notes.map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
       </Message>)}
@@ -277,6 +326,11 @@ export function ConversationView({ notebook, book, conversationId, start, close,
           <Message from="user"><MessageContent className="preserve-lines">{message.content}</MessageContent></Message>
         </Fragment>
         : <Reply key={message.id} message={message} reasoning={reasonings.get(message.id)} last={message.id === lastId} busy={answering} retry={() => retry(message)} />)}
+      {/* Passages not yet asked about: the starting passage, or one sent without a question. */}
+      {pending.map(passage => <Quote key={passage.id} passage={passage} />)}
+      {pending.length > 0 && ready && !answering && !sending && <Suggestions aria-label="Suggested questions">
+        {suggestions.map(item => <Suggestion key={item.label} suggestion={item.label} onClick={() => suggest(item)} />)}
+      </Suggestions>}
       {answering && <Message from="assistant" aria-live="polite">
         <MessageContent>
           {(thinking || !streaming) && <Reasoning isStreaming={!streaming}>
@@ -295,26 +349,24 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     {!status ? <p role="status" className="flex items-center gap-2 justify-self-start rounded-md bg-background px-2 py-1 text-sm text-muted-foreground"><Spinner /> Connecting…</p>
     : !status.available ? <Alert><AlertTitle>The companion isn't set up</AlertTitle><AlertDescription>{status.message}</AlertDescription></Alert>
     : status.locked ? <div className="rounded-lg border bg-background p-3"><Unlock unlocked={setStatus} /></div>
-    : <PromptInput className="rounded-lg bg-background" onSubmit={() => { if (answering) stop(); else void ask(input) }}>
+    : <PromptInput className="rounded-lg bg-background" onSubmit={() => { if (answering) stop(); else void send() }}>
       <PhotoInput inputRef={pickerRef} choose={source => void attach(source)} />
       {attachment && <PromptInputHeader className="items-start gap-3 px-3 pt-3">
         <div className="relative shrink-0">
           <img src={attachment.thumbnail} alt="Photo of the passage" className="h-14 w-11 rounded-md border object-cover" />
           <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" aria-label="Remove photo"
-            disabled={sending} onClick={removeAttachment}><XIcon /></Button>
+            onClick={() => { if (!sending) removeAttachment() }}><XIcon /></Button>
         </div>
         {attachment.progress
           ? <div className="grid flex-1 gap-1.5 pt-2" role="status">
             <span className="text-xs text-muted-foreground">{attachment.progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…'} {Math.round(attachment.progress.progress * 100)}%</span>
             <Progress value={attachment.progress.progress * 100} aria-label="Reading text" />
           </div>
-          : <InputGroupTextarea aria-label="Passage from the photo" placeholder="The author's words" value={attachment.text} maxLength={20000}
-            className="max-h-32 min-h-14 flex-1 p-0 font-serif placeholder:font-sans" disabled={sending}
-            onChange={event => setAttachment(current => current && { ...current, text: event.target.value })} />}
+          : null}
       </PromptInputHeader>}
       <PromptInputBody>
         <PromptInputTextarea ref={inputRef} aria-label="Your question" placeholder="Ask a question" value={input} maxLength={8000}
-          className="min-h-12" disabled={!loaded}
+          className="min-h-12" readOnly={!loaded}
           onChange={event => setInput(event.target.value)}
           onPaste={event => {
             const image = firstImage(event.clipboardData.files)
@@ -329,8 +381,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
         <PromptInputTools>
           <PromptInputButton aria-label="Add a photo" onClick={() => pickerRef.current?.click()}><Plus /></PromptInputButton>
         </PromptInputTools>
+        {/* aria-disabled rather than disabled: a disabled control would fade the whole input group. */}
         <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} status={answering ? 'streaming' : sending ? 'submitted' : undefined}
-          disabled={!answering && !canSend} />
+          aria-disabled={!answering && !canSend} className="aria-disabled:pointer-events-none aria-disabled:opacity-50" />
       </PromptInputFooter>
     </PromptInput>}
   </div>
