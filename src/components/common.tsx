@@ -1,6 +1,6 @@
 // Folio compositions built from the shadcn/ui components in ./ui.
 import { BookOpen, Star } from 'lucide-react'
-import { useId, useState, type ComponentProps, type FocusEventHandler, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ComponentProps, type FocusEventHandler, type ReactNode } from 'react'
 import type { Metadata } from '@/library'
 import { cn } from '@/lib/utils'
 import {
@@ -12,7 +12,6 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
-import { useIsMobile } from '@/hooks/use-mobile'
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -24,15 +23,31 @@ export const headingTitle = 'font-serif text-2xl font-normal leading-tight track
 
 // With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
 // for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
-export function Modal({ title, description, children, close, wide = false, open = true, className, footer, showCloseButton, drawerOnMobile = false }: {
+// Whether the screen is phone-sized. Read synchronously on first render so a drawer doesn't start as a dialog.
+const phoneQuery = '(max-width: 767px)'
+function usePhone() {
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia(phoneQuery).matches)
+  useEffect(() => {
+    const query = window.matchMedia(phoneQuery)
+    const update = () => setPhone(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return phone
+}
+
+export function Modal({ title, description, children, close, wide = false, open = true, className, footer, showCloseButton, drawer }: {
   title: string; description?: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
-  // On phone-sized screens, slide up from the bottom as a drawer instead of a centred dialog.
-  drawerOnMobile?: boolean
+  // A drawer instead of a centred dialog: 'mobile' slides up from the bottom on phone-sized screens; 'always' also
+  // slides in from the right on larger screens.
+  drawer?: 'mobile' | 'always'
 }) {
-  const mobile = useIsMobile()
-  if (drawerOnMobile && mobile) return <Drawer open={open} onOpenChange={next => { if (!next) close() }}>
-    <DrawerContent {...(!description && { 'aria-describedby': undefined })} className="max-h-[92dvh]">
-      <DrawerHeader className="shrink-0 px-6 text-left">
+  const phone = usePhone()
+  if (drawer === 'always' || (drawer === 'mobile' && phone)) return <Drawer open={open} direction={phone ? 'bottom' : 'right'}
+    onOpenChange={next => { if (!next) close() }}>
+    <DrawerContent {...(!description && { 'aria-describedby': undefined })}
+      className={phone ? 'max-h-[92dvh]' : 'w-full data-[vaul-drawer-direction=right]:sm:max-w-lg'}>
+      <DrawerHeader className={cn('shrink-0 px-6 text-left', !phone && 'pt-6')}>
         <DrawerTitle className={headingTitle}>{title}</DrawerTitle>
         {description && <DrawerDescription>{description}</DrawerDescription>}
       </DrawerHeader>

@@ -1,5 +1,6 @@
 import { ArrowLeft, MoreHorizontal, PenLine, Star, Trash2 } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { changeStatus, readingFields, statuses, type Entry, type Reading, type Status } from '../library'
 import { zeroWeights, type classification } from '../insights/classification'
 import { ArchetypeWeightRows } from './archetype-weights'
@@ -206,10 +207,11 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         </Tabs>
       </div>
     </div>
-    {adding && <EntryDialog notebook={notebook} entries={[entry]} close={() => setAdding(false)}
-      saved={() => {
+    {adding && <EntryDialog notebook={notebook} entries={[entry]} drawer="always" close={() => setAdding(false)}
+      saved={item => {
         setNotebookVersion(version => version + 1)
         setTab('notebook')
+        toast.success(item.type === 'note' ? 'Note saved' : 'Highlight saved')
       }} />}
   </div>
 }

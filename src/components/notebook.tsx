@@ -1,6 +1,6 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, Copy, Plus, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
+import { BookOpen, Copy, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { EntryDialog, type PhotoSource } from './capture'
+import { EntryDialog } from './capture'
 import { BlankState, ConfirmDelete, FormField, Menu, Modal } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
@@ -87,7 +87,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
   const [deleting, setDeleting] = useState<NotebookEntry | null>(null)
   const [busy, setBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
-  const [capturing, setCapturing] = useState<{ source?: PhotoSource } | null>(null)
 
   function added(next: NotebookEntry, passage?: Passage) {
     if (passage) setPassages(current => new Map(current).set(passage.id, passage))
@@ -150,9 +149,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
           <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setQuery('')}><X /></InputGroupButton>
         </InputGroupAddon>}
       </InputGroup>
-      {entry && <div className="ml-auto flex items-center gap-2">
-        <Button size="sm" onClick={() => setCapturing({})}><Plus /> Add</Button>
-      </div>}
     </div>
     {children}
     {loadError ? <BlankState role="alert" title="Couldn't load the Notebook" description={loadError}>
@@ -176,8 +172,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
     {editing && <EntryDialog notebook={notebook} entries={library ?? (entry ? [entry] : [])} editing={editing}
       passage={editing.passageIds[0] ? passages.get(editing.passageIds[0]) : undefined}
       close={() => setEditing(null)} saved={replace} />}
-    {entry && capturing && <EntryDialog notebook={notebook} entries={[entry]} initial={capturing.source}
-      close={() => setCapturing(null)} saved={(next, passage) => { added(next, passage); toast.success(next.type === 'note' ? 'Note saved' : 'Highlight saved') }} />}
     {renaming && <RenameEntry notebook={notebook} item={renaming} close={() => setRenaming(null)} saved={replace} />}
     {deleting && <ConfirmDelete title={`Delete ${deletingLabel}?`}
       description={deleting.type === 'conversation' ? 'This conversation and its messages will be deleted. Passages saved elsewhere in the Notebook are kept.'
