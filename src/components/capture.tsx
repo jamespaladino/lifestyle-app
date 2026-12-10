@@ -1,6 +1,6 @@
 // The one dialog for adding and editing Notebook highlights and notes. A highlight's passage can be captured
 // from a photo (taken, chosen, dropped or pasted), whose text is read on the device, or pasted or typed.
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Entry } from '@/library'
 import type { NotebookRepository } from '@/notebook'
@@ -40,7 +40,7 @@ export function PhotoInput({ inputRef, choose }: {
 }
 
 export type EntryKind = 'highlight' | 'note'
-type Detail = 'page' | 'chapter' | 'note'
+type Detail = 'page' | 'chapter'
 
 // Whether an entry's title was generated from its text rather than set by the reader.
 export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
@@ -80,8 +80,11 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const located = editing?.type === 'note' ? editing : passage
   const [page, setPage] = useState(located?.pageNumber ? String(located.pageNumber) : '')
   const [chapter, setChapter] = useState(located?.chapter ?? '')
-  // Page, chapter and the highlight's note are edited in small popovers from the floating button bar.
+  // Page and chapter are set in a small drawer (a dialog on larger screens) from the floating button bar.
   const [openDetail, setOpenDetail] = useState<Detail>()
+  // A highlight's own note is written under the passage once the reader asks for it.
+  const [noteShown, setNoteShown] = useState(() => Boolean(editing?.type === 'highlight' && editing.content))
+  const [focusNote, setFocusNote] = useState(false)
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -260,16 +263,22 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const description = editing ? book?.book.title : undefined
   const cancel = () => { if (!busy) close() }
   const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save</Button>
-  const detailButton = (detail: Detail, Icon: typeof File, label: string, set: boolean, field: ReactNode) =>
-    <Popover key={detail} open={openDetail === detail} onOpenChange={open => setOpenDetail(open ? detail : undefined)}>
-      <PopoverTrigger asChild>
-        <Button variant={set ? 'secondary' : 'outline'} size="sm" disabled={busy} className="max-w-48"><Icon /><span className="truncate">{label}</span></Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" side="top" collisionPadding={8} className="w-[min(18rem,calc(100vw-1rem))]"
-        onKeyDown={event => { if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement)) { event.preventDefault(); setOpenDetail(undefined) } }}>
-        {field}
-      </PopoverContent>
-    </Popover>
+  const detailButton = (detail: Detail, Icon: typeof File, label: string) =>
+    <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
+  const detailValue = openDetail === 'page' ? page : chapter
+  const setDetailValue = openDetail === 'page' ? setPage : setChapter
+  const detailEditor = openDetail && <Modal drawer="mobile" title={openDetail === 'page' ? 'Page' : 'Chapter'} close={() => setOpenDetail(undefined)}
+    footer={<div className="flex w-full items-center gap-2">
+      {detailValue.trim() && <Button variant="outline" onClick={() => { setDetailValue(''); setOpenDetail(undefined) }}>Clear</Button>}
+      <Button className="ml-auto" onClick={() => setOpenDetail(undefined)}>Done</Button>
+    </div>}>
+    {/* Both are numbers, so phones show the number pad. */}
+    <Input aria-label={openDetail === 'page' ? 'Page number' : 'Chapter number'} type="number" inputMode="numeric" min={1} autoFocus
+      max={openDetail === 'page' ? notebookLimits.page : undefined}
+      className="text-center text-2xl tabular-nums md:text-2xl h-14 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      value={detailValue} onChange={event => setDetailValue(event.target.value)}
+      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setOpenDetail(undefined) } }} />
+  </Modal>
   const bar = <div className="grid gap-3">
     {isHighlight && (hasPhoto || opening) && <div className="flex items-center gap-3">
       <div className="relative shrink-0">
@@ -283,18 +292,13 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
       </div>
     </div>}
-    <div className="flex flex-wrap gap-2">
-      {showCapture && <Button variant="outline" size="sm" disabled={busy} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>}
-      {detailButton('page', File, page.trim() ? 'Page ' + page.trim() : 'Page', Boolean(page.trim()),
-        <FormField label="Page">{id => <Input id={id} type="number" inputMode="numeric" min={1} max={notebookLimits.page} autoFocus
-          className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          value={page} onChange={event => setPage(event.target.value)} />}</FormField>)}
-      {detailButton('chapter', BookOpen, chapter.trim() ? 'Chapter ' + chapter.trim() : 'Chapter', Boolean(chapter.trim()),
-        <FormField label="Chapter">{id => <Input id={id} value={chapter} autoFocus maxLength={notebookLimits.chapter}
-          onChange={event => setChapter(event.target.value)} />}</FormField>)}
-      {isHighlight && detailButton('note', PenLine, 'Note', Boolean(note.trim()),
-        <FormField label="Note">{id => <Textarea id={id} rows={4} value={note} autoFocus maxLength={notebookLimits.text}
-          placeholder="Your thoughts on this passage" onChange={event => setNote(event.target.value)} />}</FormField>)}
+    {/* One row that scrolls sideways when the labels get long. */}
+    <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+      {showCapture && <Button variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>}
+      {detailButton('page', File, page.trim() ? 'Page ' + page.trim() : 'Page')}
+      {detailButton('chapter', BookOpen, chapter.trim() ? 'Chapter ' + chapter.trim() : 'Chapter')}
+      {isHighlight && !noteShown && <Button variant="outline" size="sm" className="shrink-0" disabled={busy}
+        onClick={() => { setNoteShown(true); setFocusNote(true) }}><PenLine /> Note</Button>}
     </div>
   </div>
   // The text fills the form without a border; on phones the button bar floats above the keyboard.
@@ -325,11 +329,15 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         onChange={event => setText(event.target.value)} />
       : <Textarea aria-label="Note" className={writing} value={noteText} maxLength={notebookLimits.text}
         placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
+      {isHighlight && noteShown && <Textarea aria-label="Your note on this passage" autoFocus={focusNote}
+        className="min-h-16 resize-none rounded-none border-0 border-t bg-transparent px-0 pt-3 text-base shadow-none focus-visible:border-0 focus-visible:border-t focus-visible:ring-0 dark:bg-transparent md:text-base"
+        value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {pageRoot ? <div className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
         style={{ bottom: visible?.below ?? 0, paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{bar}</div>
         : bar}
     </form>
+    {detailEditor}
   </>
   if (pageRoot) return createPortal(<section className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4" aria-labelledby={formId + '-title'}>
     {/* Equal side columns keep the title centred between the close and save buttons. */}
