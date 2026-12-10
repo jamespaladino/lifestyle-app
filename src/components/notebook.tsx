@@ -1,17 +1,16 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, Copy, Highlighter, MessagesSquare, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
+import { BookOpen, Copy, Highlighter, MessagesSquare, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
 import type { NotebookMatch } from '@/highlights'
 import type { NotebookRepository } from '@/notebook'
-import { deriveTitle, matchesTerm } from '@/notebook/repository'
+import { deriveTitle } from '@/notebook/repository'
 import { type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
 import { EntryDialog } from './capture'
 import { ConversationView, type ConversationStart } from './conversation-loader'
@@ -56,7 +55,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
   const [items, setItems] = useState<NotebookEntry[] | null>(null)
   const [passages, setPassages] = useState(new Map<string, Passage>())
   const [loadError, setLoadError] = useState('')
-  const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<NotebookEntry | null>(null)
   const [deleting, setDeleting] = useState<NotebookEntry | null>(null)
   const [busy, setBusy] = useState(false)
@@ -75,7 +73,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
   function added(next: NotebookEntry, passage?: Passage) {
     if (passage) setPassages(current => new Map(current).set(passage.id, passage))
     setItems(current => current && [next, ...current])
-    setQuery('')
   }
 
   async function load() {
@@ -111,39 +108,25 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
     finally { setBusy(false) }
   }
 
-  const term = query.trim()
-  const visible = items?.filter(item => (!library || books.has(item.bookId))
-    && (!term || matchesTerm(item, passages, term)))
-  const legacyVisible = legacyNotes.filter(item => !term || item.notes.toLowerCase().includes(term.toLowerCase()))
+  const visible = items?.filter(item => !library || books.has(item.bookId))
   const deletingLabel = deleting ? entryLabels[deleting.type].label.toLowerCase() : ''
-  const highlightTerm = term || undefined
 
   return <div ref={panel} className="flex flex-1 flex-col gap-4">
-    <div className="flex flex-wrap items-center gap-2">
-      <InputGroup className="h-8 min-w-40 flex-1 sm:max-w-64">
-        <InputGroupAddon><Search /></InputGroupAddon>
-        <InputGroupInput aria-label="Search the Notebook" placeholder="Search" value={query} onChange={event => setQuery(event.target.value)} />
-        {query && <InputGroupAddon align="inline-end">
-          <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setQuery('')}><X /></InputGroupButton>
-        </InputGroupAddon>}
-      </InputGroup>
-    </div>
     {children}
     {loadError ? <BlankState role="alert" title="Couldn't load the Notebook" description={loadError}>
       <Button variant="outline" onClick={() => void load()}>Retry</Button>
     </BlankState> : !visible ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading Notebook…</p>
-    : visible.length || legacyVisible.length ? <ul className="grid gap-3" aria-label={entry ? 'Notebook for ' + entry.book.title : 'Notebook entries'}>
+    : visible.length || legacyNotes.length ? <ul className="grid gap-3" aria-label={entry ? 'Notebook for ' + entry.book.title : 'Notebook entries'}>
       {visible.map(item => <EntryCard key={item.id} item={item} passages={passages} bookTitle={books.get(item.bookId)}
-        term={match?.id === item.id ? match.term : highlightTerm}
+        term={match?.id === item.id ? match.term : undefined}
         edit={() => setEditing(item)} remove={() => { setDeleteError(''); setDeleting(item) }}
         open={item.type === 'conversation' && item.conversationId ? () => talk(item) : undefined}
         ask={item.type !== 'conversation' ? () => talk(item) : undefined} />)}
-      {legacyVisible.map(item => <li key={'legacy:' + item.id}><Card className="bg-transparent"><CardContent className="grid gap-2">
-        <p className="preserve-lines text-sm"><NotebookText text={item.notes} term={highlightTerm} /></p>
+      {legacyNotes.map(item => <li key={'legacy:' + item.id}><Card className="bg-transparent"><CardContent className="grid gap-2">
+        <p className="preserve-lines text-sm"><NotebookText text={item.notes} /></p>
         <EntryMeta type="note" bookId={item.id} bookTitle={item.book.title} />
       </CardContent></Card></li>)}
-    </ul> : term ? <BlankState icon={<Search />} title="No matching entries" />
-    : !children && <BlankState icon={<BookOpen />} title="Nothing in the Notebook yet"
+    </ul> : !children && <BlankState icon={<BookOpen />} title="Nothing in the Notebook yet"
       description="Save passages and your thoughts as highlights, and keep conversations about what you read." />}
 
     {editing && <EntryDialog notebook={notebook} entries={library ?? (entry ? [entry] : [])} editing={editing}
