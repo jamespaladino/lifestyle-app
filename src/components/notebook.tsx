@@ -202,7 +202,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
         ? <button type="button" className="justify-self-start text-left font-serif text-lg leading-snug hover:underline" onClick={open}>
           <NotebookText text={item.title} term={term} /></button>
         : <h3 className="font-serif text-lg leading-snug wrap-anywhere"><NotebookText text={item.title} term={term} /></h3>)}
-      {passage && <blockquote className="preserve-lines min-w-0 border-l-2 border-primary/40 pl-3 font-serif text-[1.05rem] leading-relaxed">
+      {passage && <blockquote className="preserve-lines min-w-0 font-serif text-[1.05rem] leading-relaxed">
         <NotebookText text={passage.correctedText} term={term} />
       </blockquote>}
       {item.content && <p className="preserve-lines text-sm"><NotebookText text={item.content} term={term} /></p>}
