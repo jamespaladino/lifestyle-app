@@ -47,27 +47,6 @@ export function passageQuote(passage: Passage, title?: string) {
   return passage.correctedText + (title || ref ? '\n— ' + [title, ref].filter(Boolean).join(', ') : '')
 }
 
-// Loads a photo from the Notebook and shows it; the object URL is released when it unmounts.
-export function PassagePhoto({ notebook, assetId, className }: { notebook: NotebookRepository; assetId: string; className?: string }) {
-  const [url, setUrl] = useState<string>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let active = true
-    let created: string | undefined
-    setUrl(undefined); setFailed(false)
-    notebook.getAssetBlob(assetId).then(blob => {
-      if (!active) return
-      if (!blob) { setFailed(true); return }
-      created = URL.createObjectURL(blob)
-      setUrl(created)
-    }, () => { if (active) setFailed(true) })
-    return () => { active = false; if (created) URL.revokeObjectURL(created) }
-  }, [notebook, assetId])
-  if (failed) return null
-  return url ? <img src={url} alt="Photo of the passage" className={className} />
-    : <span className={'flex items-center justify-center bg-muted ' + (className ?? '')} role="status" aria-label="Loading photo"><Spinner /></span>
-}
-
 export function NotebookView({ notebook, entry, library, match, revision = 0, openConversation, askAbout, children }: {
   notebook: NotebookRepository; match?: NotebookMatch; revision?: number; children?: ReactNode
   openConversation?: (entry: NotebookEntry) => void; askAbout?: (entry: NotebookEntry) => void
@@ -153,7 +132,7 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
       <Button variant="outline" onClick={() => void load()}>Retry</Button>
     </BlankState> : !visible ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading Notebook…</p>
     : visible.length || legacyVisible.length ? <ul className="grid gap-3" aria-label={entry ? 'Notebook for ' + entry.book.title : 'Notebook entries'}>
-      {visible.map(item => <EntryCard key={item.id} notebook={notebook} item={item} passages={passages} bookTitle={books.get(item.bookId)}
+      {visible.map(item => <EntryCard key={item.id} item={item} passages={passages} bookTitle={books.get(item.bookId)}
         term={match?.id === item.id ? match.term : highlightTerm}
         edit={() => setEditing(item)} remove={() => { setDeleteError(''); setDeleting(item) }}
         open={openConversation && item.type === 'conversation' ? () => openConversation(item) : undefined}
@@ -186,8 +165,8 @@ function EntryLabel({ type, children }: { type: EntryType; children?: ReactNode 
   return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon className="size-3.5" /> {label}{children}</span>
 }
 
-function EntryCard({ notebook, item, passages, bookTitle, term, edit, remove, open, ask }: {
-  notebook: NotebookRepository; item: NotebookEntry; passages: Map<string, Passage>; bookTitle?: string; term?: string
+function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }: {
+  item: NotebookEntry; passages: Map<string, Passage>; bookTitle?: string; term?: string
   edit: () => void; remove: () => void; open?: () => void; ask?: () => void
 }) {
   const date = new Date(item.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
@@ -210,12 +189,9 @@ function EntryCard({ notebook, item, passages, bookTitle, term, edit, remove, op
         ? <button type="button" className="justify-self-start text-left font-serif text-lg leading-snug hover:underline" onClick={open}>
           <NotebookText text={item.title} term={term} /></button>
         : <h3 className="font-serif text-lg leading-snug wrap-anywhere"><NotebookText text={item.title} term={term} /></h3>)}
-      {passage && <div className="flex gap-3">
-        {passage.assetId && <PassagePhoto notebook={notebook} assetId={passage.assetId} className="h-20 w-16 shrink-0 rounded-md object-cover" />}
-        <blockquote className="preserve-lines min-w-0 border-l-2 border-primary/40 pl-3 font-serif text-[1.05rem] leading-relaxed">
-          <NotebookText text={passage.correctedText} term={term} />
-        </blockquote>
-      </div>}
+      {passage && <blockquote className="preserve-lines min-w-0 border-l-2 border-primary/40 pl-3 font-serif text-[1.05rem] leading-relaxed">
+        <NotebookText text={passage.correctedText} term={term} />
+      </blockquote>}
       {item.content && <p className="preserve-lines text-sm"><NotebookText text={item.content} term={term} /></p>}
       {item.type === 'conversation' && item.passageIds.length > 0 && <p className="text-sm text-muted-foreground">
         {item.passageIds.length === 1 ? '1 passage' : item.passageIds.length + ' passages'}
