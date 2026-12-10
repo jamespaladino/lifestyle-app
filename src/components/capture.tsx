@@ -86,6 +86,16 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const [noteShown, setNoteShown] = useState(() => Boolean(editing?.type === 'highlight' && editing.content))
   const [focusNote, setFocusNote] = useState(false)
   const noteRef = useRef<HTMLTextAreaElement>(null)
+  // On phones the bar floats over the page, so the form keeps room for it at the bottom.
+  const barRef = useRef<HTMLDivElement>(null)
+  const [barHeight, setBarHeight] = useState(128)
+  useEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight))
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [pageRoot])
   // The note grows with its text. Safari doesn't support CSS field-sizing yet, so it is sized here instead.
   useEffect(() => {
     const box = noteRef.current
@@ -288,18 +298,17 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     </InputGroup>
     {phone && <Button className="shrink-0" onClick={() => setOpenDetail(undefined)}>Done</Button>}
   </div>
-  // On phones page and chapter open a small drawer; on larger screens a popover beside the button.
-  const detailButton = (detail: Detail, Icon: typeof File, label: string) => {
-    const button = <Button variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={phone ? () => setOpenDetail(detail) : undefined}>
-      <Icon /> {label}</Button>
-    if (phone) return <span key={detail} className="contents">{button}</span>
-    return <Popover key={detail} open={openDetail === detail} onOpenChange={open => setOpenDetail(open ? detail : undefined)}>
-      <PopoverTrigger asChild>{button}</PopoverTrigger>
-      <PopoverContent align="start" side="top" collisionPadding={8} aria-label={detail === 'page' ? 'Page' : 'Chapter'} className="w-44 p-2">
-        {detailField(detail)}
-      </PopoverContent>
-    </Popover>
-  }
+  // On phones page and chapter are buttons that open a small drawer with the number pad; on larger screens they are
+  // small fields right in the bar.
+  const detailButton = (detail: Detail, Icon: typeof File, label: string) => phone
+    ? <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
+    : <InputGroup key={detail} className="h-8 w-32 shrink-0">
+      <InputGroupAddon><Icon /></InputGroupAddon>
+      <InputGroupInput aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} placeholder={detail === 'page' ? 'Page' : 'Chapter'}
+        type="number" inputMode="numeric" min={1} max={detail === 'page' ? notebookLimits.page : undefined} disabled={busy}
+        className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        value={detailValue(detail)} onChange={event => setDetailValue(detail)(event.target.value)} />
+    </InputGroup>
   const detailEditor = phone && openDetail && <Modal drawer="mobile" compact title={openDetail === 'page' ? 'Page' : 'Chapter'}
     close={() => setOpenDetail(undefined)}>
     {detailField(openDetail)}
@@ -317,6 +326,9 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
       </div>
     </div>}
+    {/* The highlight's note sits just above the buttons, at the bottom like the bar itself. */}
+    {isHighlight && noteShown && <Textarea ref={noteRef} aria-label="Your note on this passage" autoFocus={focusNote} className="max-h-[30dvh] min-h-16"
+      value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
     {/* One row that scrolls sideways when the labels get long. */}
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
       {showCapture && <Button variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>}
@@ -329,7 +341,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   // The text fills the form without a border; on phones the button bar floats above the keyboard.
   const writing = 'min-h-[40dvh] flex-1 resize-none rounded-none border-0 bg-transparent px-0 py-1 text-base shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent md:text-base'
   const form = <>
-    <form id={formId} className={cn('flex flex-1 flex-col gap-4 rounded-lg', pageRoot && 'pb-32', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
+    <form id={formId} style={pageRoot ? { paddingBottom: barHeight + 16 } : undefined}
+      className={cn('flex flex-1 flex-col gap-4 rounded-lg', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
       onSubmit={event => void submit(event)}
       onDragOver={event => { if (isHighlight && event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
       onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
@@ -355,10 +368,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       : <Textarea aria-label="Note" className={writing} value={noteText} maxLength={notebookLimits.text}
         placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
       {/* The reader's own note sits in a card, apart from the author's words. */}
-      {isHighlight && noteShown && <Textarea ref={noteRef} aria-label="Your note on this passage" autoFocus={focusNote} className="min-h-16"
-        value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {pageRoot ? <div className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
+      {pageRoot ? <div ref={barRef} className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
         style={{ bottom: visible?.below ?? 0, paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{bar}</div>
         : bar}
     </form>
