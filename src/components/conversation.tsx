@@ -303,6 +303,8 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   // The question box floats over the end of the thread, so text scrolls behind it and only the box covers it.
   // One spacing is used at the sides, between the last message and the box, and below the box.
   const space = pageRoot ? 16 : 24
+  // The page's colour on phones, the drawer's on larger screens.
+  const surface = pageRoot ? 'bg-background' : 'bg-popover'
   const thread = <Conversation className="min-h-0">
     <ConversationContent className={cn('gap-6', pageRoot ? 'px-[18px] pt-4' : 'px-[26px] pt-2')} style={{ paddingBottom: composerHeight + space }}>
       {notes.map(note => <Message key={note.id} from="user">
@@ -340,7 +342,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     {!status ? <p role="status" className="flex items-center gap-2 justify-self-start rounded-md bg-background px-2 py-1 text-sm text-muted-foreground"><Spinner /> Connecting…</p>
     : !status.available ? <Alert><AlertTitle>The companion isn't set up</AlertTitle><AlertDescription>{status.message}</AlertDescription></Alert>
     : status.locked ? <div className="rounded-lg border bg-background p-3"><Unlock unlocked={setStatus} /></div>
-    : <PromptInput className="rounded-lg bg-background" onSubmit={() => { if (answering) stop(); else void send() }}>
+    // The box sits on a backing of the surface colour, rounded at the top like the box and square at the bottom, so
+    // text scrolling behind it doesn't show through the box's rounded bottom corners.
+    : <div className={cn('rounded-t-lg', surface)}><PromptInput className={cn('rounded-lg', surface)} onSubmit={() => { if (answering) stop(); else void send() }}>
       <PhotoInput inputRef={pickerRef} choose={source => void attach(source)} />
       {attachment && <PromptInputHeader className="items-start gap-3 px-3 pt-3">
         <div className="relative shrink-0">
@@ -376,7 +380,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
         <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} status={answering ? 'streaming' : sending ? 'submitted' : undefined}
           aria-disabled={!answering && !canSend} className="aria-disabled:pointer-events-none aria-disabled:opacity-50" />
       </PromptInputFooter>
-    </PromptInput>}
+    </PromptInput></div>}
   </div>
 
   // The bottom space sits outside the scrolling area, so no text shows below the box. It matches the side padding:
