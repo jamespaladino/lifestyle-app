@@ -85,6 +85,14 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   // A highlight's own note is written under the passage once the reader asks for it.
   const [noteShown, setNoteShown] = useState(() => Boolean(editing?.type === 'highlight' && editing.content))
   const [focusNote, setFocusNote] = useState(false)
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+  // The note grows with its text. Safari doesn't support CSS field-sizing yet, so it is sized here instead.
+  useEffect(() => {
+    const box = noteRef.current
+    if (!box || CSS.supports('field-sizing', 'content')) return
+    box.style.height = 'auto'
+    box.style.height = box.scrollHeight + 2 + 'px'
+  }, [note, noteShown])
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -347,7 +355,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       : <Textarea aria-label="Note" className={writing} value={noteText} maxLength={notebookLimits.text}
         placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
       {/* The reader's own note sits in a card, apart from the author's words. */}
-      {isHighlight && noteShown && <Textarea aria-label="Your note on this passage" autoFocus={focusNote} className="min-h-16"
+      {isHighlight && noteShown && <Textarea ref={noteRef} aria-label="Your note on this passage" autoFocus={focusNote} className="min-h-16"
         value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {pageRoot ? <div className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
