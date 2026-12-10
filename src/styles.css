@@ -136,6 +136,9 @@
 .page-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 2.15rem; }
 .page-heading p { margin-top: .6rem; }
 .mobile-bar { display: none; }
+/* While a Notebook entry form is open as a page (phones), it replaces the page content and the bottom bar. */
+.main-content:has(> #entry-page-root:not(:empty)) > :not(#entry-page-root) { display: none !important; }
+body:has(#entry-page-root:not(:empty)) .mobile-bar { display: none !important; }
 .library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .35rem; margin-bottom: 1rem; padding-bottom: .25rem; border-bottom: 1px solid var(--border); }
 .library-toolbar-actions { display: flex; align-items: center; gap: .15rem; flex: none; }
 .books.grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%, 220px),1fr)); gap: 2rem 1.48rem; }

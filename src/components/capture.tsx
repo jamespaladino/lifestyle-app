@@ -1,6 +1,7 @@
 // The one dialog for adding and editing Notebook highlights and notes. A highlight's passage can be captured
 // from a photo (taken, chosen, dropped or pasted), whose text is read on the device, or pasted or typed.
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import type { Entry } from '@/library'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle } from '@/notebook/repository'
@@ -16,7 +17,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
-import { Cover, FormField, Modal } from './common'
+import { Cover, FormField, Modal, headingTitle, usePhone } from './common'
 import { cn } from '@/lib/utils'
 import { BookOpen, Camera, ChevronDown, Highlighter, NotebookPen, XIcon } from 'lucide-react'
 
@@ -83,6 +84,27 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const [error, setError] = useState('')
   const reading = progress !== null
   const locked = busy || opening
+
+  // On phones the form is a page in the main content rather than a drawer, so typing works like any page.
+  const phone = usePhone()
+  const pageRoot = phone && typeof document !== 'undefined' ? document.getElementById('entry-page-root') : null
+  const closeRef = useRef(close)
+  closeRef.current = close
+  // As a page, the phone's back gesture closes the form instead of leaving the book.
+  useEffect(() => {
+    if (!pageRoot) return
+    const scrolled = window.scrollY
+    window.scrollTo(0, 0)
+    history.pushState({ folioEntryPage: true }, '')
+    const back = () => closeRef.current()
+    window.addEventListener('popstate', back)
+    return () => {
+      window.removeEventListener('popstate', back)
+      if (history.state?.folioEntryPage) history.back()
+      // Back on the page underneath, where the reader left it.
+      requestAnimationFrame(() => window.scrollTo(0, scrolled))
+    }
+  }, [pageRoot])
 
   async function openPhoto({ file, method }: PhotoSource) {
     setOpening(true); setError('')
@@ -219,12 +241,11 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     : ''
   const hasPhoto = Boolean(photo || savedAssetId)
   const canSave = Boolean(bookId) && (isHighlight ? !reading && Boolean(text.trim()) : Boolean(noteText.trim()))
-  return <Modal drawer="always" title={editing ? 'Edit ' + type : 'Add to Notebook'}
-    description={chooseBook && !editing ? 'Choose a book from your library.' : book?.book.title} close={() => { if (!busy) close() }}
-    footer={<div className="flex w-full items-center gap-2">
-      <Button variant="outline" className="ml-auto" disabled={busy} onClick={close}>Cancel</Button>
-      <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save {type}</Button>
-    </div>}>
+  const title = editing ? 'Edit ' + type : 'Add to Notebook'
+  const description = chooseBook && !editing ? 'Choose a book from your library.' : book?.book.title
+  const cancel = () => { if (!busy) close() }
+  const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save {type}</Button>
+  const form = <>
     <form id={formId} className={cn('grid gap-5 rounded-lg', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
       onSubmit={event => void submit(event)}
       onDragOver={event => { if (isHighlight && event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
@@ -275,6 +296,24 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         onChange={event => setNote(event.target.value)} />}</FormField>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </form>
+  </>
+  if (pageRoot) return createPortal(<section className="grid gap-5" aria-labelledby={formId + '-title'}>
+    <div className="sticky top-0 z-10 -mx-4 -mt-[max(1.65rem,env(safe-area-inset-top))] flex items-center gap-2 border-b bg-background px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
+      <Button variant="ghost" className="-ml-2" disabled={busy} onClick={cancel}>Cancel</Button>
+      <span className="ml-auto">{save}</span>
+    </div>
+    <header className="grid gap-1">
+      <h1 id={formId + '-title'} className={headingTitle}>{title}</h1>
+      {description && <p className="text-sm text-muted-foreground">{description}</p>}
+    </header>
+    {form}
+  </section>, pageRoot)
+  return <Modal drawer="always" title={title} description={description} close={cancel}
+    footer={<div className="flex w-full items-center gap-2">
+      <Button variant="outline" className="ml-auto" disabled={busy} onClick={close}>Cancel</Button>
+      {save}
+    </div>}>
+    {form}
   </Modal>
 }
 

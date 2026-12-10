@@ -23,7 +23,7 @@ export const headingTitle = 'font-serif text-2xl font-normal leading-tight track
 
 // Whether the screen is phone-sized. Read synchronously on first render so a drawer doesn't start as a dialog.
 const phoneQuery = '(max-width: 767px)'
-function usePhone() {
+export function usePhone() {
   const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia(phoneQuery).matches)
   useEffect(() => {
     const query = window.matchMedia(phoneQuery)

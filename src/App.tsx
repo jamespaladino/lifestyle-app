@@ -916,6 +916,8 @@ function Workspace({ session }: { session: Session | null }) {
     </Sidebar>
     <SidebarInset>
     <div className="main-content">
+      {/* On phones, the Add to notebook form opens here as a page, in place of the current page. */}
+      <div id="entry-page-root" />
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription>
         <AlertAction><Button variant="ghost" size="sm" onClick={() => setError('')}>Dismiss</Button></AlertAction></Alert>}
       {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <BlankState role="alert" title="Couldn't load your library" description={loadError}>
