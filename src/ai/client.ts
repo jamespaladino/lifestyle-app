@@ -29,7 +29,7 @@ export async function unlockCompanion(token: string): Promise<CompanionStatus> {
 
 // Streams one answer. Resolves with the final event; throws CompanionError for errors the reader should see and
 // an AbortError when stopped.
-export async function streamChat(request: ChatRequest, onText: (text: string) => void, signal: AbortSignal) {
+export async function streamChat(request: ChatRequest, onText: (text: string) => void, signal: AbortSignal, onReasoning?: (text: string) => void) {
   const response = await fetch(base + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal })
   if (!response.ok || !response.body) throw await failure(response)
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -45,6 +45,7 @@ export async function streamChat(request: ChatRequest, onText: (text: string) =>
       if (!line) continue
       const event = JSON.parse(line) as ChatEvent
       if (event.type === 'text') onText(event.text)
+      else if (event.type === 'reasoning') onReasoning?.(event.text)
       else if (event.type === 'error') throw new CompanionError(event.message)
       else return event
     }

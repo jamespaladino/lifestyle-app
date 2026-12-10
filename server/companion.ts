@@ -120,6 +120,9 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
       const result = await provider.stream({ ...tier, model, system, messages, signal: controller.signal }, text => {
         streamed = true
         emit({ type: 'text', text })
+      }, text => {
+        streamed = true
+        emit({ type: 'reasoning', text })
       })
       const priced = hasRates(result.model) ? result.model : model
       const costUsd = free ? 0 : costOf(priced, result)

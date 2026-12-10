@@ -17,7 +17,7 @@ export type ChatProvider = {
   name: string
   // Model used in place of the configured one, as the mock does.
   model?: string
-  stream(request: ProviderRequest, onText: (text: string) => void): Promise<ProviderResult>
+  stream(request: ProviderRequest, onText: (text: string) => void, onReasoning?: (text: string) => void): Promise<ProviderResult>
 }
 
 // An error whose message is safe and useful to show the reader.
@@ -29,16 +29,19 @@ export function anthropicProvider(apiKey: string): ChatProvider {
   const client = new Anthropic({ apiKey, maxRetries: 1 })
   return {
     name: 'anthropic',
-    async stream(request, onText) {
+    async stream(request, onText, onReasoning) {
       try {
         const stream = client.messages.stream({
           model: request.model,
           max_tokens: request.maxOutputTokens,
           output_config: { effort: request.effort },
+          // Reasoning is billed either way; a summary lets the reader see it.
+          thinking: { type: 'adaptive', display: 'summarized' },
           system: request.system,
           messages: request.messages,
         }, { signal: request.signal })
         stream.on('text', onText)
+        if (onReasoning) stream.on('thinking', onReasoning)
         const message = await stream.finalMessage()
         if (message.stop_reason === 'refusal') throw new ProviderError('The model declined to answer this question.', 422)
         const usage = message.usage
@@ -77,7 +80,8 @@ export function mockProvider({ delayMs = 15 }: { delayMs?: number } = {}): ChatP
   return {
     name: 'mock',
     model: 'mock',
-    async stream(request, onText) {
+    async stream(request, onText, onReasoning) {
+      onReasoning?.('Reading the question and the passage.')
       const question = request.messages.at(-1)?.content ?? ''
       const answer = `**Mock answer** (no AI was called).\n\nYou asked: "${question.slice(0, 200)}"\n\n- The reading context had ${request.system.length} characters.\n- ${request.messages.length} turn${request.messages.length === 1 ? '' : 's'} were sent.`
       const pieces = answer.match(/\S+\s*/g) ?? []

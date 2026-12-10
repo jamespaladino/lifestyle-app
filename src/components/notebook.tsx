@@ -15,7 +15,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { EntryDialog } from './capture'
-import { ConversationView, type ConversationStart } from './conversation'
+import { ConversationView, type ConversationStart } from './conversation-loader'
 import { BlankState, ConfirmDelete, Menu } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
