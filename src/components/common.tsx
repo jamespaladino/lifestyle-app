@@ -52,8 +52,10 @@ export function useVisibleArea(active: boolean) {
 
 // With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
 // for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
-export function Modal({ title, description, children, close, wide = false, open = true, className, footer, showCloseButton, drawer }: {
+export function Modal({ title, description, children, close, wide = false, compact = false, open = true, className, footer, showCloseButton, drawer }: {
   title: string; description?: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
+  // A small body-text title and a narrow dialog, for a single quick field.
+  compact?: boolean
   // A drawer instead of a centred dialog: 'mobile' slides up from the bottom on phone-sized screens; 'always' also
   // slides in from the right on larger screens.
   drawer?: 'mobile' | 'always'
@@ -69,7 +71,7 @@ export function Modal({ title, description, children, close, wide = false, open 
       style={phone && visible ? { bottom: visible.below, maxHeight: Math.min(visible.height - 12, visible.height * 0.92) } : undefined}
       className={cn('[&>div:first-child]:hidden', phone ? 'max-h-[92dvh] pt-2' : 'w-full data-[vaul-drawer-direction=right]:sm:max-w-lg')}>
       <DrawerHeader className={cn('shrink-0 px-6 text-left', !phone && 'pt-6')}>
-        <DrawerTitle className={headingTitle}>{title}</DrawerTitle>
+        <DrawerTitle className={compact ? 'text-base font-medium' : headingTitle}>{title}</DrawerTitle>
         {description && <DrawerDescription>{description}</DrawerDescription>}
       </DrawerHeader>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-2 pb-6">{children}</div>
@@ -78,12 +80,12 @@ export function Modal({ title, description, children, close, wide = false, open 
   </Drawer>
   const pinned = footer !== undefined
   const header = <DialogHeader className={pinned ? 'shrink-0 px-6 pt-6 pr-14' : 'pr-8'}>
-    <DialogTitle className={headingTitle}>{title}</DialogTitle>
+    <DialogTitle className={compact ? 'text-base font-medium' : headingTitle}>{title}</DialogTitle>
     {description && <DialogDescription>{description}</DialogDescription>}
   </DialogHeader>
   return <Dialog open={open} onOpenChange={next => { if (!next) close() }}>
     <DialogContent {...(!description && { 'aria-describedby': undefined })} showCloseButton={showCloseButton} className={cn('flex max-h-[90dvh] flex-col sm:max-w-[540px]', pinned ? 'gap-0 overflow-hidden p-0' : 'overflow-y-auto p-6',
-      wide && 'sm:max-w-[910px]', className)}>
+      wide && 'sm:max-w-[910px]', compact && 'sm:max-w-xs', className)}>
       {header}
       {pinned ? <>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-4 pb-6">{children}</div>

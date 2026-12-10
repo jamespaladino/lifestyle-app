@@ -267,7 +267,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
   const detailValue = openDetail === 'page' ? page : chapter
   const setDetailValue = openDetail === 'page' ? setPage : setChapter
-  const detailEditor = openDetail && <Modal drawer="mobile" title={openDetail === 'page' ? 'Page' : 'Chapter'} close={() => setOpenDetail(undefined)}
+  const detailEditor = openDetail && <Modal drawer="mobile" compact title={openDetail === 'page' ? 'Page' : 'Chapter'} close={() => setOpenDetail(undefined)}
     footer={<div className="flex w-full items-center gap-2">
       {detailValue.trim() && <Button variant="outline" onClick={() => { setDetailValue(''); setOpenDetail(undefined) }}>Clear</Button>}
       <Button className="ml-auto" onClick={() => setOpenDetail(undefined)}>Done</Button>
@@ -275,7 +275,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     {/* Both are numbers, so phones show the number pad. */}
     <Input aria-label={openDetail === 'page' ? 'Page number' : 'Chapter number'} type="number" inputMode="numeric" min={1} autoFocus
       max={openDetail === 'page' ? notebookLimits.page : undefined}
-      className="text-center text-2xl tabular-nums md:text-2xl h-14 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       value={detailValue} onChange={event => setDetailValue(event.target.value)}
       onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setOpenDetail(undefined) } }} />
   </Modal>
