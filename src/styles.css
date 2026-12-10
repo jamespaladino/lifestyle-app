@@ -94,6 +94,8 @@
   --muted-foreground: #b7b2a5;
   --border: #413e36;
   --accent: #37352e;
+  /* Above the card and popover surfaces, as in shadcn's dark theme, so hovers and fills read lighter on every surface. */
+  --muted: var(--accent);
   --primary: #bfcdb7;
   --primary-foreground: #273729;
   --secondary: #3a493a;
