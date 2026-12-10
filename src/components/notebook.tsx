@@ -193,7 +193,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
     catch { toast.error('Could not copy to the clipboard.') }
   }
 
-  return <li><Card className="gap-2">
+  return <li><Card className="gap-2 bg-transparent">
     <CardHeader className="items-center">
       <div className="flex min-w-0 items-center gap-2">
         <EntryLabel type={item.type} />
