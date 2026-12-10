@@ -14,6 +14,7 @@ import { statusIcons } from './components/status-icons'
 import { BulkClassify, type AppliedClassification } from './components/bulk-classification'
 import { Home } from './components/home'
 import { BookDetail } from './components/detail'
+import { LibraryContext } from './library-context'
 import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './components/library-filters'
 import { ExternalClassificationSettings } from './components/external-classification'
 import { archetypes, classification, createAssessment, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
@@ -823,7 +824,7 @@ function Workspace({ session }: { session: Session | null }) {
       </DropdownMenuItem>
     })}
   </>
-  return <TooltipProvider><SidebarProvider className="workspace" open={!collapsed} onOpenChange={setSidebarOpen}>
+  return <LibraryContext.Provider value={entries}><TooltipProvider><SidebarProvider className="workspace" open={!collapsed} onOpenChange={setSidebarOpen}>
     <Theme value={theme} />
     <Sidebar collapsible="icon">
       <SidebarHeader className="flex-row items-center justify-between gap-2 pt-5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:pt-3">
@@ -1191,5 +1192,5 @@ function Workspace({ session }: { session: Session | null }) {
       <Button variant="ghost" asChild><a href="#settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings className="size-5" /></a></Button>
     </nav>
     </SidebarInset>
-  </SidebarProvider></TooltipProvider>
+  </SidebarProvider></TooltipProvider></LibraryContext.Provider>
 }

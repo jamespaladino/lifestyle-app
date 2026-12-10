@@ -3,7 +3,8 @@ import pricing from './pricing.json' with { type: 'json' }
 import type { ModelTier } from '../src/ai/types.ts'
 
 export type Rates = { input: number; output: number; cacheWrite: number; cacheRead: number }
-export type TierConfig = { model: string; maxOutputTokens: number; effort: 'low' | 'medium' | 'high' }
+// `fallback` answers instead when the model declines a request on safety grounds (Anthropic's server-side fallback).
+export type TierConfig = { model: string; maxOutputTokens: number; effort: 'low' | 'medium' | 'high'; fallback?: string }
 export type TokenCounts = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
 
 export const tiers = pricing.tiers as Record<ModelTier, TierConfig>
@@ -28,4 +29,11 @@ export function costOf(model: string, tokens: TokenCounts) {
 export function worstCaseCost(model: string, inputChars: number, maxOutputTokens: number) {
   const rates = ratesFor(model)
   return (inputChars * Math.max(rates.input, rates.cacheWrite) + maxOutputTokens * rates.output) / 1_000_000
+}
+
+// The most a request can cost. With a fallback, the model may run and decline before the fallback answers, so both
+// attempts are counted in full.
+export function worstCaseFor(tier: Pick<TierConfig, 'fallback' | 'maxOutputTokens'>, model: string, inputChars: number) {
+  return [model, tier.fallback].filter((name): name is string => !!name)
+    .reduce((sum, name) => sum + worstCaseCost(name, inputChars, tier.maxOutputTokens), 0)
 }

@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { contextBlock, fitContext, recentTurns, systemPrompt } from '../src/ai/prompt.ts'
 import type { ChatEvent, ChatRequest, CompanionStatus } from '../src/ai/types.ts'
 import { BudgetExceeded, createBudget, type Budget } from './budget.ts'
-import { costOf, ratesFor, tiers, worstCaseCost } from './pricing.ts'
+import { costOf, ratesFor, tiers, worstCaseFor } from './pricing.ts'
 import { anthropicProvider, mockProvider, ProviderError, type ChatProvider } from './providers.ts'
 
 export type CompanionEnv = Record<string, string | undefined>
@@ -35,6 +35,10 @@ const chatSchema = z.object({
     pageNumber: z.number().int().optional(),
     chapter: text(100).optional(),
   })).max(20),
+  angle: text(2_000).optional(),
+  library: z.array(z.object({
+    title: text(500), authors: z.array(text(200)).max(10), status: z.enum(['read', 'reading']), rating: z.number().int().min(1).max(5).optional(),
+  })).max(200).optional(),
   messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: text(50_000).min(1) })).min(1).max(200),
 }) satisfies z.ZodType<ChatRequest>
 
@@ -91,7 +95,7 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
 
     const tier = tiers[request.tier]
     const model = provider.model ?? tier.model
-    const system = systemPrompt + '\n\nReading context:\n\n' + contextBlock(request.book, fitContext(request.context))
+    const system = systemPrompt + '\n\nReading context:\n\n' + contextBlock(request.book, fitContext(request.context), { angle: request.angle, library: request.library })
     const messages = recentTurns(request.messages)
     const inputChars = system.length + messages.reduce((sum, turn) => sum + turn.content.length, 0)
 
@@ -102,7 +106,7 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
     let settle: Awaited<ReturnType<Budget['reserve']>> | undefined
     if (!free) {
       try {
-        settle = await ledger.reserve(worstCaseCost(model, inputChars, tier.maxOutputTokens))
+        settle = await ledger.reserve(worstCaseFor(tier, model, inputChars))
       } catch (error) {
         if (error instanceof BudgetExceeded) return json(res, 402, { error: error.message })
         throw error
@@ -121,8 +125,10 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
         streamed = true
         emit({ type: 'text', text })
       })
-      const priced = hasRates(result.model) ? result.model : model
-      const costUsd = free ? 0 : costOf(priced, result)
+      // Each model is priced at its own rates; a model with no configured prices, at the dearer of the configured ones.
+      const priced = (name: string, tokens: Parameters<typeof costOf>[1]) => hasRates(name) ? costOf(name, tokens)
+        : Math.max(...[model, tier.fallback].filter((known): known is string => !!known && hasRates(known)).map(known => costOf(known, tokens)))
+      const costUsd = free ? 0 : result.parts?.length ? result.parts.reduce((sum, part) => sum + priced(part.model, part), 0) : priced(result.model, result)
       await settle?.({ model: result.model, feature: request.feature, costUsd })
       emit({
         type: 'done', provider: provider.name, model: result.model, tier: request.tier, warning: result.warning,
@@ -131,7 +137,7 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
     } catch (error) {
       // A request stopped or broken after it began may still be billed, so it counts at its worst case.
       const begun = streamed || controller.signal.aborted
-      await settle?.(begun ? { model, feature: request.feature, costUsd: worstCaseCost(model, inputChars, tier.maxOutputTokens) } : undefined)
+      await settle?.(begun ? { model, feature: request.feature, costUsd: worstCaseFor(tier, model, inputChars) } : undefined)
       if (!controller.signal.aborted) {
         if (!(error instanceof ProviderError)) console.error('[companion] request failed:', error instanceof Error ? error.message : error)
         emit({ type: 'error', message: error instanceof ProviderError ? error.message : 'The AI request failed.' })

@@ -1,6 +1,6 @@
 // A conversation with the reading companion about one book, optionally starting from passages or notes.
 // The whole thread is saved in the Notebook; only the recent part is sent with each question.
-import { Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, XIcon } from 'lucide-react'
+import { Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, SlidersHorizontal, Sparkles, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 // Streamdown's keyframes for words fading in as an answer streams.
@@ -9,19 +9,23 @@ import { toast } from 'sonner'
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
 import { companionStatus, streamChat, unlockCompanion, CompanionError } from '@/ai/client'
-import type { ChatRequest, ChatTurn, CompanionStatus, ContextItem, ModelTier } from '@/ai/types'
+import type { ChatRequest, ChatTurn, CompanionStatus, ContextItem, LibraryBook, ModelTier } from '@/ai/types'
 import type { Entry } from '@/library'
+import { useLibrary } from '@/library-context'
 import { newId } from '@/lib/id'
 import { cn } from '@/lib/utils'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle } from '@/notebook/repository'
-import type { Conversation as ConversationRecord, Message as ChatMessage, NotebookEntry, Passage } from '@/notebook/types'
+import type { Conversation as ConversationRecord, Message as ChatMessage, NotebookEntry, Passage, ReadingAngle } from '@/notebook/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { FieldDescription, FieldError } from '@/components/ui/field'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
@@ -53,7 +57,15 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const [conversation, setConversation] = useState<ConversationRecord>()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [passages, setPassages] = useState<Passage[]>([])
+  // Highlights the reader chose to include as context, and the passages they quote.
   const [notes, setNotes] = useState<NotebookEntry[]>([])
+  const [notePassages, setNotePassages] = useState<Passage[]>([])
+  const [angle, setAngle] = useState<ReadingAngle>()
+  const [libraryOn, setLibraryOn] = useState(false)
+  // Deep answers the next question only, so a costlier answer is always a choice made for that question.
+  const [deep, setDeep] = useState(false)
+  const [contextOpen, setContextOpen] = useState(false)
+  const library = useLibrary()
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [status, setStatus] = useState<CompanionStatus>()
@@ -82,16 +94,20 @@ export function ConversationView({ notebook, book, conversationId, start, close,
         if (conversationId && !found) throw new Error('This conversation no longer exists.')
         const passageIds = found?.passageIds ?? start?.passageIds ?? []
         const entryIds = found?.contextEntryIds ?? start?.contextEntryIds ?? []
-        const [thread, quoted, entries] = await Promise.all([
+        const [thread, quoted, included, readingAngle] = await Promise.all([
           found ? notebook.listMessages(found.id) : Promise.resolve([]),
           notebook.getPassages(passageIds),
-          Promise.all(entryIds.map(id => notebook.getEntry(id))),
+          loadIncluded(entryIds),
+          notebook.getReadingAngle(book.id),
         ])
         if (!current) return
         setConversation(found)
         setMessages(thread)
         setPassages(passageIds.flatMap(id => quoted.find(passage => passage.id === id) ?? []))
-        setNotes(entries.filter((entry): entry is NotebookEntry => !!entry?.content.trim()))
+        setNotes(included.entries)
+        setNotePassages(included.passages)
+        setAngle(readingAngle)
+        setLibraryOn(found?.libraryContextEnabled ?? false)
         setLoaded(true)
       } catch (cause) {
         if (current) setLoadError(cause instanceof Error ? cause.message : 'Could not open the conversation.')
@@ -100,6 +116,26 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     void companionStatus().then(next => { if (current) setStatus(next) })
     return () => { current = false }
   }, [notebook, conversationId])
+
+  async function loadIncluded(ids: string[]) {
+    const entries = (await Promise.all(ids.map(id => notebook.getEntry(id))))
+      .filter((entry): entry is NotebookEntry => !!entry && entry.type !== 'conversation')
+    return { entries, passages: await notebook.getPassages([...new Set(entries.flatMap(entry => entry.passageIds))]) }
+  }
+
+  // Saves the choices made in the Context sheet: the book's reading angle, the highlights to include and library context.
+  async function applyContext(next: ContextChoice) {
+    const text = next.angleText.trim()
+    if (text !== (angle?.text ?? '') || next.angleEnabled !== (angle?.enabled ?? false))
+      setAngle(await notebook.saveReadingAngle({ bookId: book.id, text, enabled: next.angleEnabled }))
+    const included = await loadIncluded(next.entryIds)
+    setNotes(included.entries)
+    setNotePassages(included.passages)
+    setLibraryOn(next.libraryOn)
+    if (conversation) setConversation(await notebook.updateConversation(conversation.id, {
+      contextEntryIds: next.entryIds, libraryContextEnabled: next.libraryOn, readingAngleEnabled: Boolean(next.angleEnabled && text),
+    }))
+  }
 
   // Stops an answer or a reading in progress when the conversation closes.
   useEffect(() => () => { controller.current?.abort(); reader.current?.abort() }, [])
@@ -173,27 +209,30 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     }
     const { conversation: created } = await notebook.createConversation({
       bookId: book.id, title: deriveTitle(titleFrom), passageIds: quoted.map(passage => passage.id),
-      contextEntryIds: notes.map(note => note.id), readingAngleEnabled: false, libraryContextEnabled: false,
+      contextEntryIds: notes.map(note => note.id), readingAngleEnabled: angleInUse, libraryContextEnabled: libraryOn,
     })
     setConversation(created)
     return created
   }
 
   function requestFor(thread: ChatMessage[], current: ConversationRecord, tier: ModelTier, quoted: Passage[]): ChatRequest {
+    const asPassage = (passage: Passage): ContextItem => ({ kind: 'passage', text: passage.correctedText, pageNumber: passage.pageNumber, chapter: passage.chapter })
     const context: ContextItem[] = [
-      ...quoted.map(passage => ({ kind: 'passage' as const, text: passage.correctedText, pageNumber: passage.pageNumber, chapter: passage.chapter })),
-      ...notes.map(note => ({ kind: 'note' as const, text: note.content, pageNumber: note.pageNumber, chapter: note.chapter })),
+      ...quoted.map(asPassage),
+      ...notePassages.filter(passage => !quoted.some(other => other.id === passage.id)).map(asPassage),
+      ...notes.filter(note => note.content.trim()).map(note => ({ kind: 'note' as const, text: note.content, pageNumber: note.pageNumber, chapter: note.chapter })),
     ]
     return {
       tier, feature: 'conversation', bookId: book.id, conversationId: current.id,
       book: { title: book.book.title, authors: book.book.authors, publicationYear: book.book.publication_year ?? undefined, description: book.book.description ?? undefined },
       context, messages: turns(thread),
+      ...(angleInUse && angle && { angle: angle.text }),
+      ...(libraryOn && { library: libraryBooks(library, book.id) }),
     }
   }
 
   // Asks for an answer to the last question in `thread`. `replaces` is the reply being answered again.
-  async function answer(thread: ChatMessage[], current: ConversationRecord, replaces?: string, quoted = passages) {
-    const tier: ModelTier = 'standard'
+  async function answer(thread: ChatMessage[], current: ConversationRecord, replaces?: string, quoted = passages, tier: ModelTier = 'standard') {
     const abort = new AbortController()
     controller.current = abort
     let text = ''
@@ -233,6 +272,8 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     if (!text || answering || (sending && !added)) return
     setError(''); setSending(true)
     const quoted = added ? [...passages, added] : passages
+    const tier: ModelTier = deep ? 'deep' : 'standard'
+    setDeep(false)
     try {
       const current = await ensureConversation(text, quoted)
       const attached = quoted.filter(passage => !inMessages.has(passage.id)).map(passage => passage.id)
@@ -242,7 +283,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       setMessages(list => [...list, message])
       changed?.()
       setSending(false)
-      await answer([...shown, message], current, undefined, quoted)
+      await answer([...shown, message], current, undefined, quoted, tier)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not send the question.')
     } finally { setSending(false) }
@@ -276,10 +317,11 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     } finally { setSending(false) }
   }
 
-  function retry(reply: ChatMessage) {
+  // Answers again on the same tier, or on `tier` when given (a Standard answer asked again with Deep).
+  function retry(reply: ChatMessage, tier = reply.modelTier ?? 'standard') {
     if (!conversation || streaming !== null) return
     const index = shown.findIndex(message => message.id === reply.id)
-    void answer(shown.slice(0, index), conversation, reply.id)
+    void answer(shown.slice(0, index), conversation, reply.id, passages, tier)
   }
 
   function suggest(item: typeof suggestions[number]) {
@@ -298,6 +340,8 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   const title = conversation?.title ?? 'Ask about ' + book.book.title
   const ready = status?.available && !status.locked
+  const angleInUse = Boolean(angle?.enabled && angle.text.trim())
+  const contextCount = notes.length + (angleInUse ? 1 : 0) + (libraryOn ? 1 : 0)
   const pending = passages.filter(passage => !inMessages.has(passage.id))
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
 
@@ -308,7 +352,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const surface = pageRoot ? 'bg-background' : 'bg-popover'
   const thread = <Conversation className="min-h-0">
     <ConversationContent className={cn('gap-6', pageRoot ? 'px-[18px] pt-4' : 'px-[26px] pt-2')} style={{ paddingBottom: composerHeight + space }}>
-      {notes.map(note => <Message key={note.id} from="user">
+      {notes.filter(note => note.content.trim()).map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
       </Message>)}
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
@@ -320,7 +364,8 @@ export function ConversationView({ notebook, book, conversationId, start, close,
           {message.attachedPassageIds.flatMap(id => passages.find(passage => passage.id === id) ?? []).map(passage => <Quote key={passage.id} passage={passage} />)}
           <Message from="user"><MessageContent className="preserve-lines">{message.content}</MessageContent></Message>
         </Fragment>
-        : <Reply key={message.id} message={message} last={message.id === lastId} busy={answering} retry={() => retry(message)} />)}
+        : <Reply key={message.id} message={message} last={message.id === lastId} busy={answering} retry={() => retry(message)}
+          retryDeep={() => retry(message, 'deep')} />)}
       {/* Passages not yet asked about: the starting passage, or one sent without a question. */}
       {pending.map(passage => <Quote key={passage.id} passage={passage} />)}
       {/* A wrapping row rather than the Suggestions scroller, so all four show at once. */}
@@ -376,6 +421,13 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       <PromptInputFooter>
         <PromptInputTools>
           <PromptInputButton aria-label="Add a photo" onClick={() => pickerRef.current?.click()}><Plus /></PromptInputButton>
+          <PromptInputButton variant={contextCount ? 'secondary' : 'ghost'} onClick={() => setContextOpen(true)}>
+            <SlidersHorizontal /> Context{contextCount ? ' · ' + contextCount : ''}
+          </PromptInputButton>
+          {/* Standard answers by default; Deep, a more capable and costlier model, answers the next question when on. */}
+          <PromptInputButton aria-pressed={deep} variant={deep ? 'secondary' : 'ghost'} onClick={() => setDeep(current => !current)}>
+            <Sparkles /> Deep
+          </PromptInputButton>
         </PromptInputTools>
         {/* aria-disabled rather than disabled: a disabled control would fade the whole input group. */}
         <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} status={answering ? 'streaming' : sending ? 'submitted' : undefined}
@@ -386,12 +438,15 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   // The bottom space sits outside the scrolling area, so no text shows below the box. It matches the side padding:
   // 16px on phones (or the home bar's inset), 24px in the drawer, whose body padding the negative margins replace.
+  const contextSheet = contextOpen && <ContextSheet notebook={notebook} bookId={book.id} close={() => setContextOpen(false)} apply={applyContext}
+    initial={{ angleText: angle?.text ?? '', angleEnabled: angle?.enabled ?? true, entryIds: notes.map(note => note.id), libraryOn }} />
   const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6 pb-6')}
     style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>
     <div className="relative flex min-h-0 flex-1 flex-col">
       {thread}
       <div ref={composerRef} className={cn('pointer-events-none absolute inset-x-0 bottom-0 *:pointer-events-auto', pageRoot ? 'px-4' : 'px-6')}>{composer}</div>
     </div>
+    {contextSheet}
   </div>
 
   if (pageRoot) return createPortal(<section aria-label={title} className="fixed inset-x-0 z-20 flex flex-col bg-background"
@@ -418,7 +473,7 @@ function Quote({ passage }: { passage: Passage }) {
   </figure>
 }
 
-function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boolean; busy: boolean; retry: () => void }) {
+function Reply({ message, last, busy, retry, retryDeep }: { message: ChatMessage; last: boolean; busy: boolean; retry: () => void; retryDeep: () => void }) {
   async function copy() {
     try { await navigator.clipboard.writeText(message.content); toast.success('Copied') }
     catch { toast.error('Could not copy to the clipboard.') }
@@ -441,6 +496,7 @@ function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boo
         </Tooltip>
         <DropdownMenuContent align="start" collisionPadding={8} className="w-auto min-w-44">
         {last && <DropdownMenuItem disabled={busy} onSelect={retry}><RotateCcw /> Answer again</DropdownMenuItem>}
+        {last && message.modelTier !== 'deep' && <DropdownMenuItem disabled={busy} onSelect={retryDeep}><Sparkles /> Answer again with Deep</DropdownMenuItem>}
         {last && message.model && <DropdownMenuSeparator />}
         {message.model && <DropdownMenuLabel className="grid gap-0.5 font-normal text-muted-foreground">
           <span className="text-foreground">{tierLabels[message.modelTier ?? 'standard']} · {message.model}</span>
@@ -492,3 +548,75 @@ function turns(thread: ChatMessage[]): ChatTurn[] {
   return result
 }
 
+
+// Other books the reader is reading or has read, most recent first, for comparing ideas across books.
+function libraryBooks(library: Entry[], bookId: string): LibraryBook[] {
+  return library.filter(item => item.id !== bookId && (item.status === 'finished' || item.status === 'reading'))
+    .sort((a, b) => Number(b.status === 'reading') - Number(a.status === 'reading')
+      || (b.finished_at ?? b.updated_at).localeCompare(a.finished_at ?? a.updated_at))
+    .map(item => ({ title: item.book.title, authors: item.book.authors, status: item.status === 'reading' ? 'reading' as const : 'read' as const,
+      ...(item.rating && { rating: item.rating }) }))
+}
+
+type ContextChoice = { angleText: string; angleEnabled: boolean; entryIds: string[]; libraryOn: boolean }
+
+// What goes with each question besides the conversation: the book's reading angle, highlights the reader picks, and
+// optionally the titles of other books they've read. Nothing here is sent until the next question.
+function ContextSheet({ notebook, bookId, initial, close, apply }: {
+  notebook: NotebookRepository; bookId: string; initial: ContextChoice; close: () => void; apply: (choice: ContextChoice) => Promise<void>
+}) {
+  const [choice, setChoice] = useState(initial)
+  const [highlights, setHighlights] = useState<{ entry: NotebookEntry; text: string }[]>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    void (async () => {
+      const entries = (await notebook.listEntries(bookId)).filter(entry => entry.type !== 'conversation')
+      const found = await notebook.getPassages([...new Set(entries.flatMap(entry => entry.passageIds))])
+      setHighlights(entries.map(entry => ({ entry, text: found.find(passage => passage.id === entry.passageIds[0])?.correctedText ?? entry.content })))
+    })().catch(() => setHighlights([]))
+  }, [notebook, bookId])
+  const change = (patch: Partial<ContextChoice>) => setChoice(current => ({ ...current, ...patch }))
+  async function save() {
+    setBusy(true); setError('')
+    try { await apply(choice); close() }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save the context.'); setBusy(false) }
+  }
+  return <Modal drawer="mobile" title="Context" description="Sent with your next questions, along with the book's details." close={() => { if (!busy) close() }}
+    footer={<div className="flex w-full items-center justify-end gap-2">
+      <Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>
+      <Button disabled={busy} aria-busy={busy} onClick={() => void save()}>{busy && <Spinner />} Done</Button>
+    </div>}>
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="reading-angle">Reading angle</FieldLabel>
+        <Textarea id="reading-angle" value={choice.angleText} maxLength={600} className="min-h-20"
+          placeholder="What you want to explore in this book, such as how to apply it to daily life."
+          onChange={event => change({ angleText: event.target.value })} />
+        <FieldDescription>Saved for this book.</FieldDescription>
+      </Field>
+      <Field orientation="horizontal">
+        <Switch id="angle-on" checked={choice.angleEnabled} onCheckedChange={angleEnabled => change({ angleEnabled })} />
+        <FieldLabel htmlFor="angle-on" className="font-normal">Use the reading angle in answers</FieldLabel>
+      </Field>
+      <FieldSet>
+        <FieldLegend variant="label">Highlights to include</FieldLegend>
+        {!highlights ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
+          : !highlights.length ? <FieldDescription>No highlights in this book yet.</FieldDescription>
+          : <div className="grid max-h-56 gap-3 overflow-y-auto">{highlights.map(({ entry, text }) => <Field key={entry.id} orientation="horizontal">
+            <Checkbox id={'include-' + entry.id} checked={choice.entryIds.includes(entry.id)}
+              onCheckedChange={checked => change({ entryIds: checked ? [...choice.entryIds, entry.id] : choice.entryIds.filter(id => id !== entry.id) })} />
+            <FieldLabel htmlFor={'include-' + entry.id} className="line-clamp-2 font-normal">{text}</FieldLabel>
+          </Field>)}</div>}
+      </FieldSet>
+      <Field orientation="horizontal">
+        <Switch id="library-on" checked={choice.libraryOn} onCheckedChange={libraryOn => change({ libraryOn })} />
+        <FieldContent>
+          <FieldLabel htmlFor="library-on" className="font-normal">Compare with other books I've read</FieldLabel>
+          <FieldDescription>Sends the titles and authors of books you're reading or have read.</FieldDescription>
+        </FieldContent>
+      </Field>
+      {error && <FieldError>{error}</FieldError>}
+    </FieldGroup>
+  </Modal>
+}

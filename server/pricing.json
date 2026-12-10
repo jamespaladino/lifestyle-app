@@ -3,10 +3,11 @@
   "provider": "anthropic",
   "tiers": {
     "standard": { "model": "claude-haiku-5-5", "maxOutputTokens": 1500, "effort": "low" },
-    "deep": { "model": "claude-opus-5-5", "maxOutputTokens": 4000, "effort": "medium" }
+    "deep": { "model": "claude-opus-5-5", "maxOutputTokens": 4000, "effort": "medium", "fallback": "claude-opus-4-8" }
   },
   "models": {
     "claude-haiku-5-5": { "input": 0.1, "output": 0.5, "cacheWrite": 0.125, "cacheRead": 0.01 },
-    "claude-opus-5-5": { "input": 4, "output": 20, "cacheWrite": 5, "cacheRead": 0.2 }
+    "claude-opus-5-5": { "input": 4, "output": 20, "cacheWrite": 5, "cacheRead": 0.2 },
+    "claude-opus-4-8": { "input": 5, "output": 25, "cacheWrite": 6.25, "cacheRead": 0.5 }
   }
 }

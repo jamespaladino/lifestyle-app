@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBudget } from '../server/budget.ts'
 import { createCompanion, type Middleware } from '../server/companion.ts'
-import { costOf, worstCaseCost } from '../server/pricing.ts'
+import { costOf, tiers, worstCaseCost, worstCaseFor } from '../server/pricing.ts'
 import { mockProvider, type ChatProvider } from '../server/providers.ts'
 import { contextBlock, recentTurns } from '../src/ai/prompt.ts'
 import type { ChatEvent, ChatRequest } from '../src/ai/types.ts'
@@ -118,6 +118,30 @@ describe('companion server', () => {
     expect(second.status).toBe(402)
     expect((await second.json()).error).toContain('budget')
   })
+
+  it('sends Deep to its model with a fallback, and prices a declined attempt and the fallback each at its own rates', async () => {
+    let seen: { model: string; fallback?: string; system: string } | undefined
+    const declinedThenFallback: ChatProvider = {
+      name: 'test',
+      async stream(providerRequest, onText) {
+        seen = providerRequest
+        onText('An answer.')
+        return { model: 'claude-opus-4-8', inputTokens: 2000, outputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, parts: [
+          { model: 'claude-opus-5-5', inputTokens: 1000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+          { model: 'claude-opus-4-8', inputTokens: 1000, outputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        ] }
+      },
+    }
+    const budget = createBudget({ file: join(dir, 'ai-ledger.json'), limitUsd: 5 })
+    const url = await serve(createCompanion({ env: {}, provider: declinedThenFallback, budget }))
+    const deep = { ...request, tier: 'deep', angle: 'Read it as an actor', library: [{ title: 'Meditations', authors: ['Marcus Aurelius'], status: 'read', rating: 5 }] }
+    const done = (await events(await post(url + '/chat', deep))).at(-1)
+    expect(seen).toMatchObject({ model: 'claude-opus-5-5', fallback: 'claude-opus-4-8' })
+    expect(seen?.system).toContain('Read it as an actor')
+    expect(seen?.system).toContain('Meditations by Marcus Aurelius (rated 5/5)')
+    // 1,000 input tokens at Opus 5.5's $4, then 1,000 in at $5 and 1,000 out at $25 on Opus 4.8.
+    expect(done).toMatchObject({ type: 'done', tier: 'deep', usage: { costUsd: 0.034 } })
+  })
 })
 
 describe('budget', () => {
@@ -137,6 +161,10 @@ describe('pricing', () => {
   it('reserves at least the full output allowance', () => {
     expect(worstCaseCost('claude-haiku-5-5', 0, 1500)).toBeCloseTo(0.00075)
     expect(() => worstCaseCost('unknown-model', 0, 1)).toThrow('pricing.json')
+  })
+  it('reserves for both the model and its fallback, since both may run', () => {
+    expect(worstCaseFor(tiers.deep, tiers.deep.model, 0)).toBeCloseTo(4000 * 20 / 1e6 + 4000 * 25 / 1e6)
+    expect(worstCaseFor(tiers.standard, tiers.standard.model, 0)).toBeCloseTo(worstCaseCost(tiers.standard.model, 0, tiers.standard.maxOutputTokens))
   })
 })
 

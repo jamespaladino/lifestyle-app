@@ -16,6 +16,8 @@ export type BookContext = {
   publicationYear?: number
   description?: string
 }
+// Another book in the reader's library, sent only when they turn on library context.
+export type LibraryBook = { title: string; authors: string[]; status: 'read' | 'reading'; rating?: number }
 export type ChatTurn = { role: 'user' | 'assistant'; content: string }
 
 export type ChatRequest = {
@@ -25,6 +27,10 @@ export type ChatRequest = {
   conversationId?: string
   book: BookContext
   context: ContextItem[]
+  // The reader's own instruction for this book, when they have one and it is turned on for this conversation.
+  angle?: string
+  // Other books the reader has read or is reading, when library context is turned on.
+  library?: LibraryBook[]
   // The most recent turns only; the full thread stays in the Notebook. The last turn is the reader's question.
   messages: ChatTurn[]
 }
