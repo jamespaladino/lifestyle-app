@@ -209,7 +209,7 @@
 .detail-page { max-width: 1000px; }
 .back-button { margin: 0 0 1.35rem -.55rem; }
 .detail-layout {
-  --detail-section-gap: 1.6rem;
+  --detail-section-gap: 2.5rem;
   display: grid;
   grid-template-columns: minmax(130px, 230px) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
@@ -230,7 +230,7 @@
 .book-description-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .book-description .book-description-toggle { min-height: 34px; margin: .15rem 0 0 -.4rem; padding-inline: .4rem; color: var(--primary); }
 .detail-header p { margin-top: .6rem; }
-.detail-header .detail-reading { margin-top: 1.2rem; max-width: 30rem; }
+.detail-header .detail-reading { margin-top: 1.75rem; max-width: 30rem; }
 .detail-metadata { margin-top: 1.15rem; display: grid; gap: 1.15rem; }
 .detail-metadata dl { display: grid; gap: .38rem; font-size: .9rem; overflow-wrap: anywhere; }
 .detail-metadata dl div { display: grid; grid-template-columns: 4.25rem 1fr; gap: .4rem; }
