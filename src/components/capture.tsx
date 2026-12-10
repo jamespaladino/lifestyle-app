@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
 import { Cover, FormField, Modal, usePhone } from './common'
 import { cn } from '@/lib/utils'
-import { BookOpen, Camera, ChevronDown, File, Highlighter, NotebookPen, PenLine, XIcon } from 'lucide-react'
+import { BookOpen, ChevronDown, File, Highlighter, Images, NotebookPen, PenLine, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -258,6 +258,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     : reading ? (progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…') + ' ' + Math.round(progress.progress * 100) + '%'
     : ''
   const hasPhoto = Boolean(photo || savedAssetId)
+  const showCapture = isHighlight && !hasPhoto && !opening
   const canSave = Boolean(bookId) && (isHighlight ? !reading && Boolean(text.trim()) : Boolean(noteText.trim()))
   // Adding is headed by the book alone; editing says what is being edited, with the book below.
   const title = editing ? 'Edit ' + type : book?.book.title ?? 'Choose a book'
@@ -290,8 +291,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         onChange={event => setText(event.target.value)} />
       : <Textarea aria-label="Note" rows={9} className="max-h-[50dvh] min-h-40" value={noteText} maxLength={notebookLimits.text}
         placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
-      {isHighlight && !hasPhoto && !opening && <Button variant="outline" className="w-full" disabled={busy}
-        onClick={() => pickerRef.current?.click()}><Camera /> Capture</Button>}
       {isHighlight && (hasPhoto || opening) && <div className="flex items-center gap-3">
         <div className="relative shrink-0">
           {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
@@ -316,7 +315,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       </div>}
       {isHighlight && shown.has('note') && <FormField label="Note">{id => <Textarea id={id} rows={3} value={note} autoFocus={revealed === 'note'}
         maxLength={notebookLimits.text} onChange={event => setNote(event.target.value)} />}</FormField>}
-      {hidden.length > 0 && <div className="flex flex-wrap gap-2">
+      {(hidden.length > 0 || showCapture) && <div className="flex flex-wrap gap-2">
+        {showCapture && <Button variant="outline" size="sm" disabled={busy} onClick={() => pickerRef.current?.click()}><Images /> Capture</Button>}
         {hidden.map(field => {
           const Icon = optionalIcons[field]
           return <Button key={field} variant="outline" size="sm" disabled={busy} onClick={() => reveal(field)}><Icon /> {optionalLabels[field]}</Button>
