@@ -252,7 +252,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const title = editing ? 'Edit ' + type : 'Add to Notebook'
   const description = chooseBook && !editing ? 'Choose a book from your library.' : book?.book.title
   const cancel = () => { if (!busy) close() }
-  const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save {type}</Button>
+  const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save</Button>
   const form = <>
     <form id={formId} className={cn('grid gap-5 rounded-lg', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
       onSubmit={event => void submit(event)}
@@ -307,7 +307,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   </>
   if (pageRoot) return createPortal(<section className="grid gap-5" aria-labelledby={formId + '-title'}>
     <div className="sticky top-0 z-10 -mx-4 -mt-[max(1.65rem,env(safe-area-inset-top))] flex items-center gap-2 border-b bg-background px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
-      <Button variant="ghost" className="-ml-2" disabled={busy} onClick={cancel}>Cancel</Button>
+      <Button variant="ghost" size="icon" className="-ml-2" aria-label="Close" disabled={busy} onClick={cancel}><XIcon /></Button>
       <span className="ml-auto">{save}</span>
     </div>
     <header className="grid gap-1">
