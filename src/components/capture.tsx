@@ -249,8 +249,9 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     : ''
   const hasPhoto = Boolean(photo || savedAssetId)
   const canSave = Boolean(bookId) && (isHighlight ? !reading && Boolean(text.trim()) : Boolean(noteText.trim()))
-  const title = editing ? 'Edit ' + type : 'Add to Notebook'
-  const description = chooseBook && !editing ? 'Choose a book from your library.' : book?.book.title
+  // Adding is headed by the book alone; editing says what is being edited, with the book below.
+  const title = editing ? 'Edit ' + type : book?.book.title ?? 'Choose a book'
+  const description = editing ? book?.book.title : undefined
   const cancel = () => { if (!busy) close() }
   const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save</Button>
   const form = <>
