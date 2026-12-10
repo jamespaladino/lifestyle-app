@@ -15,6 +15,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { EntryDialog } from './capture'
+import { ConversationView, type ConversationStart } from './conversation'
 import { BlankState, ConfirmDelete, Menu } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
@@ -47,9 +48,8 @@ export function passageQuote(passage: Passage, title?: string) {
   return passage.correctedText + (title || ref ? '\n— ' + [title, ref].filter(Boolean).join(', ') : '')
 }
 
-export function NotebookView({ notebook, entry, library, match, revision = 0, openConversation, askAbout, children }: {
+export function NotebookView({ notebook, entry, library, match, revision = 0, children }: {
   notebook: NotebookRepository; match?: NotebookMatch; revision?: number; children?: ReactNode
-  openConversation?: (entry: NotebookEntry) => void; askAbout?: (entry: NotebookEntry) => void
 } & ({ entry: Entry; library?: never } | { library: Entry[]; entry?: never })) {
   const bookId = entry?.id
   const books = useMemo(() => new Map(library?.map(item => [item.id, item.book.title])), [library])
@@ -64,6 +64,16 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
   const [deleting, setDeleting] = useState<NotebookEntry | null>(null)
   const [busy, setBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [talking, setTalking] = useState<{ book: Entry; conversationId?: string; start?: ConversationStart } | null>(null)
+  const bookFor = (id: string) => entry ?? library?.find(item => item.id === id)
+
+  function talk(item: NotebookEntry) {
+    const book = bookFor(item.bookId)
+    if (!book) return
+    if (item.type === 'conversation') setTalking({ book, conversationId: item.conversationId })
+    // A highlight brings its passage and the reader's note on it; a note brings itself.
+    else setTalking({ book, start: { passageIds: item.passageIds, contextEntryIds: item.content.trim() ? [item.id] : [] } })
+  }
 
   function added(next: NotebookEntry, passage?: Passage) {
     if (passage) setPassages(current => new Map(current).set(passage.id, passage))
@@ -135,8 +145,8 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
       {visible.map(item => <EntryCard key={item.id} item={item} passages={passages} bookTitle={books.get(item.bookId)}
         term={match?.id === item.id ? match.term : highlightTerm}
         edit={() => setEditing(item)} remove={() => { setDeleteError(''); setDeleting(item) }}
-        open={openConversation && item.type === 'conversation' ? () => openConversation(item) : undefined}
-        ask={askAbout && item.type !== 'conversation' ? () => askAbout(item) : undefined} />)}
+        open={item.type === 'conversation' && item.conversationId ? () => talk(item) : undefined}
+        ask={item.type !== 'conversation' ? () => talk(item) : undefined} />)}
       {legacyVisible.map(item => <li key={'legacy:' + item.id}><Card className="py-4"><CardContent className="grid gap-2">
         <BookLink id={item.id} title={item.book.title} />
         <EntryLabel type="note" />
@@ -149,6 +159,8 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
     {editing && <EntryDialog notebook={notebook} entries={library ?? (entry ? [entry] : [])} editing={editing}
       passage={editing.passageIds[0] ? passages.get(editing.passageIds[0]) : undefined}
       close={() => setEditing(null)} saved={replace} />}
+    {talking && <ConversationView notebook={notebook} book={talking.book} conversationId={talking.conversationId} start={talking.start}
+      close={() => setTalking(null)} changed={() => void load()} />}
     {deleting && <ConfirmDelete title={`Delete ${deletingLabel}?`}
       description={deleting.type === 'conversation' ? 'This conversation and its messages will be deleted. Passages saved elsewhere in the Notebook are kept.'
         : `This ${deletingLabel} will be deleted from the Notebook.`}

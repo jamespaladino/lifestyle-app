@@ -1,6 +1,6 @@
 // Folio compositions built from the shadcn/ui components in ./ui.
 import { BookOpen, Star } from 'lucide-react'
-import { useEffect, useId, useState, type ComponentProps, type FocusEventHandler, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type FocusEventHandler, type ReactNode } from 'react'
 import type { Metadata } from '@/library'
 import { cn } from '@/lib/utils'
 import {
@@ -48,6 +48,54 @@ export function useVisibleArea(active: boolean) {
     return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update) }
   }, [active])
   return area
+}
+
+// On phones, a full-screen form shows as a page in the main content rather than a drawer, so typing works as on any
+// page. Returns where to render it (null on larger screens) and the area above the keyboard. While it is open the
+// rest of the page is hidden, and the phone's back gesture closes it instead of leaving the screen underneath.
+export function usePhonePage(close: () => void) {
+  const phone = usePhone()
+  const root = phone && typeof document !== 'undefined' ? document.getElementById('entry-page-root') : null
+  const visible = useVisibleArea(Boolean(root))
+  const closeRef = useRef(close)
+  closeRef.current = close
+  useEffect(() => {
+    if (!root) return
+    const scrolled = window.scrollY
+    document.body.dataset.entryPage = ''
+    window.scrollTo(0, 0)
+    // Again once the page underneath is hidden, so the page starts at its top.
+    const frame = requestAnimationFrame(() => window.scrollTo(0, 0))
+    history.pushState({ folioEntryPage: true }, '')
+    const back = () => closeRef.current()
+    window.addEventListener('popstate', back)
+    return () => {
+      window.removeEventListener('popstate', back)
+      cancelAnimationFrame(frame)
+      delete document.body.dataset.entryPage
+      // Back on the page underneath, where the reader left it: after the history step, which may restore scroll itself.
+      const restore = () => requestAnimationFrame(() => window.scrollTo(0, scrolled))
+      if (history.state?.folioEntryPage) {
+        window.addEventListener('popstate', restore, { once: true })
+        history.back()
+      } else restore()
+    }
+  }, [root])
+  return { root, visible }
+}
+
+// The height of an element as it changes, such as a bar floating over a phone page.
+export function useHeight(fallback: number) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState(fallback)
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const observer = new ResizeObserver(() => setHeight(element.offsetHeight))
+    observer.observe(element)
+    return () => observer.disconnect()
+  })
+  return [ref, height] as const
 }
 
 // With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`

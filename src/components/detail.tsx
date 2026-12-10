@@ -1,4 +1,4 @@
-import { ArrowLeft, MoreHorizontal, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, MessagesSquare, MoreHorizontal, Plus, Star, Trash2 } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { changeStatus, readingFields, statuses, type Entry, type Reading, type Status } from '../library'
@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { legacyNoteId, type NotebookMatch } from '@/highlights'
 import type { NotebookRepository } from '@/notebook'
 import { NotebookText, NotebookView } from './notebook'
+import { ConversationView } from './conversation'
 import { EntryDialog } from './capture'
 import { statusIcons } from './status-icons'
 import { Cover, FormField, Menu, MenuSub, Popover } from './common'
@@ -26,6 +27,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
   const [tab, setTab] = useState('notebook')
   useEffect(() => { if (notebookMatch) setTab('notebook') }, [notebookMatch])
   const [adding, setAdding] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [notebookVersion, setNotebookVersion] = useState(0)
   const [readingDraft, setReadingDraft] = useState<Partial<Reading>>({})
   const [readingSave, setReadingSave] = useState('')
@@ -106,6 +108,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
     <div className="detail-top-bar">
       <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Library</Button>
       <div className="detail-title-actions">
+        <Button variant="outline" onClick={() => setAsking(true)}><MessagesSquare /> Ask</Button>
         <Button onClick={() => setAdding(true)}><Plus /> Add</Button>
         <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
           <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
@@ -211,6 +214,8 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         setTab('notebook')
         toast.success(item.type === 'note' ? 'Note saved' : 'Highlight saved')
       }} />}
+    {asking && <ConversationView notebook={notebook} book={entry} close={() => setAsking(false)}
+      changed={() => setNotebookVersion(version => version + 1)} />}
   </div>
 }
 

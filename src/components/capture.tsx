@@ -17,7 +17,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
-import { Cover, FormField, Modal, usePhone, useVisibleArea } from './common'
+import { Cover, FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { cn } from '@/lib/utils'
 import { BookOpen, ChevronDown, File, Highlighter, NotebookPen, PenLine, ScanText, XIcon } from 'lucide-react'
 
@@ -101,45 +101,10 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const reading = progress !== null
   const locked = busy || opening
 
-  // On phones the form is a page in the main content rather than a drawer, so typing works like any page.
+  // On phones the form is a page in the main content rather than a drawer, with its button bar floating above it.
   const phone = usePhone()
-  const pageRoot = phone && typeof document !== 'undefined' ? document.getElementById('entry-page-root') : null
-  const visible = useVisibleArea(Boolean(pageRoot))
-  // On phones the bar floats over the page, so the form keeps room for it at the bottom.
-  const barRef = useRef<HTMLDivElement>(null)
-  const [barHeight, setBarHeight] = useState(128)
-  useEffect(() => {
-    const bar = barRef.current
-    if (!bar) return
-    const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight))
-    observer.observe(bar)
-    return () => observer.disconnect()
-  }, [pageRoot])
-  const closeRef = useRef(close)
-  closeRef.current = close
-  // As a page, the phone's back gesture closes the form instead of leaving the book.
-  useEffect(() => {
-    if (!pageRoot) return
-    const scrolled = window.scrollY
-    document.body.dataset.entryPage = ''
-    window.scrollTo(0, 0)
-    // Again once the page underneath is hidden, so the form starts at its top.
-    const frame = requestAnimationFrame(() => window.scrollTo(0, 0))
-    history.pushState({ folioEntryPage: true }, '')
-    const back = () => closeRef.current()
-    window.addEventListener('popstate', back)
-    return () => {
-      window.removeEventListener('popstate', back)
-      cancelAnimationFrame(frame)
-      delete document.body.dataset.entryPage
-      // Back on the page underneath, where the reader left it: after the history step, which may restore scroll itself.
-      const restore = () => requestAnimationFrame(() => window.scrollTo(0, scrolled))
-      if (history.state?.folioEntryPage) {
-        window.addEventListener('popstate', restore, { once: true })
-        history.back()
-      } else restore()
-    }
-  }, [pageRoot])
+  const { root: pageRoot, visible } = usePhonePage(close)
+  const [barRef, barHeight] = useHeight(128)
 
   async function openPhoto({ file, method }: PhotoSource) {
     setOpening(true); setError('')

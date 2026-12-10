@@ -50,10 +50,32 @@ Text is read on the device with [Tesseract.js](https://github.com/naptha/tessera
 
 To open the dev server on a phone, run `npm run dev -- --host` and open the printed Network address on the same Wi-Fi network. The phone reaches it over plain HTTP, so copying to the clipboard is unavailable there.
 
+## Reading companion
+
+Ask questions about a book, or about a highlight or note in its Notebook, and keep the conversation in the Notebook. **Ask** on a book's page starts a conversation about the book; **Ask about this** in a highlight's or note's menu starts one with that passage or note attached; **Continue** reopens a saved conversation.
+
+**Setup.** Copy `.env.example` to `.env.local` and set:
+
+- `ANTHROPIC_API_KEY`: a key from the [Anthropic Console](https://console.anthropic.com). It stays on the server and never reaches the browser.
+- `FOLIO_ACCESS_TOKEN`: any long random string. Other devices, such as your phone, enter it once; this computer never needs it.
+- `FOLIO_MONTHLY_BUDGET_USD`: the most the companion may spend in a calendar month (default 5).
+- `FOLIO_AI_PROVIDER=mock`: optional, for free canned answers while trying things out.
+
+Restart `npm run dev` (or `npm run build && npm run preview`) after changing them. The companion runs inside the Vite dev and preview servers at `/api/companion`; a static deployment has no companion.
+
+**Models.** Answers use the Standard tier, Claude Haiku 5.5 at low effort with up to 1,500 output tokens. Models, limits and prices are set in `server/pricing.json`. At $0.10 per million input tokens and $0.50 per million output tokens, a typical question with a passage costs well under a tenth of a cent.
+
+**Spending limit.** Before each request the server reserves its worst possible cost (every input character counted as a token, plus the full output allowance) and refuses the request if that would exceed the month's budget. When the answer finishes, the reservation is replaced by the cost from the token counts Anthropic reports. A stopped or failed request that had started is counted at its worst case. Totals are kept in `.folio/ai-ledger.json`, which is not committed. These are Folio's estimates, not your Anthropic invoice; also set a spend limit in the Anthropic Console as a second safeguard.
+
+**What is sent.** Each question sends the book's title, authors, year and publisher description, the attached passages and notes, and the most recent part of the conversation (up to 16 turns or about 16,000 characters). The whole conversation stays in the Notebook. Photos are never sent. Nothing is sent until you ask a question.
+
+**Security limits of this prototype.** There are no user accounts on the companion server. Requests from this computer are always allowed; other devices need the access code, which the server remembers in an HttpOnly cookie. Requests from other websites are refused. The phone reaches the dev server over plain HTTP, so the code and conversations cross your Wi-Fi unencrypted: use it only on a network you trust, and never expose the server to the internet.
+
 ## Code map
 
 - `src/library.ts` defines library records, status transitions, duplicate detection, search, filtering, and sorting.
 - `src/store.ts` handles persistence through a common interface for Supabase and demo storage.
+- `server/` holds the reading companion server: the endpoint (`companion.ts`), the AI providers (`providers.ts`), prices and models (`pricing.json`) and the spending ledger (`budget.ts`). `src/ai/` holds the prompt and the browser client.
 - `src/capture/` holds image handling (`image.ts`: rotate, crop, compress, prepare for reading) and on-device text reading (`ocr.ts`).
 - `src/notebook/` holds the Notebook data layer: `repository.ts` defines the interface, `supabase.ts` syncs signed-in accounts (tables plus the `notebook-assets` bucket), and `local.ts` stores the demo Notebook in IndexedDB.
 - `src/open-library.ts` handles external lookup and bounded in-memory caches.
