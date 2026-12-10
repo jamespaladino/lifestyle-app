@@ -65,7 +65,7 @@ Restart `npm run dev` (or `npm run build && npm run preview`) after changing the
 
 **Models.** Answers use the Standard tier: Claude Haiku 5.5 at low effort, up to 1,500 output tokens. At $0.10 per million input tokens and $0.50 per million output tokens, a typical question with a passage costs well under a tenth of a cent. Models, limits and prices are set in `server/pricing.json`.
 
-**Context.** The **Context** button in the question box opens a sheet with two optional extras: a reading angle for the book (what you want to explore in it; saved per book, with a switch to turn it off), and **Compare with other books I've read**, which sends the titles and authors (and ratings) of up to 60 books you're reading or have read. Both are off until you set them.
+**Context.** The **Context** button in the question box opens a sheet with two optional extras: a reading angle for the book (what you want to explore in it; saved per book and used whenever it has text; clear it to stop), and **Compare with other books I've read**, which sends the titles and authors (and ratings) of up to 60 books you're reading or have read. Both are off until you set them.
 
 **Spending limit.** Before each request the server reserves its worst possible cost (every input character counted as a token, plus the full output allowance) and refuses the request if that would exceed the month's budget. When the answer finishes, the reservation is replaced by the cost from the token counts Anthropic reports. A stopped or failed request that had started is counted at its worst case. Totals are kept in `.folio/ai-ledger.json`, which is not committed. These are Folio's estimates, not your Anthropic invoice; also set a spend limit in the Anthropic Console as a second safeguard.
 

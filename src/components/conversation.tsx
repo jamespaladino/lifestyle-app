@@ -123,11 +123,11 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   // Saves the choices made in the Context sheet: the book's reading angle and library context.
   async function applyContext(next: ContextChoice) {
     const text = next.angleText.trim()
-    if (text !== (angle?.text ?? '') || next.angleEnabled !== (angle?.enabled ?? false))
-      setAngle(await notebook.saveReadingAngle({ bookId: book.id, text, enabled: next.angleEnabled }))
+    if (text !== (angle?.text ?? '') || (text && !angle?.enabled))
+      setAngle(await notebook.saveReadingAngle({ bookId: book.id, text, enabled: Boolean(text) }))
     setLibraryOn(next.libraryOn)
     if (conversation) setConversation(await notebook.updateConversation(conversation.id, {
-      libraryContextEnabled: next.libraryOn, readingAngleEnabled: Boolean(next.angleEnabled && text),
+      libraryContextEnabled: next.libraryOn, readingAngleEnabled: Boolean(text),
     }))
   }
 
@@ -332,7 +332,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   const title = conversation?.title ?? 'Ask about ' + book.book.title
   const ready = status?.available && !status.locked
-  const angleInUse = Boolean(angle?.enabled && angle.text.trim())
+  const angleInUse = Boolean(angle?.text.trim())
   const contextCount = (angleInUse ? 1 : 0) + (libraryOn ? 1 : 0)
   const pending = passages.filter(passage => !inMessages.has(passage.id))
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
@@ -426,7 +426,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   // The bottom space sits outside the scrolling area, so no text shows below the box. It matches the side padding:
   // 16px on phones (or the home bar's inset), 24px in the drawer, whose body padding the negative margins replace.
   const contextSheet = contextOpen && <ContextSheet close={() => setContextOpen(false)} apply={applyContext}
-    initial={{ angleText: angle?.text ?? '', angleEnabled: angle?.enabled ?? true, libraryOn }} />
+    initial={{ angleText: angle?.text ?? '', libraryOn }} />
   const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6 pb-6')}
     style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -544,7 +544,7 @@ function libraryBooks(library: Entry[], bookId: string): LibraryBook[] {
       ...(item.rating && { rating: item.rating }) }))
 }
 
-type ContextChoice = { angleText: string; angleEnabled: boolean; libraryOn: boolean }
+type ContextChoice = { angleText: string; libraryOn: boolean }
 
 // What goes with each question besides the conversation: the book's reading angle and, optionally, the titles of other
 // books the reader has read. Nothing here is sent until the next question.
@@ -571,11 +571,6 @@ function ContextSheet({ initial, close, apply }: {
         <Textarea id="reading-angle" value={choice.angleText} maxLength={600} className="min-h-20"
           placeholder="What you want to explore in this book, such as how to apply it to daily life."
           onChange={event => change({ angleText: event.target.value })} />
-        <FieldDescription>Saved for this book.</FieldDescription>
-      </Field>
-      <Field orientation="horizontal">
-        <Switch id="angle-on" checked={choice.angleEnabled} onCheckedChange={angleEnabled => change({ angleEnabled })} />
-        <FieldLabel htmlFor="angle-on" className="font-normal">Use the reading angle in answers</FieldLabel>
       </Field>
       <Field orientation="horizontal">
         <Switch id="library-on" checked={choice.libraryOn} onCheckedChange={libraryOn => change({ libraryOn })} />
