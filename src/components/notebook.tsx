@@ -7,14 +7,13 @@ import type { Entry } from '@/library'
 import type { NotebookMatch } from '@/highlights'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle, matchesTerm } from '@/notebook/repository'
-import { type EntryType, type HighlightColor, type NotebookEntry, type Passage } from '@/notebook/types'
-import { cn } from '@/lib/utils'
+import { type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader } from '@/components/ui/card'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
-import { colorSwatch, EntryDialog } from './capture'
+import { EntryDialog } from './capture'
 import { ConversationView, type ConversationStart } from './conversation-loader'
 import { BlankState, ConfirmDelete, Menu } from './common'
 
@@ -164,14 +163,10 @@ function BookLink({ id, title }: { id: string; title: string }) {
   return <a className="inline-block font-medium wrap-anywhere hover:underline" href={'#book/' + id}>{title}</a>
 }
 
-function EntryLabel({ type, color, children }: { type: EntryType; color?: HighlightColor; children?: ReactNode }) {
+function EntryLabel({ type, children }: { type: EntryType; children?: ReactNode }) {
   const { label, Icon } = entryLabels[type]
-  // The icon alone says the type; screen readers still hear its name. A highlight's icon sits on its colour.
-  return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-    {type === 'conversation' ? <Icon className="size-3.5" aria-hidden="true" />
-      : <span className={cn('flex size-5 items-center justify-center rounded-sm text-foreground', colorSwatch[color ?? 'yellow'])} aria-hidden="true">
-        <Icon className="size-3.5" /></span>}
-    <span className="sr-only">{label}</span>{children}</span>
+  // The icon alone says the type; screen readers still hear its name.
+  return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon className="size-3.5" aria-hidden="true" /><span className="sr-only">{label}</span>{children}</span>
 }
 
 function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }: {
@@ -191,7 +186,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
   return <li><Card className="gap-2 bg-transparent">
     <CardHeader className="items-center">
       <div className="flex min-w-0 items-center gap-2">
-        <EntryLabel type={item.type} color={item.color} />
+        <EntryLabel type={item.type} />
         {bookTitle && <BookLink id={item.bookId} title={bookTitle} />}
       </div>
       <CardAction>
@@ -210,9 +205,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
           <NotebookText text={item.title} term={term} /></button>
         : <h3 className="font-serif text-lg leading-snug wrap-anywhere"><NotebookText text={item.title} term={term} /></h3>)}
       {passage && <blockquote className="preserve-lines min-w-0 font-serif text-[1.05rem] leading-relaxed">
-        {/* Marked like a highlighter: the colour runs behind each line of the passage. */}
-        <span className={cn('rounded-sm px-0.5 box-decoration-clone', colorSwatch[item.color ?? 'yellow'])}>
-          <NotebookText text={passage.correctedText} term={term} /></span>
+        <NotebookText text={passage.correctedText} term={term} />
       </blockquote>}
       {item.content && <p className="preserve-lines text-sm"><NotebookText text={item.content} term={term} /></p>}
       <time dateTime={item.createdAt} className="text-xs text-muted-foreground">{date}</time>

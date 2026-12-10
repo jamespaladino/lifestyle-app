@@ -1,12 +1,12 @@
 // The one dialog for adding and editing Notebook highlights. A highlight quotes a passage, captured from a photo
 // (taken, chosen, dropped or pasted, its text read on the device) or pasted or typed, and can carry the reader's
-// note and a colour. With no passage it is saved as the reader's note alone.
+// note. With no passage it is saved as the reader's note alone.
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Entry } from '@/library'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle } from '@/notebook/repository'
-import { highlightColors, notebookLimits, type CaptureMethod, type HighlightColor, type NotebookEntry, type Passage } from '@/notebook/types'
+import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } from '@/notebook/types'
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -15,10 +15,9 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
-import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
-import { Cover, FormField, Menu, Modal, useHeight, usePhone, usePhonePage } from './common'
+import { Cover, FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { cn } from '@/lib/utils'
 import { BookOpen, ChevronDown, File, PenLine, ScanText, XIcon } from 'lucide-react'
 
@@ -40,11 +39,6 @@ export function PhotoInput({ inputRef, choose }: {
   }} />
 }
 
-export const colorLabels: Record<HighlightColor, string> = { yellow: 'Yellow', green: 'Green', blue: 'Blue', pink: 'Pink', purple: 'Purple' }
-// The swatch for a highlight colour; unset is yellow.
-export const colorSwatch: Record<HighlightColor, string> = {
-  yellow: 'bg-highlight-yellow', green: 'bg-highlight-green', blue: 'bg-highlight-blue', pink: 'bg-highlight-pink', purple: 'bg-highlight-purple',
-}
 type Detail = 'page' | 'chapter'
 // Page and chapter take whole numbers only; anything else typed or pasted is dropped.
 const digitsOnly = (value: string) => value.replace(/\D/g, '')
@@ -79,8 +73,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   textRef.current = text
   const [textMethod, setTextMethod] = useState<'manual' | 'paste-text'>('manual')
   const [note, setNote] = useState(editing?.content ?? '')
-  // Chosen by the reader; unset shows as yellow and isn't sent.
-  const [color, setColor] = useState<HighlightColor | undefined>(editing?.color)
   const located = passage ?? editing
   const [page, setPage] = useState(located?.pageNumber ? String(located.pageNumber) : '')
   const [chapter, setChapter] = useState(located?.chapter ?? '')
@@ -202,13 +194,12 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     const place = { pageNumber: page.trim() ? Number(page) : undefined, chapter: chapter.trim() || undefined }
     // A title the reader set is kept; a generated one follows the text.
     const title = (content: string) => editing && !isDerivedTitle(editing, passage) ? editing.title : deriveTitle(content)
-    const chosen = color ? { color } : {}
     let assetId: string | undefined
     try {
       // With no passage, the highlight is the reader's note alone, and the page and chapter sit on it.
       if (!text.trim()) {
-        saved(editing ? await notebook.updateEntry(editing.id, { type: 'note', passageIds: [], content: note, ...place, ...chosen, title: title(note) })
-          : await notebook.createEntry({ bookId, type: 'note', content: note, ...place, ...chosen }))
+        saved(editing ? await notebook.updateEntry(editing.id, { type: 'note', passageIds: [], content: note, ...place, title: title(note) })
+          : await notebook.createEntry({ bookId, type: 'note', content: note, ...place }))
         close()
         return
       }
@@ -222,15 +213,15 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         const nextPassage = await notebook.updatePassage(passage.id, { correctedText: text, ...place, ...recognition,
           ...(photo ? { assetId } : !savedAssetId && passage.assetId ? { assetId: undefined } : {}) })
         assetId = undefined
-        saved(await notebook.updateEntry(editing.id, { content: note, ...chosen, title: title(text) }), nextPassage)
+        saved(await notebook.updateEntry(editing.id, { content: note, title: title(text) }), nextPassage)
       } else {
         const created = await notebook.createPassage({ bookId, correctedText: text, captureMethod: photo ? photo.method : textMethod,
           assetId, ...place, ...recognition })
         assetId = undefined
         // A note given a passage becomes a highlight quoting it; the page and chapter move to the passage.
-        saved(editing ? await notebook.updateEntry(editing.id, { type: 'highlight', passageIds: [created.id], content: note, ...chosen,
+        saved(editing ? await notebook.updateEntry(editing.id, { type: 'highlight', passageIds: [created.id], content: note,
           pageNumber: undefined, chapter: undefined, title: title(text) })
-          : await notebook.createEntry({ bookId, type: 'highlight', content: note, passageIds: [created.id], ...chosen }), created)
+          : await notebook.createEntry({ bookId, type: 'highlight', content: note, passageIds: [created.id] }), created)
       }
       close()
     } catch (cause) {
@@ -308,14 +299,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       {detailButton('chapter', BookOpen, chapter.trim() ? 'Chapter ' + chapter.trim() : 'Chapter')}
       {!noteShown && <Button variant="outline" size="sm" className="shrink-0" disabled={busy}
         onClick={() => { setNoteShown(true); setFocusNote(true) }}><PenLine /> Note</Button>}
-      <Menu label="Highlight colour" size="sm" triggerClassName="shrink-0" disabled={busy} align="start" trigger={<>
-        <span aria-hidden="true" className={cn('size-3 rounded-full ring-1 ring-foreground/15', colorSwatch[color ?? 'yellow'])} /> Color</>}>
-        <DropdownMenuRadioGroup value={color ?? 'yellow'} onValueChange={value => setColor(value as HighlightColor)}>
-          {highlightColors.map(value => <DropdownMenuRadioItem key={value} value={value}>
-            <span aria-hidden="true" className={cn('size-3 rounded-full ring-1 ring-foreground/15', colorSwatch[value])} /> {colorLabels[value]}
-          </DropdownMenuRadioItem>)}
-        </DropdownMenuRadioGroup>
-      </Menu>
     </div>
   </div>
   // The text fills the form without a border; on phones the button bar floats above the keyboard.

@@ -30,9 +30,7 @@ export type Passage = {
 
 export type EntryType = 'conversation' | 'highlight' | 'note'
 
-// Highlights are shown as one kind of entry: 'highlight' quotes a passage, 'note' is the reader's words alone.
-export const highlightColors = ['yellow', 'green', 'blue', 'pink', 'purple'] as const
-export type HighlightColor = typeof highlightColors[number]
+// Both show as a highlight: 'highlight' quotes a passage, 'note' is the reader's words alone.
 
 export type NotebookEntry = {
   id: string
@@ -46,8 +44,6 @@ export type NotebookEntry = {
   // Notes can point at a page without quoting a passage.
   pageNumber?: number
   chapter?: string
-  // Highlights only; unset shows as yellow.
-  color?: HighlightColor
   createdAt: string
   updatedAt: string
 }

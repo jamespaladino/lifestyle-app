@@ -21,14 +21,11 @@ export const rows = {
     id: row.id as string, bookId: row.user_book_id as string, type: row.type as NotebookEntry['type'], title: row.title as string,
     content: row.content as string, passageIds: (row.passage_ids as string[]) ?? [], conversationId: opt(row.conversation_id as string | null),
     pageNumber: opt(row.page_number as number | null), chapter: opt(row.chapter as string | null),
-    color: opt(row.color as NotebookEntry['color'] | null),
     createdAt: row.created_at as string, updatedAt: row.updated_at as string,
   }),
   fromEntry: (entry: NotebookEntry) => ({
     id: entry.id, user_book_id: entry.bookId, type: entry.type, title: entry.title, content: entry.content, passage_ids: entry.passageIds,
     conversation_id: entry.conversationId ?? null, page_number: entry.pageNumber ?? null, chapter: entry.chapter ?? null,
-    // Sent only once set, so entries without a colour save even before migration 005 is applied.
-    ...(entry.color && { color: entry.color }),
     created_at: entry.createdAt, updated_at: entry.updatedAt,
   }),
   passage: (row: Row): Passage => clean({
@@ -164,9 +161,9 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
       const first = input.passageIds?.[0]
       const passage = first ? check(await table('notebook_passages').select('*').eq('id', first).maybeSingle()).data as Row | null : null
       if (first && passage?.user_book_id !== input.bookId) throw new Error('That passage could not be found.')
-      const { bookId, type, title, content, passageIds, pageNumber, chapter, color } = validateEntry(input, passage?.corrected_text as string | undefined)
+      const { bookId, type, title, content, passageIds, pageNumber, chapter } = validateEntry(input, passage?.corrected_text as string | undefined)
       const time = now()
-      const entry: NotebookEntry = clean({ id: newId(), bookId, type, title, content, passageIds, pageNumber, chapter, color, createdAt: time, updatedAt: time })
+      const entry: NotebookEntry = clean({ id: newId(), bookId, type, title, content, passageIds, pageNumber, chapter, createdAt: time, updatedAt: time })
       check(await table('notebook_entries').insert({ ...rows.fromEntry(entry), user_id: userId }))
       return entry
     },
