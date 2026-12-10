@@ -298,17 +298,19 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     </InputGroup>
     {phone && <Button className="shrink-0" onClick={() => setOpenDetail(undefined)}>Done</Button>}
   </div>
-  // On phones page and chapter are buttons that open a small drawer with the number pad; on larger screens they are
-  // small fields right in the bar.
-  const detailButton = (detail: Detail, Icon: typeof File, label: string) => phone
-    ? <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
-    : <InputGroup key={detail} className="h-8 w-32 shrink-0">
+  // Page and chapter are buttons showing their value. On phones a button opens a small drawer with the number pad; on
+  // larger screens it turns into its field in place, and back into the button on Enter, Esc or leaving the field.
+  const detailButton = (detail: Detail, Icon: typeof File, label: string) => !phone && openDetail === detail
+    ? <InputGroup key={detail} className="h-8 w-32 shrink-0">
       <InputGroupAddon><Icon /></InputGroupAddon>
       <InputGroupInput aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} placeholder={detail === 'page' ? 'Page' : 'Chapter'}
-        type="number" inputMode="numeric" min={1} max={detail === 'page' ? notebookLimits.page : undefined} disabled={busy}
+        type="number" inputMode="numeric" min={1} max={detail === 'page' ? notebookLimits.page : undefined} autoFocus
         className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        value={detailValue(detail)} onChange={event => setDetailValue(detail)(event.target.value)} />
+        value={detailValue(detail)} onChange={event => setDetailValue(detail)(event.target.value)}
+        onBlur={() => setOpenDetail(undefined)}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpenDetail(undefined) } }} />
     </InputGroup>
+    : <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
   const detailEditor = phone && openDetail && <Modal drawer="mobile" compact title={openDetail === 'page' ? 'Page' : 'Chapter'}
     close={() => setOpenDetail(undefined)}>
     {detailField(openDetail)}
