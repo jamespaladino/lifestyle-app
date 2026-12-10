@@ -306,7 +306,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
           {status && <p className="text-sm">{status}</p>}
           {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
-          {reading && progress.stage === 'loading' && <p className="text-xs text-muted-foreground">The first time, this downloads the English reading model (about 10 MB).</p>}
         </div>
       </div>}
       {/* Page, chapter and the reader's note are optional, so each starts as a button that reveals its field. */}
