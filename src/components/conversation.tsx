@@ -304,7 +304,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   // One spacing is used at the sides, between the last message and the box, and below the box.
   const space = pageRoot ? 16 : 24
   const thread = <Conversation className="min-h-0">
-    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: composerHeight + space }}>
+    <ConversationContent className={cn('gap-6', pageRoot ? 'px-[18px] pt-4' : 'px-[26px] pt-2')} style={{ paddingBottom: composerHeight + space }}>
       {notes.map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
       </Message>)}
