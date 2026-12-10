@@ -265,7 +265,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save</Button>
   const detailValue = (detail: Detail) => detail === 'page' ? page : chapter
   const setDetailValue = (detail: Detail) => detail === 'page' ? setPage : setChapter
-  // Both are numbers, so phones show the number pad. The x clears the value; Done closes.
+  // Both are numbers, so phones show the number pad. The x clears the value; on phones Done closes the drawer.
   const detailField = (detail: Detail) => <div className="flex items-center gap-2">
     <InputGroup className="min-w-0 flex-1">
       <InputGroupInput aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} type="number" inputMode="numeric"
@@ -278,7 +278,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
           onClick={() => setDetailValue(detail)('')}><XIcon /></InputGroupButton>
       </InputGroupAddon>}
     </InputGroup>
-    <Button size={phone ? 'default' : 'sm'} className="shrink-0" onClick={() => setOpenDetail(undefined)}>Done</Button>
+    {phone && <Button className="shrink-0" onClick={() => setOpenDetail(undefined)}>Done</Button>}
   </div>
   // On phones page and chapter open a small drawer; on larger screens a popover beside the button.
   const detailButton = (detail: Detail, Icon: typeof File, label: string) => {
@@ -287,7 +287,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     if (phone) return <span key={detail} className="contents">{button}</span>
     return <Popover key={detail} open={openDetail === detail} onOpenChange={open => setOpenDetail(open ? detail : undefined)}>
       <PopoverTrigger asChild>{button}</PopoverTrigger>
-      <PopoverContent align="start" side="top" collisionPadding={8} aria-label={detail === 'page' ? 'Page' : 'Chapter'} className="w-60 p-2">
+      <PopoverContent align="start" side="top" collisionPadding={8} aria-label={detail === 'page' ? 'Page' : 'Chapter'} className="w-44 p-2">
         {detailField(detail)}
       </PopoverContent>
     </Popover>
@@ -347,11 +347,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       : <Textarea aria-label="Note" className={writing} value={noteText} maxLength={notebookLimits.text}
         placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
       {/* The reader's own note sits in a card, apart from the author's words. */}
-      {isHighlight && noteShown && <div className="rounded-lg bg-muted px-3 py-2">
-        <Textarea aria-label="Your note on this passage" autoFocus={focusNote}
-          className="min-h-14 resize-none border-0 bg-transparent px-0 py-1 text-base shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent md:text-base"
-          value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />
-      </div>}
+      {isHighlight && noteShown && <Textarea aria-label="Your note on this passage" autoFocus={focusNote} className="min-h-16"
+        value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {pageRoot ? <div className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
         style={{ bottom: visible?.below ?? 0, paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{bar}</div>
