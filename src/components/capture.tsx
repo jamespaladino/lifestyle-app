@@ -8,9 +8,6 @@ import { deriveTitle } from '@/notebook/repository'
 import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } from '@/notebook/types'
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
-import {
-  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
@@ -20,7 +17,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
-import { Cover, FormField, Modal, headingTitle, usePhone } from './common'
+import { Cover, FormField, Modal, usePhone } from './common'
 import { cn } from '@/lib/utils'
 import { BookOpen, ChevronDown, File, Highlighter, NotebookPen, PenLine, ScanText, XIcon } from 'lucide-react'
 
@@ -92,7 +89,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const [revealed, setRevealed] = useState<OptionalField>()
   const hidden = optionalFields.filter(field => !shown.has(field) && (field !== 'note' || isHighlight))
   const reveal = (field: OptionalField) => { setRevealed(field); setShown(current => new Set(current).add(field)) }
-  const [confirmingRemove, setConfirmingRemove] = useState(false)
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -189,11 +185,11 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   }, [])
 
   // Removes the photo and any text read from it, so another can be taken or chosen.
-  // Removes the photo, and with `withText` the passage too, so another photo can be scanned.
-  function removePhoto(withText: boolean) {
+  // Removes the photo, and the text read from it unless the reader has since changed that text.
+  function removePhoto() {
     reader.current?.abort()
-    if (withText) setText('')
-    setOcr(null); setPhoto(null); setSavedAssetId(undefined); setError(''); setConfirmingRemove(false)
+    setText(current => ocr && current === ocr.built ? '' : current)
+    setOcr(null); setPhoto(null); setSavedAssetId(undefined); setError('')
   }
 
   async function readText(current: Photo) {
@@ -291,7 +287,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       {chooseBook && !editing && <BookPicker entries={entries} value={bookId} disabled={locked} change={setBookId} />}
       <PhotoInput inputRef={pickerRef} choose={source => void openPhoto(source)} />
       {/* The placeholders say what each box is for; the labels stay for screen readers. */}
-      {isHighlight ? <Textarea aria-label="Passage" rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
+      {isHighlight ? <Textarea aria-label="Passage" rows={9} className="max-h-[50dvh] min-h-40 font-serif placeholder:font-sans" value={text} disabled={reading}
         maxLength={notebookLimits.text} placeholder="The author's words. Read from a photo, pasted, or typed."
         onChange={event => setText(event.target.value)} />
       : <Textarea aria-label="Note" rows={9} className="max-h-[50dvh] min-h-40" value={noteText} maxLength={notebookLimits.text}
@@ -301,7 +297,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
           {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
             : <span className="flex h-20 w-16 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
           {hasPhoto && <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" disabled={busy}
-            aria-label="Remove photo" onClick={() => { if (text.trim()) setConfirmingRemove(true); else removePhoto(false) }}><XIcon /></Button>}
+            aria-label="Remove photo" onClick={removePhoto}><XIcon /></Button>}
         </div>
         <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
           {status && <p className="text-sm">{status}</p>}
@@ -328,19 +324,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       </div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </form>
-    <AlertDialog open={confirmingRemove} onOpenChange={setConfirmingRemove}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle className={headingTitle}>Remove photo?</AlertDialogTitle>
-          <AlertDialogDescription>Keep the passage text to edit it, or remove it too to scan another page.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Button variant="outline" onClick={() => removePhoto(false)}>Remove photo only</Button>
-          <Button variant="destructive" onClick={() => removePhoto(true)}>Remove photo and text</Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   </>
   if (pageRoot) return createPortal(<section className="grid gap-5" aria-labelledby={formId + '-title'}>
     {/* Equal side columns keep the title centred between the close and save buttons. */}
