@@ -10,15 +10,16 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
-import { legacyNoteId, type HighlightStore, type NotebookMatch } from '@/highlights'
-import { AddAnnotation, NotebookPanel, NotebookText } from './highlights'
+import { legacyNoteId, type NotebookMatch } from '@/highlights'
+import type { NotebookRepository } from '@/notebook'
+import { EntryEditor, NotebookText, NotebookView } from './notebook'
 import { statusIcons } from './status-icons'
 import { Cover, FormField, Menu, MenuSub, Popover } from './common'
 
 const ratings = [1, 2, 3, 4, 5] as const
 
-export function BookDetail({ entry, back, remove, updateReading, classifiedMetadata, highlights, notebookRevision, notebookMatch }: {
-  classifiedMetadata?: Pick<ReturnType<typeof classification>, 'genres' | 'subjects' | 'weights'>; entry: Entry; highlights: HighlightStore; notebookRevision: number; notebookMatch?: NotebookMatch; back: () => void; remove: () => void; updateReading: (reading: Partial<Reading>) => Promise<void>
+export function BookDetail({ entry, back, remove, updateReading, classifiedMetadata, notebook, notebookRevision, notebookMatch }: {
+  classifiedMetadata?: Pick<ReturnType<typeof classification>, 'genres' | 'subjects' | 'weights'>; entry: Entry; notebook: NotebookRepository; notebookRevision: number; notebookMatch?: NotebookMatch; back: () => void; remove: () => void; updateReading: (reading: Partial<Reading>) => Promise<void>
 }) {
   const [tab, setTab] = useState('notebook')
   useEffect(() => { if (notebookMatch) setTab('notebook') }, [notebookMatch])
@@ -178,7 +179,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
             <TabsTrigger value="info">Book info</TabsTrigger>
           </TabsList>
           <TabsContent value="notebook">
-            <NotebookPanel key={notebookRevision + notebookVersion} entry={entry} store={highlights} match={notebookMatch}>
+            <NotebookView revision={notebookRevision + notebookVersion} entry={entry} notebook={notebook} match={notebookMatch} addEntry={() => setAdding(true)}>
               {hasLegacyNotes.current && <Card>
                 <CardContent>
                   {notebookMatch?.id === legacyNoteId
@@ -188,7 +189,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
                   <div className="notes-status" role="status">{notesState}{notesState.startsWith('Could') && <Button variant="outline" onClick={() => void saveNotes(notes, true)}>Retry</Button>}</div>
                 </CardContent>
               </Card>}
-            </NotebookPanel>
+            </NotebookView>
           </TabsContent>
           <TabsContent value="info">
             <div className="detail-metadata">
@@ -204,8 +205,8 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         </Tabs>
       </div>
     </div>
-    {adding && <AddAnnotation entries={[entry]} store={highlights} close={() => setAdding(false)}
-      added={() => {
+    {adding && <EntryEditor notebook={notebook} entries={[entry]} close={() => setAdding(false)}
+      saved={() => {
         setNotebookVersion(version => version + 1)
         setTab('notebook')
       }} />}

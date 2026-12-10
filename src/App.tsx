@@ -7,7 +7,7 @@ import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
 import { highlightStoreFrom, type NotebookMatch } from './highlights'
 import { createNotebook } from './notebook'
-import { AddAnnotation, NotebookPanel } from './components/highlights'
+import { EntryEditor, NotebookView } from './components/notebook'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
 import { statusIcons } from './components/status-icons'
 import { BulkClassify, type AppliedClassification } from './components/bulk-classification'
@@ -933,7 +933,7 @@ function Workspace({ session }: { session: Session | null }) {
             <h1>Notebook</h1>
             <Button variant="outline" disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /> Add to notebook</Button>
           </header>
-          <NotebookPanel key={notebookRevision} library={entries} store={highlightStore} />
+          <NotebookView revision={notebookRevision} library={entries} notebook={notebook} />
         </div> :
         isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile} filters={insightFilters} setFilters={setInsightFilters}
           drill={openInsightBooks} /></Suspense> :
@@ -1004,7 +1004,7 @@ function Workspace({ session }: { session: Session | null }) {
               <Button variant="destructive" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
             </div>
           </section>
-        </div> : entry ? <BookDetail key={entry.id} entry={entry} highlights={highlightStore} notebookRevision={notebookRevision}
+        </div> : entry ? <BookDetail key={entry.id} entry={entry} notebook={notebook} notebookRevision={notebookRevision}
           notebookMatch={notebookSearch?.entryId === entry.id ? notebookSearch.match : undefined}
           back={() => { window.location.hash = 'all' }} classifiedMetadata={classes.get(entry.id)}
           remove={() => askDelete([entry])} updateReading={reading => updateReading(entry, reading)} /> :
@@ -1120,11 +1120,11 @@ function Workspace({ session }: { session: Session | null }) {
     }} /></Suspense>}
     <Toaster theme={theme} position="bottom-right" duration={3500}
       mobileOffset={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    {dialog === 'annotation' && <AddAnnotation entries={entries} chooseBook initialEntryId={entry?.id}
-      store={highlightStore} close={() => setDialog(null)}
-      added={item => {
+    {dialog === 'annotation' && <EntryEditor entries={entries} chooseBook initialBookId={entry?.id}
+      notebook={notebook} close={() => setDialog(null)}
+      saved={item => {
         setNotebookRevision(value => value + 1)
-        toast.success(item.kind === 'note' ? 'Note saved' : 'Highlight saved')
+        toast.success(item.type === 'note' ? 'Note saved' : 'Highlight saved')
       }} />}
     {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); toast.success(book.title, { description: 'Added to your library' }) }} close={() => setDialog(null)} />}
     {enriching && <EnrichBooks entries={enriching} account={account} save={saveBookMetadata} onHistoryChange={updateSyncHistory} open={openJob === 'metadata'}
