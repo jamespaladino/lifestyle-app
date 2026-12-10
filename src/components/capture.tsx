@@ -41,6 +41,8 @@ export function PhotoInput({ inputRef, choose }: {
 
 export type EntryKind = 'highlight' | 'note'
 type Detail = 'page' | 'chapter'
+// Page and chapter take whole numbers only; anything else typed or pasted is dropped.
+const digitsOnly = (value: string) => value.replace(/\D/g, '')
 
 // Whether an entry's title was generated from its text rather than set by the reader.
 export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
@@ -286,10 +288,9 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   // Both are numbers, so phones show the number pad. The x clears the value; on phones Done closes the drawer.
   const detailField = (detail: Detail) => <div className="flex items-center gap-2">
     <InputGroup className="min-w-0 flex-1">
-      <InputGroupInput aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} type="number" inputMode="numeric"
-        min={1} max={detail === 'page' ? notebookLimits.page : undefined} autoFocus
-        className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        value={detailValue(detail)} onChange={event => setDetailValue(detail)(event.target.value)}
+      <InputGroupInput aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} type="text" inputMode="numeric" pattern="[0-9]*"
+        maxLength={6} autoFocus className="tabular-nums"
+        value={detailValue(detail)} onChange={event => setDetailValue(detail)(digitsOnly(event.target.value))}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setOpenDetail(undefined) } }} />
       {detailValue(detail).trim() && <InputGroupAddon align="inline-end">
         <InputGroupButton size="icon-xs" aria-label={detail === 'page' ? 'Clear page' : 'Clear chapter'}
@@ -302,13 +303,14 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   // screens the button is itself the field: clicking it puts the cursor after "Page", so the number is typed straight in.
   const detailButton = (detail: Detail, Icon: typeof File, label: string) => phone
     ? <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
-    : <label key={detail} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0 cursor-text focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50')}>
+    : <label key={detail} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0 cursor-text active:not-aria-[haspopup]:translate-y-0')}>
       <Icon aria-hidden="true" />{detail === 'page' ? 'Page' : 'Chapter'}
-      <input aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} type="number" inputMode="numeric" min={1}
-        max={detail === 'page' ? notebookLimits.page : undefined} disabled={busy}
-        style={{ width: Math.max(1, detailValue(detail).length) + 1 + 'ch' }}
-        className="min-w-0 bg-transparent tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        value={detailValue(detail)} onChange={event => setDetailValue(detail)(event.target.value)}
+      {/* As wide as the digits typed, so an empty field adds nothing to the button. */}
+      <input aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} type="text" inputMode="numeric" pattern="[0-9]*"
+        maxLength={6} disabled={busy}
+        style={detailValue(detail) ? { width: detailValue(detail).length + 'ch' } : { width: 1, marginLeft: '-0.25rem' }}
+        className="min-w-0 bg-transparent tabular-nums outline-none"
+        value={detailValue(detail)} onChange={event => setDetailValue(detail)(digitsOnly(event.target.value))}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }} />
     </label>
   const detailEditor = phone && openDetail && <Modal drawer="mobile" compact title={openDetail === 'page' ? 'Page' : 'Chapter'}
