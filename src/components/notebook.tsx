@@ -1,22 +1,21 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, Copy, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { BookOpen, Copy, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Pencil, Search, Trash2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
 import type { NotebookMatch } from '@/highlights'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle, matchesTerm } from '@/notebook/repository'
-import { notebookLimits, type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
+import { type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { EntryDialog } from './capture'
-import { BlankState, ConfirmDelete, FormField, Menu, Modal } from './common'
+import { BlankState, ConfirmDelete, Menu } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 const filters = { all: 'All', conversation: 'Conversations', highlight: 'Highlights', note: 'Notes' } as const
@@ -34,7 +33,7 @@ export function NotebookText({ text, term }: { text: string; term?: string }) {
     index % 2 ? <mark key={index} data-notebook-match="" className="rounded-sm bg-primary/25 text-foreground">{part}</mark> : part)
 }
 
-// A title Folio generated from the entry's own text adds nothing on the card, so it is shown only once renamed.
+// A title Folio generated from the entry's own text adds nothing on the card, so only a title set elsewhere is shown.
 function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
   return item.title === deriveTitle(passage ? passage.correctedText : item.content)
 }
@@ -83,7 +82,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<NotebookEntry | null>(null)
-  const [renaming, setRenaming] = useState<NotebookEntry | null>(null)
   const [deleting, setDeleting] = useState<NotebookEntry | null>(null)
   const [busy, setBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -157,7 +155,7 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
     : visible.length || legacyVisible.length ? <ul className="grid gap-3" aria-label={entry ? 'Notebook for ' + entry.book.title : 'Notebook entries'}>
       {visible.map(item => <EntryCard key={item.id} notebook={notebook} item={item} passages={passages} bookTitle={books.get(item.bookId)}
         term={match?.id === item.id ? match.term : highlightTerm}
-        edit={() => setEditing(item)} rename={() => setRenaming(item)} remove={() => { setDeleteError(''); setDeleting(item) }}
+        edit={() => setEditing(item)} remove={() => { setDeleteError(''); setDeleting(item) }}
         open={openConversation && item.type === 'conversation' ? () => openConversation(item) : undefined}
         ask={askAbout && item.type !== 'conversation' ? () => askAbout(item) : undefined} />)}
       {legacyVisible.map(item => <li key={'legacy:' + item.id}><Card className="py-4"><CardContent className="grid gap-2">
@@ -172,7 +170,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
     {editing && <EntryDialog notebook={notebook} entries={library ?? (entry ? [entry] : [])} editing={editing}
       passage={editing.passageIds[0] ? passages.get(editing.passageIds[0]) : undefined}
       close={() => setEditing(null)} saved={replace} />}
-    {renaming && <RenameEntry notebook={notebook} item={renaming} close={() => setRenaming(null)} saved={replace} />}
     {deleting && <ConfirmDelete title={`Delete ${deletingLabel}?`}
       description={deleting.type === 'conversation' ? 'This conversation and its messages will be deleted. Passages saved elsewhere in the Notebook are kept.'
         : `This ${deletingLabel} will be deleted from the Notebook.`}
@@ -189,9 +186,9 @@ function EntryLabel({ type, children }: { type: EntryType; children?: ReactNode 
   return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon className="size-3.5" /> {label}{children}</span>
 }
 
-function EntryCard({ notebook, item, passages, bookTitle, term, edit, rename, remove, open, ask }: {
+function EntryCard({ notebook, item, passages, bookTitle, term, edit, remove, open, ask }: {
   notebook: NotebookRepository; item: NotebookEntry; passages: Map<string, Passage>; bookTitle?: string; term?: string
-  edit: () => void; rename: () => void; remove: () => void; open?: () => void; ask?: () => void
+  edit: () => void; remove: () => void; open?: () => void; ask?: () => void
 }) {
   const date = new Date(item.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   const passage = item.type === 'highlight' ? passages.get(item.passageIds[0]) : undefined
@@ -232,7 +229,6 @@ function EntryCard({ notebook, item, passages, bookTitle, term, edit, rename, re
         <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />}>
           {ask && <DropdownMenuItem onSelect={ask}><MessagesSquare /> Ask about this</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
-          <DropdownMenuItem onSelect={rename}><TextCursorInput /> Rename</DropdownMenuItem>
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete {label}</DropdownMenuItem>
@@ -240,29 +236,5 @@ function EntryCard({ notebook, item, passages, bookTitle, term, edit, rename, re
       </div>
     </CardContent>
   </Card></li>
-}
-
-function RenameEntry({ notebook, item, close, saved }: {
-  notebook: NotebookRepository; item: NotebookEntry; close: () => void; saved: (entry: NotebookEntry) => void
-}) {
-  const formId = useId()
-  const [title, setTitle] = useState(item.title)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true); setError('')
-    try { saved(await notebook.updateEntry(item.id, { title })); close() }
-    catch (cause) { setError(errorText(cause, 'Could not rename the entry.')); setBusy(false) }
-  }
-  return <Modal title="Rename" close={() => { if (!busy) close() }} footer={<>
-    <Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>
-    <Button type="submit" form={formId} disabled={busy || !title.trim()}>Save</Button>
-  </>}>
-    <form id={formId} className="grid gap-4" onSubmit={event => void submit(event)}>
-      <FormField label="Title">{id => <Input id={id} autoFocus value={title} maxLength={notebookLimits.title} onChange={event => setTitle(event.target.value)} />}</FormField>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    </form>
-  </Modal>
 }
 
