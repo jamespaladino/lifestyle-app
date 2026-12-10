@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
 import { Cover, FormField, Modal, usePhone } from './common'
 import { cn } from '@/lib/utils'
-import { BookOpen, Camera, ChevronDown, Highlighter, NotebookPen, XIcon } from 'lucide-react'
+import { BookOpen, Camera, ChevronDown, Highlighter, NotebookPen, Plus, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -40,6 +40,9 @@ export function PhotoInput({ inputRef, choose }: {
 }
 
 export type EntryKind = 'highlight' | 'note'
+const optionalFields = ['page', 'chapter', 'note'] as const
+type OptionalField = typeof optionalFields[number]
+const optionalLabels: Record<OptionalField, string> = { page: 'Page', chapter: 'Chapter', note: 'Your note' }
 
 // Whether an entry's title was generated from its text rather than set by the reader.
 export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
@@ -79,6 +82,12 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const located = editing?.type === 'note' ? editing : passage
   const [page, setPage] = useState(located?.pageNumber ? String(located.pageNumber) : '')
   const [chapter, setChapter] = useState(located?.chapter ?? '')
+  const [shown, setShown] = useState(() => new Set<OptionalField>([
+    ...(page ? ['page' as const] : []), ...(chapter ? ['chapter' as const] : []), ...(note ? ['note' as const] : [])]))
+  // The field the reader just revealed, which takes focus.
+  const [revealed, setRevealed] = useState<OptionalField>()
+  const hidden = optionalFields.filter(field => !shown.has(field) && (field !== 'note' || isHighlight))
+  const reveal = (field: OptionalField) => { setRevealed(field); setShown(current => new Set(current).add(field)) }
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -295,15 +304,21 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
           {reading && progress.stage === 'loading' && <p className="text-xs text-muted-foreground">The first time, this downloads the English reading model (about 10 MB).</p>}
         </div>
       </div>}
-      <div className="grid grid-cols-[6rem_1fr] gap-3">
-        <FormField label="Page">{id => <Input id={id} type="number" inputMode="numeric" min={1} max={notebookLimits.page} placeholder="—"
+      {/* Page, chapter and the reader's note are optional, so each starts as a button that reveals its field. */}
+      {(shown.has('page') || shown.has('chapter')) && <div className="flex gap-3">
+        {shown.has('page') && <FormField label="Page" className="w-24 shrink-0">{id => <Input id={id} type="number" inputMode="numeric" min={1}
+          max={notebookLimits.page} autoFocus={revealed === 'page'}
           className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          value={page} onChange={event => setPage(event.target.value)} />}</FormField>
-        <FormField label="Chapter">{id => <Input id={id} value={chapter} maxLength={notebookLimits.chapter} placeholder="Optional"
-          onChange={event => setChapter(event.target.value)} />}</FormField>
-      </div>
-      {isHighlight && <FormField label="Your note">{id => <Textarea id={id} rows={3} value={note} maxLength={notebookLimits.text} placeholder="Optional"
-        onChange={event => setNote(event.target.value)} />}</FormField>}
+          value={page} onChange={event => setPage(event.target.value)} />}</FormField>}
+        {shown.has('chapter') && <FormField label="Chapter" className="min-w-0 flex-1">{id => <Input id={id} value={chapter} autoFocus={revealed === 'chapter'}
+          maxLength={notebookLimits.chapter} onChange={event => setChapter(event.target.value)} />}</FormField>}
+      </div>}
+      {isHighlight && shown.has('note') && <FormField label="Your note">{id => <Textarea id={id} rows={3} value={note} autoFocus={revealed === 'note'}
+        maxLength={notebookLimits.text} onChange={event => setNote(event.target.value)} />}</FormField>}
+      {hidden.length > 0 && <div className="flex flex-wrap gap-2">
+        {hidden.map(field => <Button key={field} variant="outline" size="sm" disabled={busy} onClick={() => reveal(field)}>
+          <Plus /> {optionalLabels[field]}</Button>)}
+      </div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </form>
   </>
