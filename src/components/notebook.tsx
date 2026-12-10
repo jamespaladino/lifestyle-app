@@ -184,7 +184,6 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
 }) {
   const date = new Date(item.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   const passage = item.type === 'highlight' ? passages.get(item.passageIds[0]) : undefined
-  const ref = reference(passage ?? item)
   const label = entryLabels[item.type].label.toLowerCase()
   const showTitle = item.type === 'conversation' || !isDerivedTitle(item, passage)
 
@@ -219,11 +218,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
         <NotebookText text={passage.correctedText} term={term} />
       </blockquote>}
       {item.content && <p className="preserve-lines text-sm"><NotebookText text={item.content} term={term} /></p>}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {ref && <><span>{ref}</span><span aria-hidden="true">·</span></>}
-        <time dateTime={item.createdAt}>{date}</time>
-        {open && <Button variant="outline" size="sm" className="ml-auto" onClick={open}>Continue</Button>}
-      </div>
+      <time dateTime={item.createdAt} className="text-xs text-muted-foreground">{date}</time>
     </CardContent>
   </Card></li>
 }
