@@ -9,7 +9,7 @@ import type { NotebookRepository } from '@/notebook'
 import { deriveTitle, matchesTerm } from '@/notebook/repository'
 import { type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
@@ -139,9 +139,8 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
         open={item.type === 'conversation' && item.conversationId ? () => talk(item) : undefined}
         ask={item.type !== 'conversation' ? () => talk(item) : undefined} />)}
       {legacyVisible.map(item => <li key={'legacy:' + item.id}><Card className="bg-transparent"><CardContent className="grid gap-2">
-        <BookLink id={item.id} title={item.book.title} />
-        <EntryLabel type="note" />
         <p className="preserve-lines text-sm"><NotebookText text={item.notes} term={highlightTerm} /></p>
+        <EntryMeta type="note" bookId={item.id} bookTitle={item.book.title} />
       </CardContent></Card></li>)}
     </ul> : term ? <BlankState icon={<Search />} title="No matching entries" />
     : !children && <BlankState icon={<BookOpen />} title="Nothing in the Notebook yet"
@@ -159,8 +158,18 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
   </div>
 }
 
-function BookLink({ id, title }: { id: string; title: string }) {
-  return <a className="inline-block font-medium wrap-anywhere hover:underline" href={'#book/' + id}>{title}</a>
+// The line under an entry's text: its type, the book (on pages that show more than one), the date, and any actions.
+function EntryMeta({ type, bookId, bookTitle, createdAt, children }: {
+  type: EntryType; bookId: string; bookTitle?: string; createdAt?: string; children?: ReactNode
+}) {
+  const date = createdAt && new Date(createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  return <div className="flex min-h-8 items-center gap-2 text-xs text-muted-foreground">
+    <EntryLabel type={type} />
+    {bookTitle && <a className="min-w-0 truncate font-medium text-foreground hover:underline" href={'#book/' + bookId}>{bookTitle}</a>}
+    {bookTitle && date && <span aria-hidden="true">·</span>}
+    {date && <time dateTime={createdAt} className="shrink-0">{date}</time>}
+    {children && <div className="ml-auto shrink-0">{children}</div>}
+  </div>
 }
 
 function EntryLabel({ type, children }: { type: EntryType; children?: ReactNode }) {
@@ -173,7 +182,6 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
   item: NotebookEntry; passages: Map<string, Passage>; bookTitle?: string; term?: string
   edit: () => void; remove: () => void; open?: () => void; ask?: () => void
 }) {
-  const date = new Date(item.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   const passage = item.type === 'highlight' ? passages.get(item.passageIds[0]) : undefined
   const showTitle = item.type === 'conversation' || !isDerivedTitle(item, passage)
 
@@ -183,22 +191,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
     catch { toast.error('Could not copy to the clipboard.') }
   }
 
-  return <li><Card className="gap-2 bg-transparent">
-    <CardHeader className="items-center">
-      <div className="flex min-w-0 items-center gap-2">
-        <EntryLabel type={item.type} />
-        {bookTitle && <BookLink id={item.bookId} title={bookTitle} />}
-      </div>
-      <CardAction>
-        <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />}>
-          {ask && <DropdownMenuItem onSelect={ask}><MessagesSquare /> Ask about this</DropdownMenuItem>}
-          {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
-          {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
-          {(ask || item.type !== 'conversation') && <DropdownMenuSeparator />}
-          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete</DropdownMenuItem>
-        </Menu>
-      </CardAction>
-    </CardHeader>
+  return <li><Card className="bg-transparent">
     <CardContent className="grid gap-2">
       {showTitle && (open
         ? <button type="button" className="justify-self-start text-left font-serif text-lg leading-snug hover:underline" onClick={open}>
@@ -208,7 +201,15 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
         <NotebookText text={passage.correctedText} term={term} />
       </blockquote>}
       {item.content && <p className="preserve-lines text-sm"><NotebookText text={item.content} term={term} /></p>}
-      <time dateTime={item.createdAt} className="text-xs text-muted-foreground">{date}</time>
+      <EntryMeta type={item.type} bookId={item.bookId} bookTitle={bookTitle} createdAt={item.createdAt}>
+        <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />}>
+          {ask && <DropdownMenuItem onSelect={ask}><MessagesSquare /> Ask about this</DropdownMenuItem>}
+          {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
+          {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
+          {(ask || item.type !== 'conversation') && <DropdownMenuSeparator />}
+          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete</DropdownMenuItem>
+        </Menu>
+      </EntryMeta>
     </CardContent>
   </Card></li>
 }
