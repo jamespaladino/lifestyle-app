@@ -914,13 +914,6 @@ function Workspace({ session }: { session: Session | null }) {
       />
     </Sidebar>
     <SidebarInset>
-    <header className="mobile-header"><Brand />
-      <div className="mobile-header-actions">
-        {(importStatus || metadataStatus) && <div className="mobile-jobs">{compactJobActivity}</div>}
-        <Button variant="outline" size="icon" aria-label="Add to notebook" disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /></Button>
-        <Button variant="ghost" size="icon" aria-label="Search library" onClick={() => setBookSearchOpen(true)}><Search size={19} /></Button>
-      </div>
-    </header>
     <div className="main-content">
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription>
         <AlertAction><Button variant="ghost" size="sm" onClick={() => setError('')}>Dismiss</Button></AlertAction></Alert>}
@@ -1183,8 +1176,6 @@ function Workspace({ session }: { session: Session | null }) {
         <DropdownMenuContent side="top" align="start">{libraryMenuItems}</DropdownMenuContent>
       </DropdownMenu>
       <Button variant="ghost" asChild><a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen />Notebook</a></Button>
-      <Button variant="ghost" asChild><a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn />Insights</a></Button>
-      <Button variant="ghost" onClick={() => setDialog('add')}><Plus />Add book</Button>
       <Button variant="ghost" asChild><a href="#settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings />Settings</a></Button>
     </nav>
     </SidebarInset>

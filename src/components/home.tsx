@@ -1,5 +1,5 @@
 // Home: a quiet welcome that puts the books you're reading front and centre.
-import { FileUp, Library, Plus } from 'lucide-react'
+import { ChartNoAxesColumn, FileUp, Library, Plus } from 'lucide-react'
 import type { Entry } from '@/library'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -15,7 +15,10 @@ export function Home({ entries, addBook, importLibrary }: { entries: Entry[]; ad
   if (!shelf.length) return <BlankState icon={<Library />}
     title={entries.length ? 'You’re not reading anything right now' : 'Your library is empty'}
     description={entries.length ? undefined : 'Add a book or import your reading list to get started.'}>
-    {entries.length ? <Button variant="outline" asChild><a href="#all">Browse your library</a></Button> : <>
+    {entries.length ? <>
+      <Button variant="outline" asChild><a href="#all">Browse your library</a></Button>
+      <Button variant="outline" asChild><a href="#insights"><ChartNoAxesColumn /> See insights</a></Button>
+    </> : <>
       <Button onClick={addBook}><Plus /> Add a book</Button>
       <Button variant="outline" onClick={importLibrary}><FileUp /> Import library</Button>
     </>}
@@ -47,8 +50,9 @@ export function Home({ entries, addBook, importLibrary }: { entries: Entry[]; ad
       </li>)}
     </ul>
 
-    {!reading.length && <div className="home-actions">
-      <Button variant="ghost" asChild><a href="#all"><Library /> Browse your library</a></Button>
-    </div>}
+    <div className="home-actions">
+      {!reading.length && <Button variant="ghost" asChild><a href="#all"><Library /> Browse your library</a></Button>}
+      <Button variant="ghost" asChild><a href="#insights"><ChartNoAxesColumn /> See insights</a></Button>
+    </div>
   </section>
 }
