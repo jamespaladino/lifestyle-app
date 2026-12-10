@@ -12,7 +12,7 @@ import { FieldLegend, FieldSet } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
-import { statusIcons } from './book-row-controls'
+import { statusIcons } from './status-icons'
 import { BlankState, Cover, FormField, Modal } from './common'
 
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Try again.'

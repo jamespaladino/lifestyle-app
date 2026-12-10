@@ -72,7 +72,7 @@ function isbnIdentity(isbn: string | null) {
   return digits
 }
 
-function authorMatches(a: string, b: string) {
+export function authorMatches(a: string, b: string) {
   if (normalize(a) === normalize(b)) return true
   const parts = (value: string) => value.trim().split(/\s+/).map(normalize).filter(Boolean)
   const left = parts(a)

@@ -102,16 +102,16 @@ export function Popover({ label, trigger, children, align = 'end', textTrigger =
 }
 
 // A DropdownMenu whose trigger is a Button.
-export function Menu({ trigger, label, children, disabled, textTrigger = false, align = 'end', triggerClassName, contentClassName, tooltip }: {
+export function Menu({ trigger, label, children, disabled, textTrigger = false, align = 'end', triggerClassName, contentClassName, tooltip, onFocus }: {
   trigger: ReactNode; label: string; children: ReactNode; disabled?: boolean; textTrigger?: boolean
-  align?: 'start' | 'center' | 'end'; triggerClassName?: string; contentClassName?: string; tooltip?: string
+  align?: 'start' | 'center' | 'end'; triggerClassName?: string; contentClassName?: string; tooltip?: string; onFocus?: FocusEventHandler<HTMLDivElement>
 }) {
   return <DropdownMenu>
     <WithTooltip text={tooltip}><DropdownMenuTrigger asChild disabled={disabled}>
       <Button className={triggerClassName} size={textTrigger ? 'default' : 'icon'} variant={textTrigger ? 'outline' : 'ghost'} aria-label={label}>{trigger}</Button>
     </DropdownMenuTrigger></WithTooltip>
     {/* Nova sizes menus to the trigger; Folio opens most menus from icon buttons, so size to the content instead. */}
-    <DropdownMenuContent align={align} collisionPadding={8} className={cn('w-auto min-w-44', contentClassName)}>{children}</DropdownMenuContent>
+    <DropdownMenuContent align={align} collisionPadding={8} onFocus={onFocus} className={cn('w-auto min-w-44', contentClassName)}>{children}</DropdownMenuContent>
   </DropdownMenu>
 }
 

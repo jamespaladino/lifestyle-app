@@ -3,7 +3,8 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { words } from '../insights/classification'
 import type { Entry, Metadata } from '../library'
 import { containsNotebookText, legacyNoteId, type Highlight, type HighlightStore, type NotebookMatch } from '../highlights'
-import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
+import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
 import { Spinner } from '@/components/ui/spinner'
 
 function excerpt(text: string, term: string) {
@@ -81,29 +82,29 @@ export default function BookSearch({ entries, classifications, store, loading, o
   const notebook = term && reply?.term === term ? reply.items : []
   const legacy = term ? entries.filter(entry => containsNotebookText(entry.notes, term)) : []
 
-  return <CommandDialog open onOpenChange={open => { if (!open) close() }} title="Search library"
-    description="Search book details, notes, and highlights in your library." className="sm:max-w-xl">
+  return <CommandPalette open onOpenChange={open => { if (!open) close() }} title="Search library"
+    description="Search book details, notes, and highlights in your library.">
     <Command label="Search library" shouldFilter={false} loop vimBindings={false}>
       <CommandInput placeholder="Search books, notes, and highlights…" value={query} onValueChange={setQuery} autoFocus />
-      <CommandList label="Library search results" className="max-h-[min(24rem,60dvh)] px-1 pt-2">
+      <CommandResults label="Library search results">
         {pending ? <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Spinner />Searching…</div> : <>
           {!notebookPending && !reply?.failed && <CommandEmpty>{entries.length ? 'No matches found.' : 'Your library is empty.'}</CommandEmpty>}
-          {results.length > 0 && <CommandGroup heading="Books">
-            {results.slice(0, 50).map(({ entry, context }) => <CommandItem key={entry.id} value={'book:' + entry.id} onSelect={() => openBook(entry.id)}>
+          {results.length > 0 && <CommandSection heading="Books">
+            {results.slice(0, 50).map(({ entry, context }) => <CommandRow key={entry.id} value={'book:' + entry.id} onSelect={() => openBook(entry.id)}>
               <BookOpen aria-hidden="true" />
               <span className="grid min-w-0"><span className="truncate font-medium">{entry.book.title}</span>
                 {context && <small className="truncate text-xs text-muted-foreground">{context}</small>}</span>
-            </CommandItem>)}
-          </CommandGroup>}
+            </CommandRow>)}
+          </CommandSection>}
           {(['note', 'highlight'] as const).map(kind => {
             const items = notebook.filter(item => (item.kind ?? 'highlight') === kind && booksById.has(item.entry_id))
             const Icon = kind === 'note' ? NotebookPen : Highlighter
             if (!items.length && (kind !== 'note' || !legacy.length)) return null
-            return <CommandGroup key={kind} heading={kind === 'note' ? 'Notes' : 'Highlights'}>
+            return <CommandSection key={kind} heading={kind === 'note' ? 'Notes' : 'Highlights'}>
               {items.map(item => {
                 const text = containsNotebookText(item.text, term) ? item.text : item.note ?? item.text
                 const book = booksById.get(item.entry_id)!
-                return <CommandItem key={item.id} value={'annotation:' + item.id} onSelect={() => openBook(book.id, { id: item.id, term })}>
+                return <CommandRow key={item.id} value={'annotation:' + item.id} onSelect={() => openBook(book.id, { id: item.id, term })}>
                   <Icon aria-hidden="true" />
                   <span className="grid min-w-0">
                     <span className="truncate font-medium">{book.book.title}</span>
@@ -111,20 +112,20 @@ export default function BookSearch({ entries, classifications, store, loading, o
                       {item.page ? 'Page ' + item.page + ' · ' : ''}{excerpt(text, term)}
                     </small>
                   </span>
-                </CommandItem>
+                </CommandRow>
               })}
-              {kind === 'note' && legacy.slice(0, 50).map(entry => <CommandItem key={entry.id} value={'legacy:' + entry.id}
+              {kind === 'note' && legacy.slice(0, 50).map(entry => <CommandRow key={entry.id} value={'legacy:' + entry.id}
                 onSelect={() => openBook(entry.id, { id: legacyNoteId, term })}>
                 <NotebookPen aria-hidden="true" />
                 <span className="grid min-w-0"><span className="truncate font-medium">{entry.book.title}</span>
                   <small className="truncate text-xs text-muted-foreground">{excerpt(entry.notes, term)}</small></span>
-              </CommandItem>)}
-            </CommandGroup>
+              </CommandRow>)}
+            </CommandSection>
           })}
           {notebookPending && <p role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><Spinner /> Searching notes and highlights…</p>}
           {term && reply?.term === term && reply.failed && <p role="alert" className="px-3 py-2 text-xs text-destructive">Couldn’t search saved notes and highlights.</p>}
         </>}
-      </CommandList>
+      </CommandResults>
     </Command>
-  </CommandDialog>
+  </CommandPalette>
 }

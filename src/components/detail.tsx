@@ -1,6 +1,8 @@
 import { ArrowLeft, MoreHorizontal, PenLine, Star, Trash2 } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { changeStatus, readingFields, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { changeStatus, readingFields, statuses, type Entry, type Reading, type Status } from '../library'
+import { zeroWeights, type classification } from '../insights/classification'
+import { ArchetypeWeightRows } from './archetype-weights'
 import { Completion, errorMessage } from './book-forms'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -10,13 +12,13 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { legacyNoteId, type HighlightStore, type NotebookMatch } from '@/highlights'
 import { AddAnnotation, NotebookPanel, NotebookText } from './highlights'
-import { statusIcons } from './book-row-controls'
+import { statusIcons } from './status-icons'
 import { Cover, FormField, Menu, MenuSub, Popover } from './common'
 
 const ratings = [1, 2, 3, 4, 5] as const
 
-export function BookDetail({ entry, back, remove, updateReading, classification, classifyAction, classifiedMetadata, highlights, notebookRevision, notebookMatch }: {
-  classifiedMetadata?: Pick<Metadata, 'genres' | 'subjects'>; classification?: ReactNode; classifyAction?: ReactNode; entry: Entry; highlights: HighlightStore; notebookRevision: number; notebookMatch?: NotebookMatch; back: () => void; remove: () => void; updateReading: (reading: Partial<Reading>) => Promise<void>
+export function BookDetail({ entry, back, remove, updateReading, classifiedMetadata, highlights, notebookRevision, notebookMatch }: {
+  classifiedMetadata?: Pick<ReturnType<typeof classification>, 'genres' | 'subjects' | 'weights'>; entry: Entry; highlights: HighlightStore; notebookRevision: number; notebookMatch?: NotebookMatch; back: () => void; remove: () => void; updateReading: (reading: Partial<Reading>) => Promise<void>
 }) {
   const [tab, setTab] = useState('notebook')
   useEffect(() => { if (notebookMatch) setTab('notebook') }, [notebookMatch])
@@ -104,7 +106,6 @@ export function BookDetail({ entry, back, remove, updateReading, classification,
         <div className="detail-title-row">
           <h1>{info.title}</h1>
           <div className="detail-title-actions">
-            {classifyAction}
             <Button variant="ghost" size="icon" aria-label="Add note or highlight" title="Add note or highlight" onClick={() => setAdding(true)}>
               <PenLine />
             </Button>
@@ -163,7 +164,11 @@ export function BookDetail({ entry, back, remove, updateReading, classification,
         </section>
       </div>
       <div className="detail-body">
-        {classification}
+        <section className="detail-section" aria-label="Archetype classification">
+          <div className="classification-summary">
+            <ArchetypeWeightRows weights={classifiedMetadata?.weights ?? zeroWeights()} />
+          </div>
+        </section>
         <Tabs value={tab} className="detail-tabs" onValueChange={value => {
           setTab(value)
           if (value !== 'notebook' && notes !== persisted.current) void saveNotes(notes, true)

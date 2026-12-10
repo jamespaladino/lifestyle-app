@@ -1,19 +1,10 @@
-import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
-import type { Entry } from '../library'
-import { classification, type Assessment, type ProfileData } from '../insights/classification'
 import {
-  classificationPrompt, defaultExternalPreferences, externalProviders, externalUrl, parseExternalClassification,
-  prefilledUrl, type ExternalPreferences, type ExternalProvider,
+  defaultExternalPreferences, externalProviders, externalUrl, type ExternalPreferences, type ExternalProvider,
 } from '../insights/external-classification'
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Field, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Textarea } from '@/components/ui/textarea'
-import { FormField } from './common'
 
 export function ExternalClassificationSettings({ preferences = defaultExternalPreferences, save }: {
   preferences?: ExternalPreferences; save: (preferences: ExternalPreferences) => void
@@ -61,79 +52,4 @@ export function ExternalClassificationSettings({ preferences = defaultExternalPr
     </Field>}
     {error && <p role="alert" className="error">{error}</p>}
   </>
-}
-
-export type ExternalDraft = ReturnType<typeof parseExternalClassification> & { provider: NonNullable<Assessment['provider']> }
-
-export function AskExternalAI({ entry, profile, onPreview }: {
-  entry: Entry; profile: ProfileData; onPreview: (draft: ExternalDraft) => void
-}) {
-  const [launchStatus, setLaunchStatus] = useState('')
-  const [raw, setRaw] = useState('')
-  const [error, setError] = useState('')
-  const [preferences, setPreferences] = useState(profile.external ?? defaultExternalPreferences)
-  const prompt = classificationPrompt(entry, classification(entry, profile))
-  const label = externalProviders[preferences.provider].label
-  const url = externalUrl(preferences)
-
-  function launch(web = false) {
-    if (!url) return
-    const prefilled = web ? null : prefilledUrl(preferences.provider, prompt)
-    const clipboard = navigator.clipboard?.writeText(prompt)
-    window.open(prefilled ?? url, '_blank', 'noopener,noreferrer')
-    const fallback = prefilled
-      ? 'Review and send the draft in Claude Desktop, or use the web option below.'
-      : 'Copy the prompt from the field below and paste it into your AI app.'
-    const copied = prefilled ? 'Prompt copied and prefilled in Claude Desktop. Review it before sending.'
-      : 'Prompt copied. Paste it into your AI app and send it.'
-    if (clipboard) void clipboard.then(() => setLaunchStatus(copied), () => setLaunchStatus(fallback))
-    else setLaunchStatus(fallback)
-  }
-
-  return <div className="grid gap-4">
-    <Collapsible className="grid gap-2">
-      <CollapsibleTrigger asChild>
-        <Button variant="outline" className="group w-full justify-between">
-          Classification prompt <ChevronDown className="text-muted-foreground group-data-[state=open]:rotate-180" aria-hidden="true" />
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="p-1">
-        <Textarea aria-label="Classification prompt" readOnly value={prompt} rows={7} onFocus={event => event.target.select()} />
-      </CollapsibleContent>
-    </Collapsible>
-    <FieldSet><FieldLegend variant="label">Provider</FieldLegend>
-      <RadioGroup className="flex flex-wrap gap-x-3 gap-y-2" value={preferences.provider} onValueChange={id => {
-        setPreferences({ ...preferences, provider: id as ExternalProvider })
-        setLaunchStatus(''); setError('')
-      }}>
-        {Object.entries(externalProviders).map(([id, item]) => <Field key={id} orientation="horizontal" className="w-fit">
-          <RadioGroupItem value={id} id={'classification-provider-' + id} />
-          <FieldLabel htmlFor={'classification-provider-' + id} className="font-normal">{item.label}</FieldLabel>
-        </Field>)}
-      </RadioGroup>
-    </FieldSet>
-    {preferences.provider === 'other' && <FormField label="Custom provider URL">{id => <Input id={id} inputMode="url" value={preferences.customUrl ?? ''}
-      placeholder="https://example.com/chat" onChange={event => {
-        setPreferences({ ...preferences, customUrl: event.target.value })
-        setLaunchStatus('')
-      }} />}</FormField>}
-    {launchStatus && <p role="status" className="muted">{launchStatus}</p>}
-    <div className="flex flex-wrap gap-2">
-      <Button variant="outline" disabled={!url} onClick={() => launch()}>Copy &amp; open {label}</Button>
-      {preferences.provider === 'claude' && <Button variant="ghost" onClick={() => launch(true)}>Copy &amp; open Claude on the web</Button>}
-    </div>
-    <FormField label="AI response JSON">{id => <Textarea id={id} rows={5} value={raw} placeholder='{"artist":20,"warrior":45,"philosopher":35,"rationale":"…"}'
-      onChange={event => { setRaw(event.target.value); setError('') }} />}</FormField>
-    <div><Button disabled={!raw.trim() || !url} onClick={() => {
-      setError('')
-      try {
-        const parsed = parseExternalClassification(raw)
-        onPreview({ ...parsed, provider: {
-          id: preferences.provider,
-          ...(preferences.provider === 'other' && url ? { url } : {}),
-        } })
-      } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not read the response.') }
-    }}>Preview response</Button></div>
-    {error && <p role="alert" className="error">{error}</p>}
-  </div>
 }

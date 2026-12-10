@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import type { Entry } from '@/library'
 import { highlightLimits, validateHighlight, type AnnotationKind, type Highlight, type HighlightStore, type NotebookMatch } from '@/highlights'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
+import { CommandResults, CommandRow } from '@/components/command'
 import { DialogClose } from '@/components/ui/dialog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -229,17 +230,23 @@ export function AddAnnotation({ entries, chooseBook = false, initialEntryId, sto
           className="w-(--radix-popover-trigger-width) p-0">
           <Command label="Book search">
             <CommandInput placeholder="Search by title or author…" />
-            <CommandList className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))] px-1 pt-2">
+            <CommandResults className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))]">
               <CommandEmpty>No matching books</CommandEmpty>
-              {entries.map(item => <CommandItem key={item.id} value={item.id}
+              {entries.map(item => <CommandRow key={item.id} value={item.id}
                 keywords={[item.book.title, ...item.book.authors]} data-checked={item.id === entryId}
-                className="wrap-anywhere" onSelect={() => {
+                onSelect={() => {
                   setEntryId(item.id)
                   setBookPickerOpen(false)
                 }}>
-                {[item.book.title, item.book.authors.join(', ')].filter(Boolean).join(' · ')}
-              </CommandItem>)}
-            </CommandList>
+                <BookOpen aria-hidden="true" />
+                <span className="grid min-w-0">
+                  <span className="truncate font-medium">{item.book.title}</span>
+                  {item.book.authors.length > 0 && <small className="truncate text-xs text-muted-foreground">
+                    {item.book.authors.join(', ')}
+                  </small>}
+                </span>
+              </CommandRow>)}
+            </CommandResults>
           </Command>
         </PopoverContent>
       </Popover>}</FormField>}

@@ -1,9 +1,9 @@
 import { ChevronDown, ListFilter, Search, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState, type FocusEvent } from 'react'
 import { words } from '../insights/classification'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { BlankState, Menu, MenuCheckboxItem, MenuSub } from './common'
 
 const scrollingMenu = 'max-h-(--radix-dropdown-menu-content-available-height) max-w-[min(18rem,calc(100vw-1rem))] overflow-y-auto'
@@ -16,6 +16,22 @@ export type FilterGroup = {
   searchPlaceholder?: string
 }
 
+function focusFilterSearch(event: FocusEvent<HTMLDivElement>) {
+  if (event.target === event.currentTarget) event.currentTarget.querySelector('input')?.focus()
+}
+
+export function FilterDropdown({ group }: { group: FilterGroup }) {
+  return <Menu label={group.label} textTrigger align="start" disabled={!group.options.length}
+    contentClassName={scrollingMenu} onFocus={group.searchPlaceholder ? focusFilterSearch : undefined}
+    trigger={<>
+      {group.label}
+      {group.values.length > 0 && <Badge variant="secondary" className="px-1.5">{group.values.length}</Badge>}
+      <ChevronDown className="text-muted-foreground" aria-hidden="true" />
+    </>}>
+    <FilterOptions group={group} />
+  </Menu>
+}
+
 export function LibraryFilterMenu({ groups, needsReview, changeReview }: {
   groups: FilterGroup[]
   needsReview?: boolean
@@ -23,9 +39,7 @@ export function LibraryFilterMenu({ groups, needsReview, changeReview }: {
 }) {
   return <Menu label="Filters" tooltip="Filters" align="start" contentClassName={scrollingMenu} trigger={<ListFilter size={19} aria-hidden="true" />}>
     {groups.map(group => <MenuSub label={group.label} key={group.label} disabled={!group.searchPlaceholder && !group.options.length && !group.values.length}
-      onFocus={group.searchPlaceholder ? event => {
-        if (event.target === event.currentTarget) event.currentTarget.querySelector('input')?.focus()
-      } : undefined}>
+      onFocus={group.searchPlaceholder ? focusFilterSearch : undefined}>
       <FilterOptions group={group} />
     </MenuSub>)}
     {changeReview && <MenuCheckboxItem checked={needsReview} onCheckedChange={changeReview} onSelect={event => event.preventDefault()}>
@@ -36,6 +50,7 @@ export function LibraryFilterMenu({ groups, needsReview, changeReview }: {
 
 function FilterOptions({ group, selectedFirst = false }: { group: FilterGroup; selectedFirst?: boolean }) {
   const [search, setSearch] = useState('')
+  const input = useRef<HTMLInputElement>(null)
   const [initiallyChecked] = useState(() => new Set(selectedFirst ? group.values : []))
   const terms = words(search).split(' ').filter(Boolean)
   const ordered = selectedFirst ? [...group.options].sort(([a], [b]) => Number(initiallyChecked.has(b)) - Number(initiallyChecked.has(a))) : group.options
@@ -47,7 +62,7 @@ function FilterOptions({ group, selectedFirst = false }: { group: FilterGroup; s
   return <>
     {group.searchPlaceholder && <InputGroup className="sticky -top-1 z-10 mb-1 min-w-[min(11rem,calc(100vw-2rem))] bg-popover">
       <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-      <InputGroupInput type="search" aria-label={group.searchPlaceholder} placeholder={group.searchPlaceholder}
+      <InputGroupInput ref={input} role="searchbox" aria-label={group.searchPlaceholder} placeholder={group.searchPlaceholder}
         value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => {
           if (event.key === 'Escape' || event.key === 'Tab') return
           event.stopPropagation()
@@ -57,6 +72,12 @@ function FilterOptions({ group, selectedFirst = false }: { group: FilterGroup; s
             if (items?.length) items[event.key === 'ArrowUp' ? items.length - 1 : 0]?.focus()
           }
         }} />
+      {search && <InputGroupAddon align="inline-end">
+        <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => {
+          setSearch('')
+          input.current?.focus()
+        }}><X aria-hidden="true" /></InputGroupButton>
+      </InputGroupAddon>}
     </InputGroup>}
     {options.map(([value, label]) => <MenuCheckboxItem key={value}
       checked={group.values.includes(value)} onCheckedChange={checked => group.change(value, checked)}
@@ -89,6 +110,7 @@ export function ActiveLibraryFilters({ groups, needsReview, clearReview, clearAl
         <span className="library-filter-group-operator">any of</span>
         <Menu label={'Edit ' + group.label + ' filters, ' + count} textTrigger align="start"
           triggerClassName="library-filter-group-edit" contentClassName={scrollingMenu}
+          onFocus={group.searchPlaceholder ? focusFilterSearch : undefined}
           trigger={<>{count}<ChevronDown size={13} aria-hidden="true" /></>}>
           <FilterOptions group={group} selectedFirst />
         </Menu>

@@ -1,18 +1,18 @@
-import { blankBook, duplicate, normalize, type Metadata } from './library'
+import { authorMatches, blankBook, normalize, type Metadata } from './library'
 
 type Document = {
   key: string; title: string; subtitle?: string; author_name?: string[]; first_publish_year?: number
-  cover_i?: number; isbn?: string[]; edition_key?: string[]; number_of_pages_median?: number
+  cover_i?: number; isbn?: string[]; edition_key?: string[]; number_of_pages_median?: number; edition_count?: number
 }
 type Work = { description?: string | { value?: string }; subjects?: string[]; covers?: number[] }
 type Edition = {
   key?: string; title?: string; subtitle?: string; number_of_pages?: number; isbn_13?: string[]; isbn_10?: string[]
   works?: { key: string }[]; authors?: { key: string }[]; covers?: number[]; publish_date?: string
 }
-export type Result = { book: Metadata; edition?: string }
+export type Result = { book: Metadata; edition?: string; editions?: number }
 
 const origin = 'https://openlibrary.org'
-const fields = 'key,title,subtitle,author_name,first_publish_year,cover_i,isbn,edition_key,number_of_pages_median'
+const fields = 'key,title,subtitle,author_name,first_publish_year,cover_i,isbn,edition_key,number_of_pages_median,edition_count'
 const searches = new Map<string, Result[]>()
 const details = new Map<string, Metadata>()
 
@@ -48,6 +48,7 @@ export async function searchBooks(query: string, signal?: AbortSignal): Promise<
       isbn: isbn ?? doc.isbn?.[0] ?? null, page_count: doc.number_of_pages_median ?? null,
       cover_url: doc.cover_i ? cover(doc.cover_i) : null },
     edition: isbn ? undefined : doc.edition_key?.[0],
+    editions: doc.edition_count,
   }))
   if (isbn && !results.length) {
     const result = await lookupIsbn(isbn, signal)
@@ -102,13 +103,52 @@ export async function bookDetails(result: Result, signal?: AbortSignal): Promise
     isbn: editionData?.isbn_13?.[0] ?? editionData?.isbn_10?.[0] ?? book.isbn })
 }
 
-export function confidentMatch(book: Metadata, results: Result[]) {
-  const matches = results.filter(result => book.authors.length && result.book.authors.length &&
-    normalize(book.title) === normalize(result.book.title) && duplicate(book, result.book))
-  if (matches.length === 1) return matches[0]
-  const first = matches[0]
-  if (first?.book.external_id && matches.every(match => match.book.external_id === first.book.external_id)) return first
-  return undefined
+// Matching picks the best search result automatically; the reader can change it during review.
+// Only a low-confidence best result (weak title similarity, or a different author) is left unpicked.
+const stopWords = new Set(['a', 'an', 'the', 'of', 'and', 'in', 'on', 'to', 'for', 'with', 'or', 'at', 'by', 'from'])
+const titleWords = (title: string) => new Set(title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+  .split(/[^\p{L}\p{N}]+/u).filter(word => word && !stopWords.has(word)))
+const mainTitle = (title: string) => normalize(title.split(/[:(\[]| - | — /)[0])
+
+// Leading articles don't distinguish titles ("presentation of self…" is "The Presentation of Self…").
+const withoutArticle = (title: string) => title.trim().replace(/^(?:the|a|an)\s+/i, '')
+
+export function titleSimilarity(wanted: string, found: string) {
+  wanted = withoutArticle(wanted); found = withoutArticle(found)
+  const a = normalize(wanted), b = normalize(found)
+  if (!a || !b) return 0
+  if (a === b) return 1
+  if (mainTitle(wanted) === mainTitle(found) && mainTitle(wanted).length >= 4) return 0.9   // subtitle differs or is missing
+  if (a.length >= 6 && b.startsWith(a)) return 0.85   // the result adds to the title, like an untagged subtitle
+  if (b.length >= 6 && a.startsWith(b)) return 0.7    // the result cuts the title short; likely a different or truncated record
+  const left = titleWords(wanted), right = titleWords(found)
+  const shared = [...left].filter(word => right.has(word)).length
+  const union = new Set([...left, ...right]).size
+  return union ? 0.8 * shared / union : 0
+}
+
+// null when the book has no author to compare.
+function authorSimilarity(wanted: string[], found: string[]) {
+  if (!wanted.length) return null
+  if (!found.length) return 0.4
+  return wanted.some(author => found.some(other => authorMatches(author, other))) ? 1 : 0
+}
+
+export function scoreMatch(book: Metadata, result: Result) {
+  const title = titleSimilarity(book.title, result.book.title)
+  const author = authorSimilarity(book.authors, result.book.authors)
+  const score = author === null ? title * 0.9 : title * 0.6 + author * 0.4
+  const confident = author === null ? title >= 0.9 : author >= 1 && title >= 0.6
+  return { score, confident }
+}
+
+export function bestMatch(book: Metadata, results: Result[]) {
+  const ranked = results.map((result, index) => ({ result, index, ...scoreMatch(book, result) }))
+    .filter(candidate => candidate.confident)
+    // Equal scores: the work with the most editions is usually the one meant, then one with a cover, then search order.
+    .sort((a, b) => b.score - a.score || (b.result.editions ?? 0) - (a.result.editions ?? 0) ||
+      Number(!!b.result.book.cover_url) - Number(!!a.result.book.cover_url) || a.index - b.index)
+  return ranked[0]?.result
 }
 
 export async function matchBookMetadata(book: Metadata, signal?: AbortSignal, onDetails?: () => void) {
@@ -118,10 +158,10 @@ export async function matchBookMetadata(book: Metadata, signal?: AbortSignal, on
   }
   const query = [book.title, book.authors[0]].filter(Boolean).join(' ')
   let results = await searchBooks(query, signal)
-  let match = confidentMatch(book, results)
+  let match = bestMatch(book, results)
   if (!match && book.authors.length) {
     const titleResults = await searchBooks(book.title, signal)
-    match = confidentMatch(book, titleResults)
+    match = bestMatch(book, titleResults)
     results = results.length ? results : titleResults
   }
   if (!match) return { message: results.length ? 'Review suggested' : 'No match found' }

@@ -1,15 +1,12 @@
 import { Fragment, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { ArrowUpRight, BookOpen, CalendarDays, ChevronDown } from 'lucide-react'
 import { localToday, type Entry } from '../library'
-import { archetypes, classification, labels, unclassified, words, type ArchetypeFilter, type ProfileData } from '../insights/classification'
+import { archetypes, classification, labels, unclassified, type ArchetypeFilter, type ProfileData } from '../insights/classification'
 import { defaultFinishedInsightFilters, filterValues, readingStatistics, type Distribution, type FinishedInsightFilters } from '../insights/statistics'
 import type { InsightDrill } from '../insights/library-drill'
-import { ActiveLibraryFilters, type FilterGroup } from './library-filters'
+import { ActiveLibraryFilters, FilterDropdown, type FilterGroup } from './library-filters'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar as RechartsRadar, RadarChart } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
@@ -18,40 +15,11 @@ import { Progress } from '@/components/ui/progress'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
-import { BlankState, FormField } from './common'
+import { BlankState, FormField, Menu } from './common'
 
 type Drill = (label: string, ids: string[]) => void
 const wholePercent = (value: number) => new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(value)
 const colors = ['var(--artist)', 'var(--warrior)', 'var(--philosopher)']
-
-function InsightFacet({ group }: { group: FilterGroup }) {
-  return <Popover>
-    <PopoverTrigger asChild>
-      <Button variant="outline" disabled={!group.options.length}>
-        {group.label}
-        {group.values.length > 0 && <Badge variant="secondary" className="px-1.5">{group.values.length}</Badge>}
-        <ChevronDown className="text-muted-foreground" aria-hidden="true" />
-      </Button>
-    </PopoverTrigger>
-    <PopoverContent align="start" collisionPadding={8} aria-label={group.label}
-      className="w-64 max-w-[calc(100vw-1rem)] p-0">
-      <Command label={group.label} filter={(value, search) => {
-        const label = words(value)
-        return words(search).split(' ').every(term => label.includes(term)) ? 1 : 0
-      }}>
-        <CommandInput placeholder={group.searchPlaceholder ?? 'Search ' + group.label.toLowerCase()} />
-        <CommandList className="max-h-[min(16rem,calc(var(--radix-popover-content-available-height)-3rem))] px-1 pt-2">
-          <CommandEmpty>No matches</CommandEmpty>
-          {group.options.map(([value, label]) => {
-            const checked = group.values.includes(value)
-            return <CommandItem key={value} value={label} data-checked={checked} aria-label={checked ? label + ', selected' : label}
-              onSelect={() => group.change(value, !checked)}>{label}</CommandItem>
-          })}
-        </CommandList>
-      </Command>
-    </PopoverContent>
-  </Popover>
-}
 
 function Stat({ label, value }: { label: string; value: number | string }) {
   return <Card>
@@ -160,7 +128,7 @@ export function Insights({ entries, profile, filters, setFilters, drill }: {
       } },
     { label: 'Genre', searchPlaceholder: 'Search genres', values: filterValues(filters.genre), options: genreOptions,
       change: (value, checked) => changeFacet('genre', value, checked) },
-    { label: 'Archetype', values: filterValues<ArchetypeFilter>(filters.archetype),
+    { label: 'Archetype', searchPlaceholder: 'Search archetypes', values: filterValues<ArchetypeFilter>(filters.archetype),
       options: [...archetypes.map((name): [string, string] => [name, name]), [unclassified, 'Unclassified']],
       change: (value, checked) => changeFacet('archetype', value, checked) },
   ]
@@ -174,20 +142,14 @@ export function Insights({ entries, profile, filters, setFilters, drill }: {
     <header><h1>Insights</h1></header>
     <div className="grid gap-3" role="group" aria-label="Insights filters">
       <div className="flex flex-wrap items-center gap-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" aria-label={'Period: ' + periodLabel}>
-              <CalendarDays />{periodLabel}
-              <ChevronDown className="text-muted-foreground" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuRadioGroup value={period} onValueChange={value => periodGroup.change(value, value !== 'all')}>
-              {periods.map(([value, label]) => <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>)}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {facets.map(group => <InsightFacet key={group.label} group={group} />)}
+        <Menu label={'Period: ' + periodLabel} textTrigger align="start" trigger={<>
+          <CalendarDays />{periodLabel}<ChevronDown className="text-muted-foreground" aria-hidden="true" />
+        </>}>
+          <DropdownMenuRadioGroup value={period} onValueChange={value => periodGroup.change(value, value !== 'all')}>
+            {periods.map(([value, label]) => <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        </Menu>
+        {facets.map(group => <FilterDropdown key={group.label} group={group} />)}
       </div>
       <ActiveLibraryFilters groups={groups} label="Active Insights filters" clearAll={() => {
         setCustom(false)

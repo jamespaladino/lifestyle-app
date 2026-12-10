@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blankBook, blankReading, changeStatus, duplicate, emptyFilters, localToday, selectLibrary, type Entry, type Status } from '../src/library'
 import { exportCsv, exportJson, exportMarkdown, importIssues, importValues, parseMarkdown, splitAuthors } from '../src/markdown'
-import { confidentMatch } from '../src/open-library'
+import { bestMatch } from '../src/open-library'
 import excerpt from './fixtures/reading-list.md?raw'
 
 function entry(title: string, status: Status, year: number | null = null): Entry {
@@ -59,11 +59,28 @@ describe('matching and duplication', () => {
     expect(duplicate(book, { ...book, title: 'L Etranger', authors: ['A. Camus'] })).toBe(true)
     expect(duplicate(book, { ...book, authors: ['Another Author'] })).toBe(false)
   })
-  it('requires an unambiguous match with authors for automatic enrichment', () => {
+  it('picks the best match automatically and only skips low-confidence results', () => {
     const book = entry('Persuasion', 'want').book
-    expect(confidentMatch(book, [{ book }])).toEqual({ book })
-    expect(confidentMatch(book, [{ book }, { book }])).toBeUndefined()
-    expect(confidentMatch({ ...book, authors: [] }, [{ book }])).toBeUndefined()
+    const result = (title: string, authors: string[], editions = 1, external_id = title) =>
+      ({ book: { ...blankBook, title, authors, external_id, external_source: 'open_library' }, editions })
+    expect(bestMatch(book, [result('Persuasion', ['Jane Austen'])])?.book.title).toBe('Persuasion')
+    // Several works with the same title and author: the one with the most editions wins.
+    expect(bestMatch(book, [result('Persuasion', ['Jane Austen'], 3, 'a'), result('Persuasion', ['Jane Austen'], 120, 'b')])?.book.external_id).toBe('b')
+    // No author given: an exact title is enough.
+    expect(bestMatch({ ...book, authors: [] }, [result('Persuasion', ['Jane Austen'])])).toBeDefined()
+    // A missing subtitle, or a title that differs slightly, still matches when the author does.
+    expect(bestMatch({ ...book, title: 'Sapiens', authors: ['Yuval Noah Harari'] },
+      [result('Sapiens: A Brief History of Humankind', ['Yuval Noah Harari'])])).toBeDefined()
+    expect(bestMatch({ ...book, title: 'presentation of self in everyday life', authors: ['Erving Goffman'] },
+      [result('The Presentation of Self in Everyday Life', ['Erving Goffman'])])).toBeDefined()
+    // The full title beats a record that cuts it short, and a leading "The" doesn't matter.
+    expect(bestMatch({ ...book, title: 'presentation of self in everyday life', authors: ['Erving Goffman'] }, [
+      result('Presentation of Self', ['Erving Goffman'], 40, 'short'),
+      result('The Presentation of Self in Everyday Life', ['Erving Goffman'], 10, 'full'),
+    ])?.book.external_id).toBe('full')
+    // A different author, or a weak title match, is left for the reader.
+    expect(bestMatch(book, [result('Persuasion', ['Robert Cialdini'])])).toBeUndefined()
+    expect(bestMatch(book, [result('Pride and Prejudice', ['Jane Austen'])])).toBeUndefined()
   })
 })
 

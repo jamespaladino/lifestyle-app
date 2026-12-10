@@ -8,13 +8,12 @@ import { createStore, supabase } from './store'
 import { createHighlightStore, type NotebookMatch } from './highlights'
 import { AddAnnotation, NotebookPanel } from './components/highlights'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
-import { RowStatus, RowYear, statusIcons } from './components/book-row-controls'
+import { statusIcons } from './components/status-icons'
 import { BulkClassify, type AppliedClassification } from './components/bulk-classification'
 import { Home } from './components/home'
 import { BookDetail } from './components/detail'
 import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './components/library-filters'
 import { ExternalClassificationSettings } from './components/external-classification'
-import { BookClassification } from './components/classification'
 import { archetypes, classification, createAssessment, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
 import { createProfileStore } from './insights/store'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
@@ -27,7 +26,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
+import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -38,7 +38,6 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarInset, SidebarMenu,
   SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarSeparator,
 } from '@/components/ui/sidebar'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
@@ -49,11 +48,10 @@ import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal, Popover, Sele
 const BookSearch = lazy(() => import('./components/book-search'))
 const Insights = lazy(() => import('./components/insights').then(module => ({ default: module.Insights })))
 
-const libraryViews = [
-  { page: 'all', label: 'All' },
+const libraryStatusViews = [
   { page: 'finished', label: statuses.finished },
   { page: 'reading', label: statuses.reading },
-  { page: 'want', label: statuses.want },
+  { page: 'want', label: 'To read' },
 ] as const
 
 const libraryGroupings = { auto: 'Automatic', none: 'None', status: 'Reading status', year: 'Year read' }
@@ -396,12 +394,13 @@ function Workspace({ session }: { session: Session | null }) {
   const isInsights = route === 'insights'
   const isHome = route === 'home'
   const isNotebook = route === 'notebook'
-  const isLibrary = route !== 'settings' && !isInsights && !isHome && !isNotebook
-  const view = libraryViews.find(item => item.page === route) ?? libraryViews[0]
+  const isImport = route === 'import'
+  const isLibrary = route !== 'settings' && !isInsights && !isHome && !isNotebook && !isImport
+  const view = libraryStatusViews.find(item => item.page === route)
   const previousRoute = useRef(route)
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
   const bookHref = (id: string) => '#book/' + id
-  const scope = view.page === 'all' ? '' : view.page
+  const scope = view?.page ?? ''
   const filterSource = filters.needsReview
     ? syncHistory.load(entries).filter(item => needsSyncReview(item.result)).map(item => item.entry)
     : entries
@@ -504,9 +503,11 @@ function Workspace({ session }: { session: Session | null }) {
     setEntries(current => [item, ...current.filter(entry => entry.id !== item.id)])
   }
 
+  useEffect(() => { if (isImport && !importing) setImporting(true) }, [isImport, importing])
+
   function startImport() {
     setImporting(true)
-    setOpenJob('import')
+    window.location.hash = 'import'
   }
 
   function startMetadata(items: Entry[]) {
@@ -529,17 +530,6 @@ function Workspace({ session }: { session: Session | null }) {
     await store.updateReading(item.id, reading)
     reloadVersion.current++
     setEntries(current => current.map(entry => entry.id === item.id ? { ...entry, ...reading, updated_at: new Date().toISOString() } : entry))
-  }
-
-  function statusChange(item: Entry, status: Status) {
-    if (item.status === status) return
-    const { finished_at, finished_year } = changeStatus(item, status)
-    if (status === 'finished') {
-      setModalError('')
-      setFinish({ items: [item], reading: { ...item, status, finished_at, finished_year } })
-    } else {
-      void updateReading(item, { status, finished_at, finished_year }).catch(cause => setError(errorMessage(cause)))
-    }
   }
 
   function toggleBooks(ids: string[]) {
@@ -768,19 +758,40 @@ function Workspace({ session }: { session: Session | null }) {
   const visibleGroups = groups.filter(group => group.items.length > 0)
   const displayOrder = visibleGroups.length ? visibleGroups.flatMap(group => group.items) : filtered
 
-  const grid = (items: Entry[]) => <div className={'books ' + prefs.preferred_library_view}>{items.map((item) => <article key={item.id} className="book-item">
-    <div className="book-selection" data-selected={selected.has(item.id)}>
+  const isGridView = prefs.preferred_library_view === 'grid'
+  const grid = (items: Entry[]) => <div className={'books ' + prefs.preferred_library_view}>{items.map(item => {
+    const href = bookHref(item.id)
+    const cover = <Cover book={item.book} index={entries.indexOf(item)} />
+    const authors = item.book.authors.join(', ')
+    const selection = <div className="book-selection" data-selected={selected.has(item.id)}>
       <SelectionCheckbox label={'Select ' + item.book.title} ids={[item.id]} selected={selected} disabled={busy} toggle={([id], extend) => selectBook(id, extend)} />
     </div>
-    <a className="book-cover-link" href={bookHref(item.id)} aria-label={'Open ' + item.book.title}><Cover book={item.book} index={entries.indexOf(item)} /></a>
-    <div className="book-text"><a className="book-title" href={bookHref(item.id)}>{item.book.title}</a>{item.book.authors.length > 0 && <div className="book-author">{item.book.authors.join(', ')}</div>}</div>
-    <div className="book-status"><RowStatus entry={item} change={status => statusChange(item, status)} /></div>
-    {prefs.preferred_library_view === 'list' && <div className="book-year"><RowYear entry={item} save={patch => updateReading(item, patch)} /></div>}
-    <div className="book-rating"><Stars rating={item.rating} /></div>
-  </article>)}</div>
+    const rating = <Stars rating={item.rating} />
+
+    return <article key={item.id} className={isGridView ? 'book-item @container' : 'book-item'}>
+      {selection}
+      {isGridView ? <Card
+        className="h-full min-h-[115cqw] bg-transparent pt-[clamp(1rem,15cqw,2.5rem)] pb-[clamp(1rem,11cqw,2rem)] text-center transition-colors hover:bg-card active:bg-card">
+        <CardContent>
+          <a href={href} className="grid justify-items-center gap-[clamp(0.75rem,9cqw,1.75rem)] after:absolute after:inset-0 after:rounded-xl focus-visible:outline-hidden focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring">
+            <div className="w-[min(40cqw,9rem,calc(100cqw-4.5rem))]">{cover}</div>
+            <div className="min-w-0">
+              <CardTitle className="book-title">{item.book.title}</CardTitle>
+              {authors && <div className="mt-2 text-[0.81rem] break-words text-muted-foreground">{authors}</div>}
+            </div>
+          </a>
+        </CardContent>
+        {item.rating != null && <CardContent className="mt-auto">{rating}</CardContent>}
+      </Card> : <>
+        <a className="book-cover-link" href={href} aria-label={'Open ' + item.book.title}>{cover}</a>
+        <div className="book-text"><a className="book-title" href={href}>{item.book.title}</a>{authors && <div className="book-author">{authors}</div>}</div>
+        <div className="book-rating">{rating}</div>
+      </>}
+    </article>
+  })}</div>
 
   const compactJobActivity = <>
-    {importStatus && <JobActivity status={importStatus} icon={FileUp} compact open={() => setOpenJob('import')} />}
+    {importStatus && <JobActivity status={importStatus} icon={FileUp} compact open={() => { window.location.hash = 'import' }} />}
     {metadataStatus && <JobActivity status={metadataStatus} collapsedLabel="Sync" compact open={() => setOpenJob('metadata')} />}
   </>
 
@@ -790,6 +801,16 @@ function Workspace({ session }: { session: Session | null }) {
   }
 
   const accountLabel = session ? accountName(session.user) ?? session.user.email ?? 'Account' : 'Demo account'
+  const libraryMenuItems = <>
+    <DropdownMenuItem asChild><a href="#all" aria-current={route === 'all' ? 'page' : undefined}>All books</a></DropdownMenuItem>
+    <DropdownMenuSeparator />
+    {libraryStatusViews.map(({ page, label }) => {
+      const Icon = statusIcons[page]
+      return <DropdownMenuItem key={page} asChild>
+        <a href={'#' + page} aria-current={route === page ? 'page' : undefined}><Icon />{label}</a>
+      </DropdownMenuItem>
+    })}
+  </>
   return <TooltipProvider><SidebarProvider className="workspace" open={!collapsed} onOpenChange={setSidebarOpen}>
     <Theme value={theme} />
     <Sidebar collapsible="icon">
@@ -805,12 +826,9 @@ function Workspace({ session }: { session: Session | null }) {
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup><SidebarGroupContent>
-          <nav aria-label="Primary navigation"><SidebarMenu>
+          <nav aria-label="Primary navigation" className="flex flex-col gap-4"><SidebarMenu className="gap-px">
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Home" isActive={isHome}>
               <a href="#home" aria-current={isHome ? 'page' : undefined}><House /><span>Home</span></a>
-            </SidebarMenuButton></SidebarMenuItem>
-            <SidebarMenuItem><SidebarMenuButton asChild tooltip="Library" isActive={isLibrary}>
-              <a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig /><span>Library</span></a>
             </SidebarMenuButton></SidebarMenuItem>
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Notebook" isActive={isNotebook}>
               <a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen /><span>Notebook</span></a>
@@ -818,6 +836,27 @@ function Workspace({ session }: { session: Session | null }) {
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Insights" isActive={isInsights}>
               <a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn /><span>Insights</span></a>
             </SidebarMenuButton></SidebarMenuItem>
+          </SidebarMenu><SidebarMenu className="gap-px">
+            <SidebarMenuItem>
+              {collapsed ? <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <SidebarMenuButton tooltip="Library" aria-label="Library" isActive={isLibrary} className="justify-center">
+                    <span aria-hidden="true">L</span>
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="right" align="start">{libraryMenuItems}</DropdownMenuContent>
+              </DropdownMenu> : <SidebarMenuButton asChild tooltip="Library" isActive={isLibrary && !view}>
+                <a href="#all" aria-current={route === 'all' ? 'page' : undefined}><span>Library</span></a>
+              </SidebarMenuButton>}
+            </SidebarMenuItem>
+            {!collapsed && libraryStatusViews.map(({ page, label }) => {
+              const Icon = statusIcons[page]
+              return <SidebarMenuItem key={page}>
+                <SidebarMenuButton asChild isActive={route === page}>
+                  <a href={'#' + page} aria-current={route === page ? 'page' : undefined}><Icon /><span>{label}</span></a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            })}
           </SidebarMenu></nav>
         </SidebarGroupContent></SidebarGroup>
       </SidebarContent>
@@ -882,6 +921,7 @@ function Workspace({ session }: { session: Session | null }) {
       {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <BlankState role="alert" title="Couldn't load your library" description={loadError}>
           <Button variant="outline" onClick={() => void initialize()}>Retry</Button>
         </BlankState> :
+        isImport ? null :
         isHome ? <Home entries={entries} addBook={() => setDialog('add')} importLibrary={startImport} /> :
         isNotebook ? <div className="notebook-page mx-auto flex w-full max-w-4xl flex-1 flex-col">
           <header className="page-heading flex-wrap">
@@ -896,11 +936,14 @@ function Workspace({ session }: { session: Session | null }) {
           <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
           {session && <AccountSettings user={session.user} />}
           <section>
-            <div className="settings-data-row settings-standalone-row">
-              <div><h2>Appearance</h2><p>Choose a light or dark theme, or follow your system setting.</p></div>
-              <NativeSelect aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value as Preferences['theme'])}>
-                <NativeSelectOption value="system">System</NativeSelectOption><NativeSelectOption value="light">Light</NativeSelectOption><NativeSelectOption value="dark">Dark</NativeSelectOption>
-              </NativeSelect>
+            <h2>Appearance</h2>
+            <div className="settings-data-rows">
+              <div className="settings-data-row">
+                <div><h3>Theme</h3><p>Select your app color scheme.</p></div>
+                <NativeSelect aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value as Preferences['theme'])}>
+                  <NativeSelectOption value="system">System</NativeSelectOption><NativeSelectOption value="light">Light</NativeSelectOption><NativeSelectOption value="dark">Dark</NativeSelectOption>
+                </NativeSelect>
+              </div>
             </div>
           </section>
           <section>
@@ -932,7 +975,7 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
-          {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={FileUp} open={() => setOpenJob('import')} /></section>}
+          {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={FileUp} open={() => { window.location.hash = 'import' }} /></section>}
           <section>
             <h2>Export library</h2>
             <div className="settings-data-rows">
@@ -956,34 +999,20 @@ function Workspace({ session }: { session: Session | null }) {
               <Button variant="destructive" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
             </div>
           </section>
-        </div> : entry ? <BookClassification key={entry.id} entry={entry} profile={profile}
-          save={assessment => updateProfile(latest => {
-            const current = currentEntries.current.find(item => item.id === entry.id)
-            if (!current) throw new Error('The book is no longer in your library.')
-            if (classification(current, latest).classified) throw new Error('This book already has an AI classification.')
-            return { ...latest, books: { ...latest.books, [entry.id]: { ...latest.books[entry.id], assessment } } }
-          })}>
-          {classificationParts => <BookDetail entry={entry} highlights={highlightStore} notebookRevision={notebookRevision}
-            notebookMatch={notebookSearch?.entryId === entry.id ? notebookSearch.match : undefined}
-            back={() => { window.location.hash = 'all' }} classifiedMetadata={classes.get(entry.id)}
-            {...classificationParts} remove={() => askDelete([entry])} updateReading={reading => updateReading(entry, reading)} />}
-        </BookClassification> :
+        </div> : entry ? <BookDetail key={entry.id} entry={entry} highlights={highlightStore} notebookRevision={notebookRevision}
+          notebookMatch={notebookSearch?.entryId === entry.id ? notebookSearch.match : undefined}
+          back={() => { window.location.hash = 'all' }} classifiedMetadata={classes.get(entry.id)}
+          remove={() => askDelete([entry])} updateReading={reading => updateReading(entry, reading)} /> :
         route.startsWith('book/') ? <BlankState icon={<BookOpen />} title="Book not found">
           <Button variant="outline" asChild><a href="#all">Back to library</a></Button>
         </BlankState> :
         <>
           <header className="page-heading flex-wrap">
-            <h1>Library</h1>
+            <h1>{view?.label ?? 'Library'}</h1>
             <Button onClick={() => setDialog('add')}><Plus /> Add book</Button>
           </header>
           <div className="library-toolbar">
-            <Tabs value={view.page} className="library-views min-w-0">
-              <TabsList variant="line" aria-label="Reading views" className="max-w-full overflow-x-auto">
-                {libraryViews.map(({ page, label }) => <TabsTrigger key={page} value={page} asChild>
-                  <a href={'#' + page} aria-current={view.page === page ? 'page' : undefined}>{label}</a>
-                </TabsTrigger>)}
-              </TabsList>
-            </Tabs>
+            <span aria-live="polite" className="text-sm text-muted-foreground">{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span>
             <div className="library-toolbar-actions">
               <LibraryFilterMenu groups={filterGroups} needsReview={filters.needsReview} changeReview={changeReview} />
               <Popover label="Library display settings" tooltip="Display options" trigger={<Settings2 size={19} aria-hidden="true" />}>
@@ -1018,47 +1047,46 @@ function Workspace({ session }: { session: Session | null }) {
           </div>
           <ActiveLibraryFilters groups={activeFilterGroups} needsReview={filters.needsReview}
             clearReview={() => changeReview(false)} clearAll={clearLibraryFilters} />
-          <div className="collection-heading"><span aria-live="polite">{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span></div>
           {selectedBooks.length > 0 && <div className="library-selection" role="group" aria-label="Bulk actions for selected books">
               <span role="status" className="muted">{selectedBooks.length} selected</span>
               <Button variant="outline" disabled={busy} aria-haspopup="dialog" onClick={() => setBulkActionsOpen(true)}>
                 <CommandIcon /> Actions
               </Button>
-              {bulkActionsOpen && <CommandDialog open onOpenChange={open => { if (!open) setBulkActionsOpen(false) }}
-                title="Library actions" description="Choose an action for the selected books." className="sm:max-w-xl">
+              {bulkActionsOpen && <CommandPalette open onOpenChange={open => { if (!open) setBulkActionsOpen(false) }}
+                title="Library actions" description="Choose an action for the selected books.">
                 <Command label="Search library actions">
                   <CommandInput placeholder="Search actions…" autoFocus />
-                  <CommandList className="max-h-[min(24rem,60dvh)] px-1 pt-2">
+                  <CommandResults>
                     <CommandEmpty>No matching actions</CommandEmpty>
-                    <CommandGroup heading="Status">
+                    <CommandSection heading="Status">
                       {(Object.entries(statuses) as [Status, string][]).map(([value, label]) => {
                         const Icon = statusIcons[value]
-                        return <CommandItem key={value} value={label} keywords={['reading status']}
+                        return <CommandRow key={value} value={label} keywords={['reading status']}
                           disabled={selectedBooks.every(item => item.status === value)}
                           onSelect={() => { setBulkActionsOpen(false); void changeSelectedStatus(value) }}>
                           <Icon />{label}
-                        </CommandItem>
+                        </CommandRow>
                       })}
-                    </CommandGroup>
-                    <CommandGroup heading="Details">
+                    </CommandSection>
+                    <CommandSection heading="Details">
                       {(Object.keys(readingEdits) as ReadingEdit[]).map(field => {
                         const { label, icon: Icon } = readingEdits[field]
-                        return <CommandItem key={field} value={label} keywords={['reading details']}
+                        return <CommandRow key={field} value={label} keywords={['reading details']}
                           disabled={field === 'completion' && !selectedBooks.some(item => item.status === 'finished')}
                           onSelect={() => { setBulkActionsOpen(false); openReadingEdit(field) }}>
                           <Icon />{label}
-                        </CommandItem>
+                        </CommandRow>
                       })}
-                    </CommandGroup>
-                    <CommandGroup heading="Library">
-                      <CommandItem value="Remove from library" className="text-destructive data-selected:text-destructive [&_svg]:text-destructive"
+                    </CommandSection>
+                    <CommandSection heading="Library">
+                      <CommandRow value="Remove from library" variant="destructive"
                         onSelect={() => { setBulkActionsOpen(false); askDelete(selectedBooks) }}>
                         <Trash2 /> Remove from library
-                      </CommandItem>
-                    </CommandGroup>
-                  </CommandList>
+                      </CommandRow>
+                    </CommandSection>
+                  </CommandResults>
                 </Command>
-              </CommandDialog>}
+              </CommandPalette>}
               <Button size="icon" variant="ghost" aria-label="Clear selection" title="Clear selection" disabled={busy} onClick={clearSelection}><X size={19} /></Button>
           </div>}
           {!filtered.length ? <BlankState icon={<BookOpen />}
@@ -1070,6 +1098,12 @@ function Workspace({ session }: { session: Session | null }) {
             <section key={key}><h2>{label} <span className="text-base text-muted-foreground tabular-nums">{items.length}</span></h2>{grid(items)}</section>
           ))}</div> : grid(filtered)}
         </>}
+      {/* The import page stays mounted (hidden) while an import is open, so leaving the page doesn't stop it. */}
+      {importing && !loading && <div hidden={!isImport} className="contents">
+        <ImportBooks entries={entries} add={add} report={setImportStatus}
+          close={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }}
+          done={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }} />
+      </div>}
     </div>
     {bookSearchOpen && <Suspense fallback={<Modal title="Search library" description="Search book details, notes, and highlights in your library."
       close={() => setBookSearchOpen(false)}>
@@ -1091,9 +1125,6 @@ function Workspace({ session }: { session: Session | null }) {
     {enriching && <EnrichBooks entries={enriching} account={account} save={saveBookMetadata} onHistoryChange={updateSyncHistory} open={openJob === 'metadata'}
       report={setMetadataStatus} background={() => setOpenJob(null)}
       close={() => { setOpenJob(null); setMetadataStatus(null); setEnriching(null) }} />}
-    {importing && <ImportBooks entries={entries} add={add} open={openJob === 'import'}
-      report={setImportStatus} background={() => setOpenJob(null)}
-      close={() => { setOpenJob(null); setImportStatus(null); setImporting(false) }} />}
     {finish && <Modal title="Mark as read"
       description={finish.items.length === 1 ? finish.items[0].book.title : 'Set a completion date or year for ' + finish.items.length + ' books.'}
       close={() => { if (!busy) setFinish(null) }}
@@ -1139,7 +1170,12 @@ function Workspace({ session }: { session: Session | null }) {
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
     <nav className="mobile-bar" aria-label="Mobile navigation">
       <Button variant="ghost" asChild><a href="#home" aria-current={isHome ? 'page' : undefined}><House />Home</a></Button>
-      <Button variant="ghost" asChild><a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig />Library</a></Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" data-active={isLibrary} className="data-[active=true]:font-semibold data-[active=true]:text-primary"><LibraryBig />Library</Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start">{libraryMenuItems}</DropdownMenuContent>
+      </DropdownMenu>
       <Button variant="ghost" asChild><a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen />Notebook</a></Button>
       <Button variant="ghost" asChild><a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn />Insights</a></Button>
       <Button variant="ghost" onClick={() => setDialog('add')}><Plus />Add book</Button>
