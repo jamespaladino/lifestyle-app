@@ -21,6 +21,9 @@ import { Cover, FormField, Menu, MenuSub, Popover } from './common'
 
 const ratings = [1, 2, 3, 4, 5] as const
 
+// The Artist, Warrior and Philosopher percentages on a book's page are hidden for now; set to true to show them again.
+const showArchetypeWeights = false
+
 export function BookDetail({ entry, back, remove, updateReading, classifiedMetadata, notebook, notebookRevision, notebookMatch }: {
   classifiedMetadata?: Pick<ReturnType<typeof classification>, 'genres' | 'subjects' | 'weights'>; entry: Entry; notebook: NotebookRepository; notebookRevision: number; notebookMatch?: NotebookMatch; back: () => void; remove: () => void; updateReading: (reading: Partial<Reading>) => Promise<void>
 }) {
@@ -168,11 +171,11 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         <Cover book={info} />
       </div>
       <div className="detail-body">
-        <section className="detail-section" aria-label="Archetype classification">
+        {showArchetypeWeights && <section className="detail-section" aria-label="Archetype classification">
           <div className="classification-summary">
             <ArchetypeWeightRows weights={classifiedMetadata?.weights ?? zeroWeights()} />
           </div>
-        </section>
+        </section>}
         <Tabs value={tab} className="detail-tabs" onValueChange={value => {
           setTab(value)
           if (value !== 'notebook' && notes !== persisted.current) void saveNotes(notes, true)
