@@ -7,13 +7,14 @@ import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } 
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
 import { Button } from '@/components/ui/button'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField, Modal } from './common'
 import { cn } from '@/lib/utils'
-import { ImagePlus, XIcon } from 'lucide-react'
+import { ClipboardPaste, ImagePlus, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -38,6 +39,7 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   saved: (entry: NotebookEntry, passage: Passage) => void
 }) {
   const formId = useId()
+  const passageId = useId()
   const reader = useRef<AbortController | null>(null)
   const pickerRef = useRef<HTMLInputElement>(null)
   const [photo, setPhoto] = useState<Photo | null>(null)
@@ -46,6 +48,8 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   const [progress, setProgress] = useState<OcrProgress | null>(null)
   const [ocr, setOcr] = useState<{ result: OcrResult; built: string } | null>(null)
   const [text, setText] = useState('')
+  const textRef = useRef(text)
+  textRef.current = text
   const [textMethod, setTextMethod] = useState<'manual' | 'paste-text'>('manual')
   const [note, setNote] = useState('')
   const [page, setPage] = useState('')
@@ -82,7 +86,8 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       url = URL.createObjectURL(blob)
       setThumbnail(url)
     }, () => undefined)
-    void readText(photo)
+    // A passage already scanned, pasted or typed is kept: the photo is then only stored, not read.
+    if (!textRef.current.trim() || textRef.current === ocr?.built) void readText(photo)
     return () => { active = false; if (url) URL.revokeObjectURL(url) }
   }, [photo])
 
@@ -107,6 +112,17 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
     return () => window.removeEventListener('paste', paste)
   }, [])
 
+  // Reading the clipboard needs HTTPS (or localhost); elsewhere the button is hidden and long-press paste still works.
+  const canPaste = typeof navigator !== 'undefined' && window.isSecureContext && Boolean(navigator.clipboard?.readText)
+  async function pasteText() {
+    try {
+      const pasted = (await navigator.clipboard.readText()).trim()
+      if (!pasted) { setError('The clipboard has no text to paste.'); return }
+      setText(current => current.trim() ? current.trimEnd() + '\n\n' + pasted : pasted)
+      setTextMethod('paste-text'); setError('')
+    } catch { setError('Could not read the clipboard. Long-press the passage box and choose Paste instead.') }
+  }
+
   // Removes the photo and any text read from it, so another can be taken or chosen.
   function removePhoto() {
     reader.current?.abort()
@@ -125,9 +141,8 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       // Stray marks from the page edge or gutter are left out of the passage.
       const built = combine(result.paragraphs.filter(paragraph => !likelyNoise(paragraph)))
       if (!built) setError("Couldn't find text in this photo. Type the passage instead, or try another photo.")
-      // The reading replaces text from an earlier photo, and is added after anything typed.
-      setText(previous => !previous.trim() || previous === ocr?.built ? built
-        : built && !previous.includes(built) ? previous.trimEnd() + '\n\n' + built : previous)
+      // The reading fills an empty passage or replaces text read from an earlier photo.
+      setText(previous => !previous.trim() || previous === ocr?.built ? built : previous)
       setOcr({ result, built })
     } catch (cause) {
       if (!(cause instanceof OcrCancelledError)) setError(errorText(cause, 'Could not read the photo.'))
@@ -182,6 +197,15 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
         event.preventDefault()
         void openPhoto({ file: image, method: 'drop' })
       }}>
+      <Field>
+        <div className="flex items-center justify-between gap-2">
+          <FieldLabel htmlFor={passageId}>Passage</FieldLabel>
+          {canPaste && <Button variant="outline" size="xs" disabled={reading} onClick={() => void pasteText()}><ClipboardPaste /> Paste</Button>}
+        </div>
+        <Textarea id={passageId} rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading} autoFocus={!initial}
+          maxLength={notebookLimits.text} placeholder="The author's words. On iPhone, tap Scan Text on the keyboard to read them with the camera."
+          onChange={event => setText(event.target.value)} />
+      </Field>
       <PhotoInput inputRef={pickerRef} choose={source => void openPhoto(source)} />
       {!photo && !opening && <Button variant="outline" size="sm" className="justify-self-start" disabled={busy}
         onClick={() => pickerRef.current?.click()}><ImagePlus /> Add a photo</Button>}
@@ -198,9 +222,6 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
           {reading && progress.stage === 'loading' && <p className="text-xs text-muted-foreground">The first time, this downloads the English reading model (about 10 MB).</p>}
         </div>
       </div>}
-      <FormField label="Passage">{id => <Textarea id={id} rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
-        maxLength={notebookLimits.text} placeholder="The author's words. Read from the photo, pasted, or typed."
-        onChange={event => setText(event.target.value)} />}</FormField>
       <div className="grid grid-cols-[6rem_1fr] gap-3">
         <FormField label="Page">{id => <Input id={id} type="number" inputMode="numeric" min={1} max={notebookLimits.page} placeholder="—"
           className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
