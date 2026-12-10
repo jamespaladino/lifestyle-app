@@ -1,4 +1,4 @@
-import { ArrowLeft, Camera, MoreHorizontal, NotebookPen, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, MoreHorizontal, PenLine, Star, Trash2 } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { changeStatus, readingFields, statuses, type Entry, type Reading, type Status } from '../library'
 import { zeroWeights, type classification } from '../insights/classification'
@@ -13,9 +13,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { legacyNoteId, type NotebookMatch } from '@/highlights'
 import type { NotebookRepository } from '@/notebook'
 import { EntryEditor, NotebookText, NotebookView } from './notebook'
-import { CaptureDialog, PhotoInputs, type CaptureStart } from './capture'
-import { firstImage } from '@/capture/image'
-import { toast } from 'sonner'
 import { statusIcons } from './status-icons'
 import { Cover, FormField, Menu, MenuSub, Popover } from './common'
 
@@ -27,31 +24,6 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
   const [tab, setTab] = useState('notebook')
   useEffect(() => { if (notebookMatch) setTab('notebook') }, [notebookMatch])
   const [adding, setAdding] = useState(false)
-  const [capturing, setCapturing] = useState<CaptureStart | null>(null)
-  const cameraRef = useRef<HTMLInputElement>(null)
-  const uploadRef = useRef<HTMLInputElement>(null)
-  // Phones and tablets go straight to the camera; on a computer the dialog offers a photo, paste, or typing.
-  const capture = () => matchMedia('(pointer: coarse)').matches ? cameraRef.current?.click() : setCapturing({})
-  function captured(message: string) {
-    setNotebookVersion(version => version + 1)
-    setTab('notebook')
-    toast.success(message)
-  }
-
-  // On a computer, pasting an image or text anywhere on the book page starts a capture with it.
-  useEffect(() => {
-    function paste(event: ClipboardEvent) {
-      const target = event.target as HTMLElement | null
-      if (target?.closest('input, textarea, [contenteditable]') || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
-      const image = firstImage(event.clipboardData?.files)
-      const text = event.clipboardData?.getData('text/plain')?.trim()
-      if (!image && !text) return
-      event.preventDefault()
-      setCapturing(image ? { photo: { file: image, method: 'paste-image' } } : { text })
-    }
-    window.addEventListener('paste', paste)
-    return () => window.removeEventListener('paste', paste)
-  }, [])
   const [notebookVersion, setNotebookVersion] = useState(0)
   const [readingDraft, setReadingDraft] = useState<Partial<Reading>>({})
   const [readingSave, setReadingSave] = useState('')
@@ -128,22 +100,16 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
     const { finished_at, finished_year } = changeStatus(reading, status)
     changeReading({ status, finished_at, finished_year })
   }
-  return <div className="detail-page"
-    onDragOver={event => { if (!capturing && event.dataTransfer.types.includes('Files')) event.preventDefault() }}
-    onDrop={event => {
-      const image = capturing ? undefined : firstImage(event.dataTransfer.files)
-      if (!image) return
-      event.preventDefault()
-      setCapturing({ photo: { file: image, method: 'drop' } })
-    }}>
+  return <div className="detail-page">
     <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Back to library</Button>
     <div className="detail-layout">
       <header className="detail-header">
         <div className="detail-title-row">
           <h1>{info.title}</h1>
           <div className="detail-title-actions">
-            <Button variant="ghost" size="icon" aria-label="Capture a passage" title="Capture a passage" onClick={capture}><Camera /></Button>
-            <Button variant="ghost" size="icon" aria-label="Write a note" title="Write a note" onClick={() => setAdding(true)}><NotebookPen /></Button>
+            <Button variant="ghost" size="icon" aria-label="Add note or highlight" title="Add note or highlight" onClick={() => setAdding(true)}>
+              <PenLine />
+            </Button>
             <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
               <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
                 <DropdownMenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
@@ -213,8 +179,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
             <TabsTrigger value="info">Book info</TabsTrigger>
           </TabsList>
           <TabsContent value="notebook">
-            <NotebookView revision={notebookRevision + notebookVersion} entry={entry} notebook={notebook} match={notebookMatch}
-              capture={capture} writeNote={() => setAdding(true)}>
+            <NotebookView revision={notebookRevision + notebookVersion} entry={entry} notebook={notebook} match={notebookMatch}>
               {hasLegacyNotes.current && <Card>
                 <CardContent>
                   {notebookMatch?.id === legacyNoteId
@@ -240,11 +205,11 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         </Tabs>
       </div>
     </div>
-    <PhotoInputs cameraRef={cameraRef} uploadRef={uploadRef} choose={photo => setCapturing({ photo })} />
-    {capturing && <CaptureDialog notebook={notebook} book={entry} start={capturing} close={() => setCapturing(null)}
-      saved={() => captured('Highlight saved')} />}
-    {adding && <EntryEditor notebook={notebook} entries={[entry]} initialType="note" close={() => setAdding(false)}
-      saved={() => captured('Note saved')} />}
+    {adding && <EntryEditor notebook={notebook} entries={[entry]} close={() => setAdding(false)}
+      saved={() => {
+        setNotebookVersion(version => version + 1)
+        setTab('notebook')
+      }} />}
   </div>
 }
 

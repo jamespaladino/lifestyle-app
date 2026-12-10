@@ -7,9 +7,7 @@ export const ocrLanguages = { eng: 'English' } as const
 export type OcrLanguage = keyof typeof ocrLanguages
 
 export type OcrProgress = { stage: 'loading' | 'reading'; progress: number }
-// `box` is the paragraph's position as fractions (0–1) of the image that was read.
-export type Box = { x0: number; y0: number; x1: number; y1: number }
-export type OcrParagraph = { text: string; confidence: number; box?: Box }
+export type OcrParagraph = { text: string; confidence: number }
 export type OcrResult = {
   text: string
   paragraphs: OcrParagraph[]
@@ -47,11 +45,10 @@ export function joinLines(lines: string[]) {
   return text
 }
 
-export function paragraphsFrom(blocks: Block[] | null, fallbackText: string, size?: { width: number; height: number }): OcrParagraph[] {
-  const found = (blocks ?? []).flatMap(block => block.paragraphs.map(({ lines, confidence, bbox }) => ({
-    text: joinLines(lines.map(line => line.text)),
-    confidence: Math.round(confidence),
-    ...(size && bbox && { box: { x0: bbox.x0 / size.width, y0: bbox.y0 / size.height, x1: bbox.x1 / size.width, y1: bbox.y1 / size.height } }),
+export function paragraphsFrom(blocks: Block[] | null, fallbackText: string): OcrParagraph[] {
+  const found = (blocks ?? []).flatMap(block => block.paragraphs.map(paragraph => ({
+    text: joinLines(paragraph.lines.map(line => line.text)),
+    confidence: Math.round(paragraph.confidence),
   }))).filter(paragraph => paragraph.text)
   if (found.length || !fallbackText.trim()) return found
   // Without layout data, blank lines separate paragraphs and single line breaks are wrapping.
@@ -104,10 +101,8 @@ async function ready(language: OcrLanguage) {
 }
 
 // Recognizes text in an image. Jobs run one at a time; aborting stops the engine.
-export function recognize(image: Blob, { language = 'eng', signal, onProgress, size }: {
+export function recognize(image: Blob, { language = 'eng', signal, onProgress }: {
   language?: OcrLanguage; signal?: AbortSignal; onProgress?: (progress: OcrProgress) => void
-  // The image's pixel size, so paragraph positions can be reported as fractions.
-  size?: { width: number; height: number }
 } = {}): Promise<OcrResult> {
   const job = queue.then(async () => {
     if (signal?.aborted) throw new OcrCancelledError()
@@ -128,7 +123,7 @@ export function recognize(image: Blob, { language = 'eng', signal, onProgress, s
       const loadMs = loaded ? Math.round(performance.now() - loadStart) : undefined
       const readStart = performance.now()
       const { data } = await Promise.race([current.worker.recognize(image, {}, { text: true, blocks: true }), aborted])
-      const paragraphs = paragraphsFrom(data.blocks, data.text, size)
+      const paragraphs = paragraphsFrom(data.blocks, data.text)
       return {
         text: combine(paragraphs), paragraphs, language, confidence: overallConfidence(paragraphs, data.confidence),
         durationMs: Math.round(performance.now() - readStart), ...(loadMs !== undefined && { loadMs }),
