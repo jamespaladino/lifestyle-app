@@ -161,9 +161,11 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
       </InputGroup>
       {entry && <div className="ml-auto flex items-center gap-2">
         <PhotoInputs cameraRef={cameraRef} uploadRef={uploadRef} choose={source => setCapturing({ source })} />
-        <Button size="sm" onClick={() => cameraRef.current?.click()}><Camera /> Capture</Button>
+        <Menu label="Capture a passage" primary trigger={<><Camera /> Capture</>} triggerClassName="h-8">
+          <DropdownMenuItem onSelect={() => cameraRef.current?.click()}><Camera /> Take a photo</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => uploadRef.current?.click()}><ImageUp /> Choose a photo</DropdownMenuItem>
+        </Menu>
         <Menu label="Add to Notebook" textTrigger trigger={<><Plus /> Add</>} triggerClassName="h-8">
-          <DropdownMenuItem onSelect={() => uploadRef.current?.click()}><ImageUp /> Upload a photo</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setCapturing({})}><Highlighter /> Paste or type a passage</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setWriting(true)}><NotebookPen /> Write a note</DropdownMenuItem>
         </Menu>
