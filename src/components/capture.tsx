@@ -47,9 +47,9 @@ export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
 
 // Adds a highlight or note to `entries[0]`, or to a book the reader chooses with `chooseBook`. With `editing`,
 // changes that entry instead (its type is fixed).
-export function EntryDialog({ notebook, entries, chooseBook = false, initialBookId, initialType = 'highlight', initial, editing, passage, drawer = 'mobile', close, saved }: {
+export function EntryDialog({ notebook, entries, chooseBook = false, initialBookId, initialType = 'highlight', initial, editing, passage, close, saved }: {
   notebook: NotebookRepository; entries: Entry[]; chooseBook?: boolean; initialBookId?: string; initialType?: EntryKind
-  initial?: PhotoSource; editing?: NotebookEntry; passage?: Passage; drawer?: 'mobile' | 'always'; close: () => void
+  initial?: PhotoSource; editing?: NotebookEntry; passage?: Passage; close: () => void
   saved: (entry: NotebookEntry, passage?: Passage) => void
 }) {
   const formId = useId()
@@ -219,7 +219,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     : ''
   const hasPhoto = Boolean(photo || savedAssetId)
   const canSave = Boolean(bookId) && (isHighlight ? !reading && Boolean(text.trim()) : Boolean(noteText.trim()))
-  return <Modal drawer={drawer} title={editing ? 'Edit ' + type : 'Add to Notebook'}
+  return <Modal drawer="always" title={editing ? 'Edit ' + type : 'Add to Notebook'}
     description={chooseBook && !editing ? 'Choose a book from your library.' : book?.book.title} close={() => { if (!busy) close() }}
     footer={<div className="flex w-full items-center gap-2">
       <Button variant="outline" className="ml-auto" disabled={busy} onClick={close}>Cancel</Button>

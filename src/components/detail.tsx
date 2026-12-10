@@ -207,7 +207,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         </Tabs>
       </div>
     </div>
-    {adding && <EntryDialog notebook={notebook} entries={[entry]} drawer="always" close={() => setAdding(false)}
+    {adding && <EntryDialog notebook={notebook} entries={[entry]} close={() => setAdding(false)}
       saved={item => {
         setNotebookVersion(version => version + 1)
         setTab('notebook')
