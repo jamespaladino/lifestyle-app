@@ -22,7 +22,7 @@ import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
 import { InputGroupTextarea } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
+import { FormField, Modal, usePhone, usePhonePage } from './common'
 import { PhotoInput, type PhotoSource } from './capture'
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from './ai-elements/conversation'
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
@@ -65,7 +65,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   const phone = usePhone()
   const { root: pageRoot, visible } = usePhonePage(close)
-  const [composerRef, composerHeight] = useHeight(80)
 
   useEffect(() => {
     let current = true
@@ -258,10 +257,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const answering = streaming !== null
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
 
-  // The question box sits over the end of the thread. Its wrapper's padding has a background, so text never shows
-  // beside or below the box; the thread only reaches up to the box's top edge.
+  // The thread scrolls on its own above the question box.
   const thread = <Conversation className="min-h-0">
-    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: composerHeight + 16 }}>
+    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: 16 }}>
       {passages.filter(passage => !inMessages.has(passage.id)).map(passage => <Quote key={passage.id} passage={passage} />)}
       {notes.map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
@@ -286,7 +284,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
         </MessageContent>
       </Message>}
     </ConversationContent>
-    <ConversationScrollButton style={{ bottom: composerHeight + 8 }} />
+    <ConversationScrollButton />
   </Conversation>
 
   const composer = <div className="grid w-full gap-2">
@@ -339,9 +337,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   // The bottom space matches the side padding: 16px on phones (or the home bar's inset), 24px in the drawer, whose
   // body padding the negative margins replace.
-  const body = <div className={cn('relative flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6')}>
+  const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6')}>
     {thread}
-    <div ref={composerRef} className={cn('absolute inset-x-0 bottom-0 bg-background', pageRoot ? 'px-4' : 'px-6 pb-6')}
+    <div className={cn('shrink-0', pageRoot ? 'px-4' : 'px-6 pb-6')}
       style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>{composer}</div>
   </div>
 
