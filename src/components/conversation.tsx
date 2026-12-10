@@ -27,21 +27,17 @@ import { Conversation, ConversationContent, ConversationEmptyState, Conversation
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from './ai-elements/prompt-input'
 import { Reasoning, ReasoningContent, ReasoningTrigger } from './ai-elements/reasoning'
-import { Suggestion, Suggestions } from './ai-elements/suggestion'
+import { Suggestion } from './ai-elements/suggestion'
 import { reference } from './notebook'
 
 export type ConversationStart = { passageIds?: string[]; contextEntryIds?: string[] }
 
 // Questions offered under a passage sent without one. `fill` puts the question in the box for the reader to finish.
 const suggestions: { label: string; prompt: string; fill?: true }[] = [
-  { label: 'Explain this', prompt: 'Explain this passage.' },
-  { label: 'Simplify this', prompt: 'Say this passage again in simpler words.' },
-  { label: 'Define a term', prompt: 'Define "" as it is used here.', fill: true },
-  { label: 'What is the author arguing?', prompt: 'What is the author arguing here?' },
-  { label: 'Challenge this argument', prompt: 'What are the strongest objections to this argument?' },
-  { label: 'How can I apply this?', prompt: 'How could I apply this in my own life?' },
-  { label: 'Connect this to other ideas', prompt: 'How does this connect to other thinkers, books or ideas?' },
-  { label: 'Quiz me on this passage', prompt: 'Quiz me on this passage. Ask one question at a time and wait for my answer.' },
+  { label: 'Explain', prompt: 'Explain this passage.' },
+  { label: 'Simplify', prompt: 'Say this passage again in simpler words.' },
+  { label: 'Define', prompt: 'Define "" as it is used here.', fill: true },
+  { label: 'Challenge', prompt: 'What are the strongest objections to this argument?' },
 ]
 const tierLabels: Record<ModelTier, string> = { standard: 'Standard', deep: 'Deep' }
 
@@ -328,9 +324,10 @@ export function ConversationView({ notebook, book, conversationId, start, close,
         : <Reply key={message.id} message={message} reasoning={reasonings.get(message.id)} last={message.id === lastId} busy={answering} retry={() => retry(message)} />)}
       {/* Passages not yet asked about: the starting passage, or one sent without a question. */}
       {pending.map(passage => <Quote key={passage.id} passage={passage} />)}
-      {pending.length > 0 && ready && !answering && !sending && <Suggestions aria-label="Suggested questions">
+      {/* A wrapping row rather than the Suggestions scroller, so all four show at once. */}
+      {pending.length > 0 && ready && !answering && !sending && <div role="group" aria-label="Suggested questions" className="flex flex-wrap gap-2">
         {suggestions.map(item => <Suggestion key={item.label} suggestion={item.label} onClick={() => suggest(item)} />)}
-      </Suggestions>}
+      </div>}
       {answering && <Message from="assistant" aria-live="polite">
         <MessageContent>
           {(thinking || !streaming) && <Reasoning isStreaming={!streaming}>
