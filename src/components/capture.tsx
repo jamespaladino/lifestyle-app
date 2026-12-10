@@ -8,7 +8,7 @@ import { deriveTitle } from '@/notebook/repository'
 import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } from '@/notebook/types'
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -298,19 +298,19 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     </InputGroup>
     {phone && <Button className="shrink-0" onClick={() => setOpenDetail(undefined)}>Done</Button>}
   </div>
-  // Page and chapter are buttons showing their value. On phones a button opens a small drawer with the number pad; on
-  // larger screens it turns into its field in place, and back into the button on Enter, Esc or leaving the field.
-  const detailButton = (detail: Detail, Icon: typeof File, label: string) => !phone && openDetail === detail
-    ? <InputGroup key={detail} className="h-8 w-32 shrink-0">
-      <InputGroupAddon><Icon /></InputGroupAddon>
-      <InputGroupInput aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} placeholder={detail === 'page' ? 'Page' : 'Chapter'}
-        type="number" inputMode="numeric" min={1} max={detail === 'page' ? notebookLimits.page : undefined} autoFocus
-        className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+  // Page and chapter look like the other buttons. On phones each opens a small drawer with the number pad. On larger
+  // screens the button is itself the field: clicking it puts the cursor after "Page", so the number is typed straight in.
+  const detailButton = (detail: Detail, Icon: typeof File, label: string) => phone
+    ? <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
+    : <label key={detail} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0 cursor-text focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50')}>
+      <Icon aria-hidden="true" />{detail === 'page' ? 'Page' : 'Chapter'}
+      <input aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} type="number" inputMode="numeric" min={1}
+        max={detail === 'page' ? notebookLimits.page : undefined} disabled={busy}
+        style={{ width: Math.max(1, detailValue(detail).length) + 1 + 'ch' }}
+        className="min-w-0 bg-transparent tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         value={detailValue(detail)} onChange={event => setDetailValue(detail)(event.target.value)}
-        onBlur={() => setOpenDetail(undefined)}
-        onKeyDown={event => { if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpenDetail(undefined) } }} />
-    </InputGroup>
-    : <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }} />
+    </label>
   const detailEditor = phone && openDetail && <Modal drawer="mobile" compact title={openDetail === 'page' ? 'Page' : 'Chapter'}
     close={() => setOpenDetail(undefined)}>
     {detailField(openDetail)}
