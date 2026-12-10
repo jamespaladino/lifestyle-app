@@ -148,7 +148,7 @@ function EntryMeta({ type, bookId, bookTitle, createdAt, children }: {
   const date = createdAt && new Date(createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   return <div className="flex min-h-8 items-center gap-2 text-xs text-muted-foreground">
     <EntryLabel type={type} />
-    {bookTitle && <a className="min-w-0 truncate font-medium text-foreground hover:underline" href={'#book/' + bookId}>{bookTitle}</a>}
+    {bookTitle && <a className="min-w-0 truncate hover:underline" href={'#book/' + bookId}>{bookTitle}</a>}
     {bookTitle && date && <span aria-hidden="true">·</span>}
     {date && <time dateTime={createdAt} className="shrink-0">{date}</time>}
     {children && <div className="ml-auto shrink-0">{children}</div>}
