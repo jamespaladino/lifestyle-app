@@ -1,10 +1,13 @@
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
-import { createHighlightStore, validateHighlight } from '../src/highlights'
+import { highlightStoreFrom, validateHighlight } from '../src/highlights'
+import { createLocalNotebook } from '../src/notebook/local'
 
-function memoryStorage() {
-  const data = new Map<string, string>()
-  return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value) } }
-}
+const memoryStorage = () => ({ getItem: () => null })
+// Each call opens a fresh, empty database; passing the same factory reopens the same one.
+const createHighlightStore = (_user?: string, storage = memoryStorage(), factory = new IDBFactory()) =>
+  highlightStoreFrom(createLocalNotebook('test', { factory, storage }))
 
 describe('highlights', () => {
   it('trims text and validates page numbers', () => {
@@ -17,13 +20,14 @@ describe('highlights', () => {
 
   it('preserves existing highlights and stores page notes and highlight comments', async () => {
     const storage = memoryStorage()
-    const store = createHighlightStore(undefined, storage)
+    const factory = new IDBFactory()
+    const store = createHighlightStore(undefined, storage, factory)
     await store.add('book-a', { text: 'Existing passage', page: null })
 
     const highlight = await store.add('book-a', { kind: 'highlight', text: 'New passage', page: 18, note: '  My comment  ' })
     const note = await store.add('book-a', { kind: 'note', text: 'My page note', page: 21 })
 
-    const reloaded = createHighlightStore(undefined, storage)
+    const reloaded = createHighlightStore(undefined, storage, factory)
     expect(await reloaded.list('book-a')).toEqual(expect.arrayContaining([
       expect.objectContaining({ text: 'Existing passage' }),
       expect.objectContaining({ id: highlight.id, page: 18, note: 'My comment' }),

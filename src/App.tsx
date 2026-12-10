@@ -5,7 +5,8 @@ import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLi
 import { createSyncHistory, needsSyncReview } from './book-sync-history'
 import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
-import { createHighlightStore, type NotebookMatch } from './highlights'
+import { highlightStoreFrom, type NotebookMatch } from './highlights'
+import { createNotebook } from './notebook'
 import { AddAnnotation, NotebookPanel } from './components/highlights'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
 import { statusIcons } from './components/status-icons'
@@ -296,7 +297,8 @@ function Workspace({ session }: { session: Session | null }) {
   const finishFormId = useId()
   const readingEditFormId = useId()
   const store = useMemo(() => createStore(session?.user.id), [session?.user.id])
-  const highlightStore = useMemo(() => createHighlightStore(session?.user.id), [session?.user.id])
+  const notebook = useMemo(() => createNotebook(session?.user.id), [session?.user.id])
+  const highlightStore = useMemo(() => highlightStoreFrom(notebook), [notebook])
   const account = session?.user.id ?? 'demo'
   const [entries, setEntries] = useState<Entry[]>([])
   const profileStore = useMemo(() => createProfileStore(account), [account])
@@ -647,9 +649,12 @@ function Workspace({ session }: { session: Session | null }) {
     setBusy(true)
     setModalError('')
     try {
-      if (deleting === 'library') await store.clear()
-      else if (deleting.length === 1) await store.remove(deleting[0])
-      else await store.removeMany(deleting)
+      const removedIds = (deleting === 'library' ? currentEntries.current : deleting).map(item => item.id)
+      await notebook.deleteBooks(removedIds, async () => {
+        if (deleting === 'library') await store.clear()
+        else if (deleting.length === 1) await store.remove(deleting[0])
+        else await store.removeMany(deleting)
+      })
       reloadVersion.current++
       const ids = new Set((deleting === 'library' ? currentEntries.current : deleting).map(item => item.id))
       const remaining = deleting === 'library' ? [] : currentEntries.current.filter(item => !ids.has(item.id))
