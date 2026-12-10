@@ -36,7 +36,7 @@ export function usePhone() {
 
 // The part of the layout viewport hidden below the visible area, mostly by the on-screen keyboard, and the visible
 // height. iOS Safari doesn't shrink the layout for its keyboard, so a bottom drawer uses these to sit above it.
-function useVisibleArea(active: boolean) {
+export function useVisibleArea(active: boolean) {
   const [area, setArea] = useState<{ below: number; height: number }>()
   useEffect(() => {
     const viewport = window.visualViewport

@@ -1,6 +1,6 @@
 // The one dialog for adding and editing Notebook highlights and notes. A highlight's passage can be captured
 // from a photo (taken, chosen, dropped or pasted), whose text is read on the device, or pasted or typed.
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Entry } from '@/library'
 import type { NotebookRepository } from '@/notebook'
@@ -17,7 +17,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
-import { Cover, FormField, Modal, usePhone } from './common'
+import { Cover, FormField, Modal, usePhone, useVisibleArea } from './common'
 import { cn } from '@/lib/utils'
 import { BookOpen, ChevronDown, File, Highlighter, NotebookPen, PenLine, ScanText, XIcon } from 'lucide-react'
 
@@ -40,10 +40,7 @@ export function PhotoInput({ inputRef, choose }: {
 }
 
 export type EntryKind = 'highlight' | 'note'
-const optionalFields = ['page', 'chapter', 'note'] as const
-type OptionalField = typeof optionalFields[number]
-const optionalLabels: Record<OptionalField, string> = { page: 'Page', chapter: 'Chapter', note: 'Note' }
-const optionalIcons: Record<OptionalField, typeof File> = { page: File, chapter: BookOpen, note: PenLine }
+type Detail = 'page' | 'chapter' | 'note'
 
 // Whether an entry's title was generated from its text rather than set by the reader.
 export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
@@ -83,12 +80,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const located = editing?.type === 'note' ? editing : passage
   const [page, setPage] = useState(located?.pageNumber ? String(located.pageNumber) : '')
   const [chapter, setChapter] = useState(located?.chapter ?? '')
-  const [shown, setShown] = useState(() => new Set<OptionalField>([
-    ...(page ? ['page' as const] : []), ...(chapter ? ['chapter' as const] : []), ...(note ? ['note' as const] : [])]))
-  // The field the reader just revealed, which takes focus.
-  const [revealed, setRevealed] = useState<OptionalField>()
-  const hidden = optionalFields.filter(field => !shown.has(field) && (field !== 'note' || isHighlight))
-  const reveal = (field: OptionalField) => { setRevealed(field); setShown(current => new Set(current).add(field)) }
+  // Page, chapter and the highlight's note are edited in small popovers from the floating button bar.
+  const [openDetail, setOpenDetail] = useState<Detail>()
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -98,6 +91,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   // On phones the form is a page in the main content rather than a drawer, so typing works like any page.
   const phone = usePhone()
   const pageRoot = phone && typeof document !== 'undefined' ? document.getElementById('entry-page-root') : null
+  const visible = useVisibleArea(Boolean(pageRoot))
   const closeRef = useRef(close)
   closeRef.current = close
   // As a page, the phone's back gesture closes the form instead of leaving the book.
@@ -266,8 +260,47 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const description = editing ? book?.book.title : undefined
   const cancel = () => { if (!busy) close() }
   const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save</Button>
+  const detailButton = (detail: Detail, Icon: typeof File, label: string, set: boolean, field: ReactNode) =>
+    <Popover key={detail} open={openDetail === detail} onOpenChange={open => setOpenDetail(open ? detail : undefined)}>
+      <PopoverTrigger asChild>
+        <Button variant={set ? 'secondary' : 'outline'} size="sm" disabled={busy} className="max-w-48"><Icon /><span className="truncate">{label}</span></Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" collisionPadding={8} className="w-[min(18rem,calc(100vw-1rem))]"
+        onKeyDown={event => { if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement)) { event.preventDefault(); setOpenDetail(undefined) } }}>
+        {field}
+      </PopoverContent>
+    </Popover>
+  const bar = <div className="grid gap-3">
+    {isHighlight && (hasPhoto || opening) && <div className="flex items-center gap-3">
+      <div className="relative shrink-0">
+        {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-14 w-11 rounded-md object-cover" />
+          : <span className="flex h-14 w-11 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
+        {hasPhoto && <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" disabled={busy}
+          aria-label="Remove photo" onClick={removePhoto}><XIcon /></Button>}
+      </div>
+      <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
+        {status && <p className="text-sm">{status}</p>}
+        {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
+      </div>
+    </div>}
+    <div className="flex flex-wrap gap-2">
+      {showCapture && <Button variant="outline" size="sm" disabled={busy} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>}
+      {detailButton('page', File, page.trim() ? 'Page ' + page.trim() : 'Page', Boolean(page.trim()),
+        <FormField label="Page">{id => <Input id={id} type="number" inputMode="numeric" min={1} max={notebookLimits.page} autoFocus
+          className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          value={page} onChange={event => setPage(event.target.value)} />}</FormField>)}
+      {detailButton('chapter', BookOpen, chapter.trim() ? 'Chapter ' + chapter.trim() : 'Chapter', Boolean(chapter.trim()),
+        <FormField label="Chapter">{id => <Input id={id} value={chapter} autoFocus maxLength={notebookLimits.chapter}
+          onChange={event => setChapter(event.target.value)} />}</FormField>)}
+      {isHighlight && detailButton('note', PenLine, 'Note', Boolean(note.trim()),
+        <FormField label="Note">{id => <Textarea id={id} rows={4} value={note} autoFocus maxLength={notebookLimits.text}
+          placeholder="Your thoughts on this passage" onChange={event => setNote(event.target.value)} />}</FormField>)}
+    </div>
+  </div>
+  // The text fills the form without a border; on phones the button bar floats above the keyboard.
+  const writing = 'min-h-[40dvh] flex-1 resize-none rounded-none border-0 bg-transparent px-0 py-1 text-base shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent md:text-base'
   const form = <>
-    <form id={formId} className={cn('grid gap-5 rounded-lg', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
+    <form id={formId} className={cn('flex flex-1 flex-col gap-4 rounded-lg', pageRoot && 'pb-32', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
       onSubmit={event => void submit(event)}
       onDragOver={event => { if (isHighlight && event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
       onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
@@ -287,45 +320,18 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       {chooseBook && !editing && <BookPicker entries={entries} value={bookId} disabled={locked} change={setBookId} />}
       <PhotoInput inputRef={pickerRef} choose={source => void openPhoto(source)} />
       {/* The placeholders say what each box is for; the labels stay for screen readers. */}
-      {isHighlight ? <Textarea aria-label="Passage" rows={9} className="max-h-[50dvh] min-h-40 font-serif placeholder:font-sans" value={text} disabled={reading}
+      {isHighlight ? <Textarea aria-label="Passage" className={cn(writing, 'font-serif placeholder:font-sans')} value={text} disabled={reading}
         maxLength={notebookLimits.text} placeholder="The author's words. Read from a photo, pasted, or typed."
         onChange={event => setText(event.target.value)} />
-      : <Textarea aria-label="Note" rows={9} className="max-h-[50dvh] min-h-40" value={noteText} maxLength={notebookLimits.text}
+      : <Textarea aria-label="Note" className={writing} value={noteText} maxLength={notebookLimits.text}
         placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
-      {isHighlight && (hasPhoto || opening) && <div className="flex items-center gap-3">
-        <div className="relative shrink-0">
-          {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
-            : <span className="flex h-20 w-16 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
-          {hasPhoto && <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" disabled={busy}
-            aria-label="Remove photo" onClick={removePhoto}><XIcon /></Button>}
-        </div>
-        <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
-          {status && <p className="text-sm">{status}</p>}
-          {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
-        </div>
-      </div>}
-      {/* Page, chapter and the reader's note are optional, so each starts as a button that reveals its field. */}
-      {(shown.has('page') || shown.has('chapter')) && <div className="flex gap-3">
-        {shown.has('page') && <FormField label="Page" className="w-24 shrink-0">{id => <Input id={id} type="number" inputMode="numeric" min={1}
-          max={notebookLimits.page} autoFocus={revealed === 'page'}
-          className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          value={page} onChange={event => setPage(event.target.value)} />}</FormField>}
-        {shown.has('chapter') && <FormField label="Chapter" className="min-w-0 flex-1">{id => <Input id={id} value={chapter} autoFocus={revealed === 'chapter'}
-          maxLength={notebookLimits.chapter} onChange={event => setChapter(event.target.value)} />}</FormField>}
-      </div>}
-      {isHighlight && shown.has('note') && <FormField label="Note">{id => <Textarea id={id} rows={3} value={note} autoFocus={revealed === 'note'}
-        maxLength={notebookLimits.text} onChange={event => setNote(event.target.value)} />}</FormField>}
-      {(hidden.length > 0 || showCapture) && <div className="flex flex-wrap gap-2">
-        {showCapture && <Button variant="outline" size="sm" disabled={busy} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>}
-        {hidden.map(field => {
-          const Icon = optionalIcons[field]
-          return <Button key={field} variant="outline" size="sm" disabled={busy} onClick={() => reveal(field)}><Icon /> {optionalLabels[field]}</Button>
-        })}
-      </div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {pageRoot ? <div className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
+        style={{ bottom: visible?.below ?? 0, paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{bar}</div>
+        : bar}
     </form>
   </>
-  if (pageRoot) return createPortal(<section className="grid gap-5" aria-labelledby={formId + '-title'}>
+  if (pageRoot) return createPortal(<section className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4" aria-labelledby={formId + '-title'}>
     {/* Equal side columns keep the title centred between the close and save buttons. */}
     <div className="sticky top-0 z-10 -mx-4 -mt-[max(1.65rem,env(safe-area-inset-top))] grid grid-cols-[5rem_minmax(0,1fr)_5rem] items-center gap-2 border-b bg-background px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
       <Button variant="ghost" size="icon" className="-ml-2" aria-label="Close" disabled={busy} onClick={cancel}><XIcon /></Button>
