@@ -1,4 +1,4 @@
-import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, NotebookPen, Pause, Pen, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
+import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, NotebookPen, Pause, Pen, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -844,7 +844,7 @@ function Workspace({ session }: { session: Session | null }) {
               <a href="#home" aria-current={isHome ? 'page' : undefined}><House /><span>Home</span></a>
             </SidebarMenuButton></SidebarMenuItem>
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Notebook" isActive={isNotebook}>
-              <a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen /><span>Notebook</span></a>
+              <a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><Notebook /><span>Notebook</span></a>
             </SidebarMenuButton></SidebarMenuItem>
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Insights" isActive={isInsights}>
               <a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn /><span>Insights</span></a>
@@ -1183,12 +1183,13 @@ function Workspace({ session }: { session: Session | null }) {
       <BulkClassify entries={entries} profile={profile} apply={classifyEach} />
     </Modal>}
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
+    {/* Icons only; each keeps its name for screen readers and as a tooltip. */}
     <nav className="mobile-bar" aria-label="Mobile navigation">
-      <Button variant="ghost" asChild><a href="#home" aria-current={isHome ? 'page' : undefined}><House />Home</a></Button>
-      <Button variant="ghost" asChild><a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig />Library</a></Button>
-      <Button variant="ghost" asChild><a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen />Notebook</a></Button>
-      <Button variant="ghost" onClick={() => setBookSearchOpen(true)}><Search />Search</Button>
-      <Button variant="ghost" asChild><a href="#settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings />Settings</a></Button>
+      <Button variant="ghost" asChild><a href="#home" aria-label="Home" title="Home" aria-current={isHome ? 'page' : undefined}><House className="size-6" /></a></Button>
+      <Button variant="ghost" asChild><a href="#all" aria-label="Library" title="Library" aria-current={isLibrary ? 'page' : undefined}><LibraryBig className="size-6" /></a></Button>
+      <Button variant="ghost" asChild><a href="#notebook" aria-label="Notebook" title="Notebook" aria-current={isNotebook ? 'page' : undefined}><Notebook className="size-6" /></a></Button>
+      <Button variant="ghost" aria-label="Search" title="Search" onClick={() => setBookSearchOpen(true)}><Search className="size-6" /></Button>
+      <Button variant="ghost" asChild><a href="#settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings className="size-6" /></a></Button>
     </nav>
     </SidebarInset>
   </SidebarProvider></TooltipProvider>
