@@ -6,6 +6,7 @@ import {
   validateConversation, validateEntry, validatePassage, type NotebookRepository,
 } from './repository'
 import type { Conversation, Message, NotebookEntry, Passage, ReadingAngle, UsageRecord } from './types'
+import { newId } from '../lib/id'
 
 export const assetBucket = 'notebook-assets'
 const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
@@ -162,7 +163,7 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
       if (first && passage?.user_book_id !== input.bookId) throw new Error('That passage could not be found.')
       const { bookId, type, title, content, passageIds, pageNumber, chapter } = validateEntry(input, passage?.corrected_text as string | undefined)
       const time = now()
-      const entry: NotebookEntry = clean({ id: crypto.randomUUID(), bookId, type, title, content, passageIds, pageNumber, chapter, createdAt: time, updatedAt: time })
+      const entry: NotebookEntry = clean({ id: newId(), bookId, type, title, content, passageIds, pageNumber, chapter, createdAt: time, updatedAt: time })
       check(await table('notebook_entries').insert({ ...rows.fromEntry(entry), user_id: userId }))
       return entry
     },
@@ -191,7 +192,7 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
     async createPassage(input) {
       const valid = validatePassage(input)
       const time = now()
-      const passage: Passage = clean({ ...valid, id: crypto.randomUUID(), createdAt: time, updatedAt: time })
+      const passage: Passage = clean({ ...valid, id: newId(), createdAt: time, updatedAt: time })
       check(await table('notebook_passages').insert({ ...rows.fromPassage(passage), user_id: userId }))
       return passage
     },
@@ -208,7 +209,7 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
 
     async saveAsset(bookId, blob, { width, height }) {
       const mimeType = blob.type || 'image/jpeg'
-      const id = crypto.randomUUID()
+      const id = newId()
       const storagePath = userId + '/' + id + '.' + (extensions[mimeType] ?? 'jpg')
       const upload = await client.storage.from(assetBucket).upload(storagePath, blob, { contentType: mimeType, upsert: false })
       if (upload.error) throw new Error('Could not upload the photo. ' + upload.error.message)
@@ -243,8 +244,8 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
     async createConversation(input) {
       const valid = validateConversation(input)
       const time = now()
-      const conversation: Conversation = { ...valid, contextEntryIds: valid.contextEntryIds, id: crypto.randomUUID(), createdAt: time, updatedAt: time }
-      const entry: NotebookEntry = { id: crypto.randomUUID(), bookId: conversation.bookId, type: 'conversation', title: conversation.title,
+      const conversation: Conversation = { ...valid, contextEntryIds: valid.contextEntryIds, id: newId(), createdAt: time, updatedAt: time }
+      const entry: NotebookEntry = { id: newId(), bookId: conversation.bookId, type: 'conversation', title: conversation.title,
         content: '', passageIds: conversation.passageIds, conversationId: conversation.id, createdAt: time, updatedAt: time }
       check(await table('notebook_conversations').insert({ ...rows.fromConversation(conversation), user_id: userId }))
       const added = await table('notebook_entries').insert({ ...rows.fromEntry(entry), user_id: userId })

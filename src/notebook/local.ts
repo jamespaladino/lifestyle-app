@@ -5,6 +5,7 @@ import {
   validateAngle, validateConversation, validateEntry, validatePassage, type AssetInfo, type NotebookRepository,
 } from './repository'
 import type { Asset, Conversation, Message, NotebookEntry, Passage, ReadingAngle, UsageRecord } from './types'
+import { newId } from '../lib/id'
 
 type LegacyHighlight = { id: string; entry_id: string; text: string; page: number | null; kind?: 'highlight' | 'note'; note?: string; created_at: string }
 
@@ -108,7 +109,7 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
         if (first && passage?.bookId !== input.bookId) throw new Error('That passage could not be found.')
         const { bookId, type, title, content, passageIds, pageNumber, chapter } = validateEntry(input, passage?.correctedText)
         const time = now()
-        const entry: NotebookEntry = { id: crypto.randomUUID(), bookId, type, title, content, passageIds, createdAt: time, updatedAt: time,
+        const entry: NotebookEntry = { id: newId(), bookId, type, title, content, passageIds, createdAt: time, updatedAt: time,
           ...(pageNumber && { pageNumber }), ...(chapter && { chapter }) }
         stores.entries.put(entry)
         return entry
@@ -154,7 +155,7 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
     async createPassage(input) {
       const valid = validatePassage(input)
       const time = now()
-      const passage = Object.fromEntries(Object.entries({ ...valid, id: crypto.randomUUID(), createdAt: time, updatedAt: time })
+      const passage = Object.fromEntries(Object.entries({ ...valid, id: newId(), createdAt: time, updatedAt: time })
         .filter(([, value]) => value !== undefined)) as Passage
       await run('passages', 'readwrite', stores => { stores.passages.put(passage) })
       return passage
@@ -171,7 +172,7 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
     },
 
     async saveAsset(bookId, blob, { width, height }) {
-      const asset: Asset & { bookId: string } = { id: crypto.randomUUID(), bookId, mimeType: blob.type || 'image/jpeg', blob, width, height,
+      const asset: Asset & { bookId: string } = { id: newId(), bookId, mimeType: blob.type || 'image/jpeg', blob, width, height,
         sizeBytes: blob.size, createdAt: now() }
       await run('assets', 'readwrite', stores => { stores.assets.put(asset) })
       const { blob: _blob, bookId: _book, ...info } = asset
@@ -191,8 +192,8 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
     async createConversation(input) {
       const valid = validateConversation(input)
       const time = now()
-      const conversation: Conversation = { ...valid, id: crypto.randomUUID(), createdAt: time, updatedAt: time, contextEntryIds: valid.contextEntryIds }
-      const entry: NotebookEntry = { id: crypto.randomUUID(), bookId: conversation.bookId, type: 'conversation', title: conversation.title,
+      const conversation: Conversation = { ...valid, id: newId(), createdAt: time, updatedAt: time, contextEntryIds: valid.contextEntryIds }
+      const entry: NotebookEntry = { id: newId(), bookId: conversation.bookId, type: 'conversation', title: conversation.title,
         content: '', passageIds: conversation.passageIds, conversationId: conversation.id, createdAt: time, updatedAt: time }
       await run(['conversations', 'entries'], 'readwrite', stores => {
         stores.conversations.put(conversation)

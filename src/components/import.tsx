@@ -22,6 +22,7 @@ import { Cover, Modal, SelectionCheckbox } from './common'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { Progress, type JobStatus } from './progress'
 import { useJobPause } from './use-job-pause'
+import { newId } from '../lib/id'
 
 type Review = { book?: Metadata; message: string }
 type ImportProgress = { label: string; title: string; done: number; total: number; canStop?: boolean; canPause?: boolean }
@@ -134,7 +135,7 @@ export function ImportBooks({ entries, add, close, report, done }: {
     if (attachInput.current) attachInput.current.value = ''
     if (!files.length) return
     setError('')
-    const added: Attachment[] = files.map(file => ({ id: crypto.randomUUID(), name: file.name, status: 'reading', text: '', count: 0 }))
+    const added: Attachment[] = files.map(file => ({ id: newId(), name: file.name, status: 'reading', text: '', count: 0 }))
     setAttachments(current => [...current, ...added])
     const update = (id: string, patch: Partial<Attachment>) =>
       setAttachments(current => current.map(item => item.id === id ? { ...item, ...patch } : item))

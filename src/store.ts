@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { defaults, duplicate, type Entry, type Metadata, type Preferences, type Reading, type Status } from './library'
 import { demoEntries } from './demo'
+import { newId } from './lib/id'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -50,8 +51,8 @@ const local: LibraryStore = {
     return { ...snapshot, entries: snapshot.entries.map(readEntry) }
   },
   async add(book, reading) {
-    const id = crypto.randomUUID()
-    const bookId = crypto.randomUUID()
+    const id = newId()
+    const bookId = newId()
     const now = new Date().toISOString()
     const entry: Entry = { ...reading, id, book_id: bookId, created_at: now, updated_at: now,
       book: { ...book, id: bookId, created_at: now, updated_at: now } }
