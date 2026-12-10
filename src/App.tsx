@@ -1,4 +1,4 @@
-import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, NotebookPen, Pause, Pen, PenLine, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
+import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, NotebookPen, Pause, Pen, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -934,7 +934,7 @@ function Workspace({ session }: { session: Session | null }) {
         isNotebook ? <div className="notebook-page mx-auto flex w-full max-w-4xl flex-1 flex-col">
           <header className="page-heading flex-wrap">
             <h1>Notebook</h1>
-            <Button variant="outline" disabled={!entries.length} onClick={() => setDialog('highlight')}><PenLine /> Add to notebook</Button>
+            <Menu label="Add" primary trigger={<><Plus /> Add</>}>{addMenuItems}</Menu>
           </header>
           <NotebookView revision={notebookRevision} library={entries} notebook={notebook} />
         </div> :
