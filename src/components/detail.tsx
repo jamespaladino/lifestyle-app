@@ -104,7 +104,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
   }
   return <div className="detail-page">
     <div className="detail-top-bar">
-      <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Back</Button>
+      <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Library</Button>
       <div className="detail-title-actions">
         <Button variant="outline" onClick={() => setAdding(true)}><PenLine /> Add to notebook</Button>
         <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">

@@ -1,4 +1,4 @@
-import { BookOpen, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, House, LibraryBig, List, LogOut, NotebookPen, Pause, Pen, PenLine, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
+import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, NotebookPen, Pause, Pen, PenLine, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -353,7 +353,7 @@ function Workspace({ session }: { session: Session | null }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'add' | 'annotation' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'highlight' | 'note' | null>(null)
   const [notebookRevision, setNotebookRevision] = useState(0)
   const [bookSearchOpen, setBookSearchOpen] = useState(false)
   const [notebookSearch, setNotebookSearch] = useState<{ entryId: string; match: NotebookMatch }>()
@@ -808,6 +808,12 @@ function Workspace({ session }: { session: Session | null }) {
   }
 
   const accountLabel = session ? accountName(session.user) ?? session.user.email ?? 'Account' : 'Demo account'
+  // The Add menu in the sidebar and on the Library page: a highlight or note for any book, or a new book.
+  const addMenuItems = <>
+    <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('highlight')}><Highlighter /> Highlight</DropdownMenuItem>
+    <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('note')}><NotebookPen /> Note</DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => setDialog('add')}><BookPlus /> Book</DropdownMenuItem>
+  </>
   const libraryMenuItems = <>
     <DropdownMenuItem asChild><a href="#all" aria-current={route === 'all' ? 'page' : undefined}>All books</a></DropdownMenuItem>
     <DropdownMenuSeparator />
@@ -827,8 +833,8 @@ function Workspace({ session }: { session: Session | null }) {
           <Button variant="ghost" size="icon" aria-label="Search library" title="Search library"
             className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent"
             onClick={() => setBookSearchOpen(true)}><Search /></Button>
-          <Button variant="outline" size="icon" aria-label="Add to notebook" title="Add to notebook"
-            disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /></Button>
+          <Menu label="Add" tooltip="Add" trigger={<Plus />} align="start"
+            triggerClassName="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent">{addMenuItems}</Menu>
         </div>
       </SidebarHeader>
       <SidebarContent>
@@ -928,7 +934,7 @@ function Workspace({ session }: { session: Session | null }) {
         isNotebook ? <div className="notebook-page mx-auto flex w-full max-w-4xl flex-1 flex-col">
           <header className="page-heading flex-wrap">
             <h1>Notebook</h1>
-            <Button variant="outline" disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /> Add to notebook</Button>
+            <Button variant="outline" disabled={!entries.length} onClick={() => setDialog('highlight')}><PenLine /> Add to notebook</Button>
           </header>
           <NotebookView revision={notebookRevision} library={entries} notebook={notebook} />
         </div> :
@@ -1011,10 +1017,7 @@ function Workspace({ session }: { session: Session | null }) {
         <>
           <header className="page-heading flex-wrap">
             <h1>{view?.label ?? 'Library'}</h1>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /> Add to notebook</Button>
-              <Button onClick={() => setDialog('add')}><Plus /> Add book</Button>
-            </div>
+            <Menu label="Add" primary trigger={<><Plus /> Add</>}>{addMenuItems}</Menu>
           </header>
           {/* Phones have no sidebar, so the reading statuses are tabs here instead. */}
           <Tabs value={view?.page ?? 'all'} className="mb-4 md:hidden" onValueChange={value => { window.location.hash = value }}>
@@ -1127,7 +1130,7 @@ function Workspace({ session }: { session: Session | null }) {
     }} /></Suspense>}
     <Toaster theme={theme} position="bottom-right" duration={3500}
       mobileOffset={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    {dialog === 'annotation' && <EntryDialog entries={entries} chooseBook initialBookId={entry?.id}
+    {(dialog === 'highlight' || dialog === 'note') && <EntryDialog entries={entries} chooseBook initialBookId={entry?.id} initialType={dialog}
       notebook={notebook} close={() => setDialog(null)}
       saved={item => {
         setNotebookRevision(value => value + 1)
