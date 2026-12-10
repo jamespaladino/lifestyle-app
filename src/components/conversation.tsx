@@ -357,7 +357,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       </PromptInputHeader>}
       <PromptInputBody>
         <PromptInputTextarea ref={inputRef} aria-label="Your question" placeholder="Ask a question" value={input} maxLength={8000}
-          className="min-h-12" readOnly={!loaded}
+          className="min-h-14 px-3.5 pt-3.5 pb-2" readOnly={!loaded}
           onChange={event => setInput(event.target.value)}
           onPaste={event => {
             const image = firstImage(event.clipboardData.files)
