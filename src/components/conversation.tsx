@@ -22,28 +22,16 @@ import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
 import { InputGroupTextarea } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { FormField, Modal, usePhone, usePhonePage } from './common'
+import { FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { PhotoInput, type PhotoSource } from './capture'
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from './ai-elements/conversation'
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from './ai-elements/prompt-input'
 import { Reasoning, ReasoningContent, ReasoningTrigger } from './ai-elements/reasoning'
-import { Suggestion, Suggestions } from './ai-elements/suggestion'
 import { reference } from './notebook'
 
 export type ConversationStart = { passageIds?: string[]; contextEntryIds?: string[] }
 
-// Each fills in a question rather than calling a separate AI feature. `fill` leaves it for the reader to finish.
-const suggestions: { label: string; prompt: string; fill?: true }[] = [
-  { label: 'Explain this', prompt: 'Explain this passage.' },
-  { label: 'Simplify this', prompt: 'Say this passage again in simpler words.' },
-  { label: 'Define a term', prompt: 'Define "" as it is used here.', fill: true },
-  { label: 'What is the author arguing?', prompt: 'What is the author arguing here?' },
-  { label: 'Challenge this argument', prompt: 'What are the strongest objections to this argument?' },
-  { label: 'How can I apply this?', prompt: 'How could I apply this in my own life?' },
-  { label: 'Connect this to other ideas', prompt: 'How does this connect to other thinkers, books or ideas?' },
-  { label: 'Quiz me on this passage', prompt: 'Quiz me on this passage. Ask one question at a time and wait for my answer.' },
-]
 const tierLabels: Record<ModelTier, string> = { standard: 'Standard', deep: 'Deep' }
 
 export function ConversationView({ notebook, book, conversationId, start, close, changed }: {
@@ -77,6 +65,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   const phone = usePhone()
   const { root: pageRoot, visible } = usePhonePage(close)
+  const [composerRef, composerHeight] = useHeight(80)
 
   useEffect(() => {
     let current = true
@@ -261,18 +250,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     void answer(shown.slice(0, index), conversation, reply.id)
   }
 
-  function suggest(suggestion: typeof suggestions[number]) {
-    if (!suggestion.fill) return void ask(suggestion.prompt)
-    setInput(suggestion.prompt)
-    requestAnimationFrame(() => {
-      const box = inputRef.current
-      if (!box) return
-      box.focus()
-      const cursor = suggestion.prompt.indexOf('""') + 1
-      box.setSelectionRange(cursor, cursor)
-    })
-  }
-
   function stop() { controller.current?.abort() }
 
   const title = conversation?.title ?? 'Ask about ' + book.book.title
@@ -280,12 +257,10 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const inMessages = new Set(shown.flatMap(message => message.attachedPassageIds))
   const answering = streaming !== null
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
-  const showSuggestions = loaded && ready && !answering
-    && ((!shown.length && passages.length > 0) || Boolean(attachment?.text.trim() && !attachment.progress))
 
-  // In the drawer, the negative margins cancel the drawer body's padding so the thread meets the question box.
-  const thread = <Conversation className={pageRoot ? 'min-h-0' : '-mx-6 -mb-6 min-h-0'}>
-    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4 pb-2' : 'px-6 pt-2 pb-2')}>
+  // The question box floats over the end of the thread, which scrolls behind it; only the box itself hides text.
+  const thread = <Conversation className="min-h-0">
+    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4' : 'px-6 pt-2')} style={{ paddingBottom: composerHeight + 16 }}>
       {passages.filter(passage => !inMessages.has(passage.id)).map(passage => <Quote key={passage.id} passage={passage} />)}
       {notes.map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
@@ -310,18 +285,16 @@ export function ConversationView({ notebook, book, conversationId, start, close,
         </MessageContent>
       </Message>}
     </ConversationContent>
-    <ConversationScrollButton />
+    <ConversationScrollButton style={{ bottom: composerHeight + 8 }} />
   </Conversation>
 
+  // Each part of the question box has its own background, so the thread shows around it but not through it.
   const composer = <div className="grid w-full gap-2">
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {showSuggestions && <Suggestions aria-label="Suggested questions">
-      {suggestions.map(item => <Suggestion key={item.label} suggestion={item.label} onClick={() => suggest(item)} />)}
-    </Suggestions>}
-    {!status ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Connecting…</p>
+    {error && <p role="alert" className="justify-self-start rounded-md bg-background px-2 py-1 text-sm text-destructive">{error}</p>}
+    {!status ? <p role="status" className="flex items-center gap-2 justify-self-start rounded-md bg-background px-2 py-1 text-sm text-muted-foreground"><Spinner /> Connecting…</p>
     : !status.available ? <Alert><AlertTitle>The companion isn't set up</AlertTitle><AlertDescription>{status.message}</AlertDescription></Alert>
-    : status.locked ? <Unlock unlocked={setStatus} />
-    : <PromptInput onSubmit={() => { if (answering) stop(); else void ask(input) }}>
+    : status.locked ? <div className="rounded-lg border bg-background p-3"><Unlock unlocked={setStatus} /></div>
+    : <PromptInput className="rounded-lg bg-background" onSubmit={() => { if (answering) stop(); else void ask(input) }}>
       <PhotoInput inputRef={pickerRef} choose={source => void attach(source)} />
       {attachment && <PromptInputHeader className="items-start gap-3 px-3 pt-3">
         <div className="relative shrink-0">
@@ -364,18 +337,23 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     </PromptInput>}
   </div>
 
+  // The bottom space matches the side padding: 16px on phones (or the home bar's inset), 24px in the drawer, whose
+  // body padding the negative margins replace.
+  const body = <div className={cn('relative flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6')}>
+    {thread}
+    <div ref={composerRef} className={cn('pointer-events-none absolute inset-x-0 bottom-0 *:pointer-events-auto', pageRoot ? 'px-4' : 'px-6 pb-6')}
+      style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>{composer}</div>
+  </div>
+
   if (pageRoot) return createPortal(<section aria-label={title} className="fixed inset-x-0 z-20 flex flex-col bg-background"
     style={{ top: visible ? window.innerHeight - visible.height - visible.below : 0, height: visible?.height ?? '100dvh' }}>
     <div className="grid shrink-0 grid-cols-[3rem_minmax(0,1fr)_3rem] items-center gap-2 border-b px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
       <Button variant="ghost" size="icon" className="-ml-2" aria-label="Close" onClick={close}><XIcon /></Button>
       <h1 className="truncate text-center font-serif text-lg font-normal leading-tight">{title}</h1>
     </div>
-    {thread}
-    <div className="shrink-0 px-4" style={{ paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{composer}</div>
+    {body}
   </section>, pageRoot)
-  return <Modal drawer="always" title={title} description={conversation ? book.book.title : undefined} close={close} footer={composer} footerClassName="border-t-0 pt-0">
-    {thread}
-  </Modal>
+  return <Modal drawer="always" title={title} description={conversation ? book.book.title : undefined} close={close}>{body}</Modal>
 }
 
 type Attachment = {
