@@ -1009,7 +1009,10 @@ function Workspace({ session }: { session: Session | null }) {
         <>
           <header className="page-heading flex-wrap">
             <h1>{view?.label ?? 'Library'}</h1>
-            <Button onClick={() => setDialog('add')}><Plus /> Add book</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /> Add to notebook</Button>
+              <Button onClick={() => setDialog('add')}><Plus /> Add book</Button>
+            </div>
           </header>
           {/* Phones have no sidebar, so the reading statuses are tabs here instead. */}
           <Tabs value={view?.page ?? 'all'} className="mb-4 md:hidden" onValueChange={value => { window.location.hash = value }}>

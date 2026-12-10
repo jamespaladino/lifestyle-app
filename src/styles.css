@@ -222,7 +222,7 @@
 .detail-sidebar, .detail-body { display: flex; flex-direction: column; gap: var(--detail-section-gap); }
 .detail-top-bar { display: flex; align-items: center; justify-content: space-between; gap: .55rem; margin-bottom: 1.35rem; }
 .detail-top-bar .back-button { margin: 0 0 0 -.55rem; }
-.detail-title-actions { display: flex; flex: none; align-items: center; gap: .1rem; }
+.detail-title-actions { display: flex; flex: none; align-items: center; gap: .5rem; }
 .detail-rating-stars { color: var(--gold); }
 .detail-rating-stars { display: flex; gap: .14rem; }
 

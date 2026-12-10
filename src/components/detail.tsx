@@ -104,11 +104,9 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
   }
   return <div className="detail-page">
     <div className="detail-top-bar">
-      <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Back to library</Button>
+      <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Back</Button>
       <div className="detail-title-actions">
-        <Button variant="ghost" size="icon" aria-label="Add note or highlight" title="Add note or highlight" onClick={() => setAdding(true)}>
-          <PenLine />
-        </Button>
+        <Button variant="outline" onClick={() => setAdding(true)}><PenLine /> Add to notebook</Button>
         <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
           <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
             <DropdownMenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
