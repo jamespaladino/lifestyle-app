@@ -147,6 +147,21 @@ export async function renderForOcr(image: ImageBitmap, rotation: Rotation, crop:
   return { blob: await toBlob('image/png', 1), width: plan.width, height: plan.height, levelled }
 }
 
+// The crop that frames the chosen paragraphs, with a margin. `boxes` are fractions of the image that
+// was read, which itself covered `readCrop` of the rotated photo; the result is in the rotated photo's space.
+export function cropAround(boxes: { x0: number; y0: number; x1: number; y1: number }[], readCrop: Crop, margin = 0.03): Crop {
+  if (!boxes.length) return readCrop
+  const left = Math.min(...boxes.map(box => box.x0))
+  const top = Math.min(...boxes.map(box => box.y0))
+  const right = Math.max(...boxes.map(box => box.x1))
+  const bottom = Math.max(...boxes.map(box => box.y1))
+  const x0 = Math.max(readCrop.x, readCrop.x + left * readCrop.width - margin)
+  const y0 = Math.max(readCrop.y, readCrop.y + top * readCrop.height - margin)
+  const x1 = Math.min(readCrop.x + readCrop.width, readCrop.x + right * readCrop.width + margin)
+  const y1 = Math.min(readCrop.y + readCrop.height, readCrop.y + bottom * readCrop.height + margin)
+  return clampCrop({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 })
+}
+
 // The first image in a list of files or clipboard items, if any.
 export function firstImage(files: Iterable<File> | ArrayLike<File> | null | undefined) {
   return Array.from(files ?? []).find(file => file.type.startsWith('image/'))

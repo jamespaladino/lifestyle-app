@@ -7,6 +7,8 @@ import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
 import { highlightStoreFrom, type NotebookMatch } from './highlights'
 import { createNotebook } from './notebook'
+import { setCapturePreferences, useCapturePreferences } from './capture/preferences'
+import { Switch } from '@/components/ui/switch'
 import { EntryEditor, NotebookView } from './components/notebook'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
 import { statusIcons } from './components/status-icons'
@@ -290,6 +292,25 @@ function AccountSettings({ user }: { user: Session['user'] }) {
       </form>
     </div>
     {changingEmail && <ChangeEmail currentEmail={email} close={() => setChangingEmail(false)} />}
+  </section>
+}
+
+// Capture preferences apply to this device only, like the camera they describe.
+function CaptureSettings() {
+  const { keepPhotos, readingDetails } = useCapturePreferences()
+  return <section>
+    <h2>Capture</h2>
+    <div className="settings-data-rows">
+      <div className="settings-data-row">
+        <div><h3><label htmlFor="keep-photos">Keep photos</label></h3><p>Save each photo, cropped to its passage, with the highlight. You can still choose for any single capture.</p></div>
+        <Switch id="keep-photos" checked={keepPhotos} onCheckedChange={value => setCapturePreferences({ keepPhotos: value })} />
+      </div>
+      <div className="settings-data-row">
+        <div><h3><label htmlFor="reading-details">Show reading details</label></h3><p>After reading a photo, show how long it took and how confident the reader was. Useful for testing on a phone.</p></div>
+        <Switch id="reading-details" checked={readingDetails} onCheckedChange={value => setCapturePreferences({ readingDetails: value })} />
+      </div>
+    </div>
+    <p className="muted mt-2 text-sm">These settings apply to this device.</p>
   </section>
 }
 
@@ -951,6 +972,7 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
+          <CaptureSettings />
           <section>
             <h2>AI</h2>
             <div className="settings-data-rows">

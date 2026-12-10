@@ -40,6 +40,13 @@ describe('text clean-up', () => {
     expect(ocr.combine([{ text: 'One', confidence: 90 }, { text: 'Two', confidence: 90 }])).toBe('One\n\nTwo')
   })
 
+  it('reports paragraph positions as fractions of the image', () => {
+    const blocks = [{ paragraphs: [{ confidence: 88, bbox: { x0: 100, y0: 50, x1: 900, y1: 250 }, lines: [{ text: 'Placed text' }] }] }]
+    expect(ocr.paragraphsFrom(blocks as never, '', { width: 1000, height: 500 })).toEqual([
+      { text: 'Placed text', confidence: 88, box: { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.5 } },
+    ])
+  })
+
   it('flags short, illegible fragments as noise and weights confidence by length', () => {
     expect(ocr.likelyNoise({ text: '| ~', confidence: 20 })).toBe(true)
     expect(ocr.likelyNoise({ text: 'Chapter Seven', confidence: 35 })).toBe(false)
