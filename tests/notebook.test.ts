@@ -156,7 +156,7 @@ describe('local notebook', () => {
     await expect(store.saveReadingAngle({ bookId: 'b', text: 'x'.repeat(601), enabled: true })).rejects.toThrow('600')
 
     await store.addUsage({ id: 'u1', createdAt: '2026-01-01T00:00:00.000Z', provider: 'anthropic', model: 'm', tier: 'standard', feature: 'chat', costUsd: 0.001 })
-    await store.addUsage({ id: 'u2', createdAt: '2026-01-02T00:00:00.000Z', provider: 'anthropic', model: 'm', tier: 'deep', feature: 'chat', costUsd: 0.02 })
+    await store.addUsage({ id: 'u2', createdAt: '2026-01-02T00:00:00.000Z', provider: 'anthropic', model: 'm', tier: 'standard', feature: 'chat', costUsd: 0.02 })
     expect((await store.listUsage()).map(record => record.id)).toEqual(['u2', 'u1'])
   })
 
@@ -189,7 +189,7 @@ describe('supabase rows', () => {
     expect(rows.passage(rows.fromPassage(passage))).toEqual(passage)
     const entry = { id: 'e', bookId: 'b', type: 'note' as const, title: 'N', content: 'N', passageIds: [], chapter: 'II', createdAt: time, updatedAt: time }
     expect(rows.entry(rows.fromEntry(entry))).toEqual(entry)
-    const saved: Message = { id: 'm', conversationId: 'c', role: 'assistant', content: 'A', attachedPassageIds: [], model: 'x', modelTier: 'deep',
+    const saved: Message = { id: 'm', conversationId: 'c', role: 'assistant', content: 'A', attachedPassageIds: [], model: 'x', modelTier: 'standard',
       usage: { inputTokens: 10, outputTokens: 5 }, createdAt: time }
     expect(rows.message(rows.fromMessage(saved))).toEqual(saved)
     expect(rows.usage({ id: 'u', created_at: time, provider: 'p', model: 'm', tier: 'standard', feature: 'chat', cost_usd: '0.001200' }))

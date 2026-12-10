@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { contextBlock, fitContext, recentTurns, systemPrompt } from '../src/ai/prompt.ts'
 import type { ChatEvent, ChatRequest, CompanionStatus } from '../src/ai/types.ts'
 import { BudgetExceeded, createBudget, type Budget } from './budget.ts'
-import { costOf, ratesFor, tiers, worstCaseFor } from './pricing.ts'
+import { costOf, ratesFor, tiers, worstCaseCost } from './pricing.ts'
 import { anthropicProvider, mockProvider, ProviderError, type ChatProvider } from './providers.ts'
 
 export type CompanionEnv = Record<string, string | undefined>
@@ -19,7 +19,7 @@ const maxBodyBytes = 256 * 1024
 
 const text = (max: number) => z.string().max(max)
 const chatSchema = z.object({
-  tier: z.enum(['standard', 'deep']),
+  tier: z.enum(['standard']),
   feature: z.literal('conversation'),
   bookId: text(100).optional(),
   conversationId: text(100).optional(),
@@ -106,7 +106,7 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
     let settle: Awaited<ReturnType<Budget['reserve']>> | undefined
     if (!free) {
       try {
-        settle = await ledger.reserve(worstCaseFor(tier, model, inputChars))
+        settle = await ledger.reserve(worstCaseCost(model, inputChars, tier.maxOutputTokens))
       } catch (error) {
         if (error instanceof BudgetExceeded) return json(res, 402, { error: error.message })
         throw error
@@ -125,10 +125,8 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
         streamed = true
         emit({ type: 'text', text })
       })
-      // Each model is priced at its own rates; a model with no configured prices, at the dearer of the configured ones.
-      const priced = (name: string, tokens: Parameters<typeof costOf>[1]) => hasRates(name) ? costOf(name, tokens)
-        : Math.max(...[model, tier.fallback].filter((known): known is string => !!known && hasRates(known)).map(known => costOf(known, tokens)))
-      const costUsd = free ? 0 : result.parts?.length ? result.parts.reduce((sum, part) => sum + priced(part.model, part), 0) : priced(result.model, result)
+      const priced = hasRates(result.model) ? result.model : model
+      const costUsd = free ? 0 : costOf(priced, result)
       await settle?.({ model: result.model, feature: request.feature, costUsd })
       emit({
         type: 'done', provider: provider.name, model: result.model, tier: request.tier, warning: result.warning,
@@ -137,7 +135,7 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
     } catch (error) {
       // A request stopped or broken after it began may still be billed, so it counts at its worst case.
       const begun = streamed || controller.signal.aborted
-      await settle?.(begun ? { model, feature: request.feature, costUsd: worstCaseFor(tier, model, inputChars) } : undefined)
+      await settle?.(begun ? { model, feature: request.feature, costUsd: worstCaseCost(model, inputChars, tier.maxOutputTokens) } : undefined)
       if (!controller.signal.aborted) {
         if (!(error instanceof ProviderError)) console.error('[companion] request failed:', error instanceof Error ? error.message : error)
         emit({ type: 'error', message: error instanceof ProviderError ? error.message : 'The AI request failed.' })

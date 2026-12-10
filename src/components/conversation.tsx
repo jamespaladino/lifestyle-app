@@ -46,7 +46,7 @@ const suggestions: { label: string; prompt: string; fill?: true }[] = [
   { label: 'Define', prompt: 'Define "" as it is used here.', fill: true },
   { label: 'Challenge', prompt: 'What are the strongest objections to this argument?' },
 ]
-const tierLabels: Record<ModelTier, string> = { standard: 'Standard', deep: 'Deep' }
+const tierLabels: Record<ModelTier, string> = { standard: 'Standard' }
 
 export function ConversationView({ notebook, book, conversationId, start, close, changed }: {
   notebook: NotebookRepository; book: Entry; conversationId?: string; start?: ConversationStart
@@ -230,7 +230,8 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   }
 
   // Asks for an answer to the last question in `thread`. `replaces` is the reply being answered again.
-  async function answer(thread: ChatMessage[], current: ConversationRecord, replaces?: string, quoted = passages, tier: ModelTier = 'standard') {
+  async function answer(thread: ChatMessage[], current: ConversationRecord, replaces?: string, quoted = passages) {
+    const tier: ModelTier = 'standard'
     const abort = new AbortController()
     controller.current = abort
     let text = ''
@@ -313,11 +314,10 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     } finally { setSending(false) }
   }
 
-  // Answers again on the same tier.
-  function retry(reply: ChatMessage, tier = reply.modelTier ?? 'standard') {
+  function retry(reply: ChatMessage) {
     if (!conversation || streaming !== null) return
     const index = shown.findIndex(message => message.id === reply.id)
-    void answer(shown.slice(0, index), conversation, reply.id, passages, tier)
+    void answer(shown.slice(0, index), conversation, reply.id)
   }
 
   function suggest(item: typeof suggestions[number]) {

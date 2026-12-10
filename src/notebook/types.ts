@@ -48,7 +48,7 @@ export type NotebookEntry = {
   updatedAt: string
 }
 
-export type ModelTier = 'standard' | 'deep'
+export type ModelTier = 'standard'
 
 export type Conversation = {
   id: string

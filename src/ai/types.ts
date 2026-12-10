@@ -1,6 +1,6 @@
 // What the browser and the companion server exchange. Shared by both, so keep it free of browser- or Node-only code.
 
-export type ModelTier = 'standard' | 'deep'
+export type ModelTier = 'standard'
 
 // The reading context for one request. The server turns it into the prompt; nothing else about the reader is sent.
 export type ContextItem = {
