@@ -19,8 +19,7 @@ import { deriveTitle } from '@/notebook/repository'
 import type { Conversation as ConversationRecord, Message as ChatMessage, NotebookEntry, Passage, ReadingAngle } from '@/notebook/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
@@ -121,17 +120,14 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     return { entries, passages: await notebook.getPassages([...new Set(entries.flatMap(entry => entry.passageIds))]) }
   }
 
-  // Saves the choices made in the Context sheet: the book's reading angle, the highlights to include and library context.
+  // Saves the choices made in the Context sheet: the book's reading angle and library context.
   async function applyContext(next: ContextChoice) {
     const text = next.angleText.trim()
     if (text !== (angle?.text ?? '') || next.angleEnabled !== (angle?.enabled ?? false))
       setAngle(await notebook.saveReadingAngle({ bookId: book.id, text, enabled: next.angleEnabled }))
-    const included = await loadIncluded(next.entryIds)
-    setNotes(included.entries)
-    setNotePassages(included.passages)
     setLibraryOn(next.libraryOn)
     if (conversation) setConversation(await notebook.updateConversation(conversation.id, {
-      contextEntryIds: next.entryIds, libraryContextEnabled: next.libraryOn, readingAngleEnabled: Boolean(next.angleEnabled && text),
+      libraryContextEnabled: next.libraryOn, readingAngleEnabled: Boolean(next.angleEnabled && text),
     }))
   }
 
@@ -337,7 +333,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const title = conversation?.title ?? 'Ask about ' + book.book.title
   const ready = status?.available && !status.locked
   const angleInUse = Boolean(angle?.enabled && angle.text.trim())
-  const contextCount = notes.length + (angleInUse ? 1 : 0) + (libraryOn ? 1 : 0)
+  const contextCount = (angleInUse ? 1 : 0) + (libraryOn ? 1 : 0)
   const pending = passages.filter(passage => !inMessages.has(passage.id))
   const canSend = loaded && !sending && !attachment?.progress && Boolean(input.trim())
 
@@ -429,8 +425,8 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   // The bottom space sits outside the scrolling area, so no text shows below the box. It matches the side padding:
   // 16px on phones (or the home bar's inset), 24px in the drawer, whose body padding the negative margins replace.
-  const contextSheet = contextOpen && <ContextSheet notebook={notebook} bookId={book.id} close={() => setContextOpen(false)} apply={applyContext}
-    initial={{ angleText: angle?.text ?? '', angleEnabled: angle?.enabled ?? true, entryIds: notes.map(note => note.id), libraryOn }} />
+  const contextSheet = contextOpen && <ContextSheet close={() => setContextOpen(false)} apply={applyContext}
+    initial={{ angleText: angle?.text ?? '', angleEnabled: angle?.enabled ?? true, libraryOn }} />
   const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6 pb-6')}
     style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -548,24 +544,16 @@ function libraryBooks(library: Entry[], bookId: string): LibraryBook[] {
       ...(item.rating && { rating: item.rating }) }))
 }
 
-type ContextChoice = { angleText: string; angleEnabled: boolean; entryIds: string[]; libraryOn: boolean }
+type ContextChoice = { angleText: string; angleEnabled: boolean; libraryOn: boolean }
 
-// What goes with each question besides the conversation: the book's reading angle, highlights the reader picks, and
-// optionally the titles of other books they've read. Nothing here is sent until the next question.
-function ContextSheet({ notebook, bookId, initial, close, apply }: {
-  notebook: NotebookRepository; bookId: string; initial: ContextChoice; close: () => void; apply: (choice: ContextChoice) => Promise<void>
+// What goes with each question besides the conversation: the book's reading angle and, optionally, the titles of other
+// books the reader has read. Nothing here is sent until the next question.
+function ContextSheet({ initial, close, apply }: {
+  initial: ContextChoice; close: () => void; apply: (choice: ContextChoice) => Promise<void>
 }) {
   const [choice, setChoice] = useState(initial)
-  const [highlights, setHighlights] = useState<{ entry: NotebookEntry; text: string }[]>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => {
-    void (async () => {
-      const entries = (await notebook.listEntries(bookId)).filter(entry => entry.type !== 'conversation')
-      const found = await notebook.getPassages([...new Set(entries.flatMap(entry => entry.passageIds))])
-      setHighlights(entries.map(entry => ({ entry, text: found.find(passage => passage.id === entry.passageIds[0])?.correctedText ?? entry.content })))
-    })().catch(() => setHighlights([]))
-  }, [notebook, bookId])
   const change = (patch: Partial<ContextChoice>) => setChoice(current => ({ ...current, ...patch }))
   async function save() {
     setBusy(true); setError('')
@@ -589,16 +577,6 @@ function ContextSheet({ notebook, bookId, initial, close, apply }: {
         <Switch id="angle-on" checked={choice.angleEnabled} onCheckedChange={angleEnabled => change({ angleEnabled })} />
         <FieldLabel htmlFor="angle-on" className="font-normal">Use the reading angle in answers</FieldLabel>
       </Field>
-      <FieldSet>
-        <FieldLegend variant="label">Highlights to include</FieldLegend>
-        {!highlights ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading…</p>
-          : !highlights.length ? <FieldDescription>No highlights in this book yet.</FieldDescription>
-          : <div className="grid max-h-56 gap-3 overflow-y-auto">{highlights.map(({ entry, text }) => <Field key={entry.id} orientation="horizontal">
-            <Checkbox id={'include-' + entry.id} checked={choice.entryIds.includes(entry.id)}
-              onCheckedChange={checked => change({ entryIds: checked ? [...choice.entryIds, entry.id] : choice.entryIds.filter(id => id !== entry.id) })} />
-            <FieldLabel htmlFor={'include-' + entry.id} className="line-clamp-2 font-normal">{text}</FieldLabel>
-          </Field>)}</div>}
-      </FieldSet>
       <Field orientation="horizontal">
         <Switch id="library-on" checked={choice.libraryOn} onCheckedChange={libraryOn => change({ libraryOn })} />
         <FieldContent>
