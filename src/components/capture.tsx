@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
 import { Cover, FormField, Modal, usePhone } from './common'
 import { cn } from '@/lib/utils'
-import { BookOpen, ChevronDown, File, Highlighter, Images, NotebookPen, PenLine, XIcon } from 'lucide-react'
+import { BookOpen, ChevronDown, File, Highlighter, NotebookPen, PenLine, ScanText, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -316,7 +316,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       {isHighlight && shown.has('note') && <FormField label="Note">{id => <Textarea id={id} rows={3} value={note} autoFocus={revealed === 'note'}
         maxLength={notebookLimits.text} onChange={event => setNote(event.target.value)} />}</FormField>}
       {(hidden.length > 0 || showCapture) && <div className="flex flex-wrap gap-2">
-        {showCapture && <Button variant="outline" size="sm" disabled={busy} onClick={() => pickerRef.current?.click()}><Images /> Capture</Button>}
+        {showCapture && <Button variant="outline" size="sm" disabled={busy} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>}
         {hidden.map(field => {
           const Icon = optionalIcons[field]
           return <Button key={field} variant="outline" size="sm" disabled={busy} onClick={() => reveal(field)}><Icon /> {optionalLabels[field]}</Button>
