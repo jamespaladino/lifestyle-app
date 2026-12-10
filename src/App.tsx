@@ -934,7 +934,7 @@ function Workspace({ session }: { session: Session | null }) {
         isNotebook ? <div className="notebook-page mx-auto flex w-full max-w-4xl flex-1 flex-col">
           <header className="page-heading flex-wrap">
             <h1>Notebook</h1>
-            <Menu label="Add" primary trigger={<><Plus /> Add</>}>{addMenuItems}</Menu>
+            <Button disabled={!entries.length} onClick={() => setDialog('highlight')}><Plus /> Add</Button>
           </header>
           <NotebookView revision={notebookRevision} library={entries} notebook={notebook} />
         </div> :
