@@ -131,11 +131,8 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         <h1>{info.title}</h1>
         {info.subtitle && <p className="subtitle">{info.subtitle}</p>}
         <p className="muted">{[info.authors.join(', '), info.publication_year ? (info.publication_year < 0 ? Math.abs(info.publication_year) + ' BCE' : info.publication_year) : null].filter(Boolean).join(' · ')}</p>
-      </header>
-      <div className="detail-sidebar">
-        <Cover book={info} />
         <section className="detail-section detail-reading" aria-label="Reading details">
-          <div className="grid gap-2 *:w-full" role="group" aria-label="Reading status">
+          <div className="grid grid-cols-3 gap-2 *:w-full" role="group" aria-label="Reading status">
             {(Object.entries(statuses) as [Status, string][]).map(([status, label]) => {
               const Icon = statusIcons[status]
               const current = reading.status === status
@@ -163,6 +160,9 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
             <p className="error" role="alert">{readingSave}</p><Button variant="outline" onClick={() => void saveReading()}>Retry</Button>
           </div> : readingSave && <p className="muted detail-save-status" role="status">{readingSave}</p>}
         </section>
+      </header>
+      <div className="detail-sidebar">
+        <Cover book={info} />
       </div>
       <div className="detail-body">
         <section className="detail-section" aria-label="Archetype classification">

@@ -230,6 +230,7 @@
 .book-description-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .book-description .book-description-toggle { min-height: 34px; margin: .15rem 0 0 -.4rem; padding-inline: .4rem; color: var(--primary); }
 .detail-header p { margin-top: .6rem; }
+.detail-header .detail-reading { margin-top: 1.2rem; max-width: 30rem; }
 .detail-metadata { margin-top: 1.15rem; display: grid; gap: 1.15rem; }
 .detail-metadata dl { display: grid; gap: .38rem; font-size: .9rem; overflow-wrap: anywhere; }
 .detail-metadata dl div { display: grid; grid-template-columns: 4.25rem 1fr; gap: .4rem; }
@@ -289,13 +290,13 @@
   .detail-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
-    grid-template-areas: "cover" "header" "reading" "body";
+    grid-template-areas: "cover" "header" "body";
   }
   .detail-sidebar { display: contents; }
   .detail-sidebar > .cover { grid-area: cover; width: 130px; justify-self: center; }
   /* Centred title, subtitle and author under the cover. */
   .detail-header { text-align: center; }
-  .detail-reading { grid-area: reading; }
+  .detail-header .detail-reading { margin-inline: auto; }
   .mobile-bar { position: fixed; z-index: 8; inset: auto 0 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: .26rem 0 max(.26rem, env(safe-area-inset-bottom)); background: var(--sidebar); border-top: 1px solid var(--border); }
   .mobile-bar a, .mobile-bar button { display: flex; flex-direction: column; justify-content: center; align-items: center; border: 0; border-radius: 6px; gap: .15rem; background: transparent; min-height: 46px; font-size: .75rem; }
   .main-content { margin: 0; padding: max(1.65rem, env(safe-area-inset-top)) 1rem calc(5rem + env(safe-area-inset-bottom)); }
