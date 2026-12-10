@@ -292,7 +292,7 @@
     grid-template-areas: "cover" "header" "reading" "body";
   }
   .detail-sidebar { display: contents; }
-  .detail-sidebar > .cover { grid-area: cover; width: 130px; }
+  .detail-sidebar > .cover { grid-area: cover; width: 130px; justify-self: center; }
   .detail-reading { grid-area: reading; }
   .mobile-bar { position: fixed; z-index: 8; inset: auto 0 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: .26rem 0 max(.26rem, env(safe-area-inset-bottom)); background: var(--sidebar); border-top: 1px solid var(--border); }
   .mobile-bar a, .mobile-bar button { display: flex; flex-direction: column; justify-content: center; align-items: center; border: 0; border-radius: 6px; gap: .15rem; background: transparent; min-height: 46px; font-size: .75rem; }
