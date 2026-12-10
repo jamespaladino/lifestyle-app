@@ -100,8 +100,10 @@ export function useHeight(fallback: number) {
 
 // With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
 // for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
-export function Modal({ title, description, children, close, wide = false, compact = false, open = true, className, footer, showCloseButton, drawer }: {
+export function Modal({ title, description, children, close, wide = false, compact = false, open = true, className, footer, footerClassName, showCloseButton, drawer }: {
   title: string; description?: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
+  // Adjusts the pinned footer, such as dropping its top border and spacing.
+  footerClassName?: string
   // A small body-text title and a narrow dialog, for a single quick field.
   compact?: boolean
   // A drawer instead of a centred dialog: 'mobile' slides up from the bottom on phone-sized screens; 'always' also
@@ -123,7 +125,7 @@ export function Modal({ title, description, children, close, wide = false, compa
         {description && <DrawerDescription>{description}</DrawerDescription>}
       </DrawerHeader>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-2 pb-6">{children}</div>
-      {footer && <DrawerFooter className={cn('shrink-0 border-t px-6', !visible?.below && 'pb-[max(1rem,env(safe-area-inset-bottom))]')}>{footer}</DrawerFooter>}
+      {footer && <DrawerFooter className={cn('shrink-0 border-t px-6', !visible?.below && 'pb-[max(1rem,env(safe-area-inset-bottom))]', footerClassName)}>{footer}</DrawerFooter>}
     </DrawerContent>
   </Drawer>
   const pinned = footer !== undefined
@@ -137,7 +139,7 @@ export function Modal({ title, description, children, close, wide = false, compa
       {header}
       {pinned ? <>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-4 pb-6">{children}</div>
-        {footer && <DialogFooter className="mx-0 mb-0 shrink-0 px-6 py-4">{footer}</DialogFooter>}
+        {footer && <DialogFooter className={cn('mx-0 mb-0 shrink-0 px-6 py-4', footerClassName)}>{footer}</DialogFooter>}
       </> : children}
     </DialogContent>
   </Dialog>

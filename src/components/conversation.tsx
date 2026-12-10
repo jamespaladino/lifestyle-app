@@ -370,9 +370,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       <h1 className="truncate text-center font-serif text-lg font-normal leading-tight">{title}</h1>
     </div>
     {thread}
-    <div className="shrink-0 border-t px-4 pt-3" style={{ paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{composer}</div>
+    <div className="shrink-0 px-4" style={{ paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{composer}</div>
   </section>, pageRoot)
-  return <Modal drawer="always" title={title} description={conversation ? book.book.title : undefined} close={close} footer={composer}>
+  return <Modal drawer="always" title={title} description={conversation ? book.book.title : undefined} close={close} footer={composer} footerClassName="border-t-0 pt-0">
     {thread}
   </Modal>
 }
