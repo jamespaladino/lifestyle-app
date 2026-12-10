@@ -103,34 +103,34 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
     changeReading({ status, finished_at, finished_year })
   }
   return <div className="detail-page">
-    <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Back to library</Button>
+    <div className="detail-top-bar">
+      <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Back to library</Button>
+      <div className="detail-title-actions">
+        <Button variant="ghost" size="icon" aria-label="Add note or highlight" title="Add note or highlight" onClick={() => setAdding(true)}>
+          <PenLine />
+        </Button>
+        <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
+          <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
+            <DropdownMenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
+              {ratings.map(rating => <DropdownMenuRadioItem key={rating} value={String(rating)}
+                aria-label={rating + ' out of 5 stars'}>
+                <span className="detail-rating-stars" aria-hidden="true">
+                  {ratings.map(star => <Star key={star} size={14} fill={star <= rating ? 'currentColor' : 'none'} />)}
+                </span>
+                <span>{rating}</span>
+              </DropdownMenuRadioItem>)}
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioItem value="0">Clear rating</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </MenuSub>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Remove from library</DropdownMenuItem>
+        </Menu>
+      </div>
+    </div>
     <div className="detail-layout">
       <header className="detail-header">
-        <div className="detail-title-row">
-          <h1>{info.title}</h1>
-          <div className="detail-title-actions">
-            <Button variant="ghost" size="icon" aria-label="Add note or highlight" title="Add note or highlight" onClick={() => setAdding(true)}>
-              <PenLine />
-            </Button>
-            <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
-              <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
-                <DropdownMenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
-                  {ratings.map(rating => <DropdownMenuRadioItem key={rating} value={String(rating)}
-                    aria-label={rating + ' out of 5 stars'}>
-                    <span className="detail-rating-stars" aria-hidden="true">
-                      {ratings.map(star => <Star key={star} size={14} fill={star <= rating ? 'currentColor' : 'none'} />)}
-                    </span>
-                    <span>{rating}</span>
-                  </DropdownMenuRadioItem>)}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuRadioItem value="0">Clear rating</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </MenuSub>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Remove from library</DropdownMenuItem>
-            </Menu>
-          </div>
-        </div>
+        <h1>{info.title}</h1>
         {info.subtitle && <p className="subtitle">{info.subtitle}</p>}
         <p className="muted">{[info.authors.join(', '), info.publication_year ? (info.publication_year < 0 ? Math.abs(info.publication_year) + ' BCE' : info.publication_year) : null].filter(Boolean).join(' · ')}</p>
       </header>
