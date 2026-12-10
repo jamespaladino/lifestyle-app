@@ -1,6 +1,6 @@
 // A conversation with the reading companion about one book, optionally starting from passages or notes.
 // The whole thread is saved in the Notebook; only the recent part is sent with each question.
-import { Copy, KeyRound, MessagesSquare, Plus, RotateCcw, XIcon } from 'lucide-react'
+import { Copy, KeyRound, MessagesSquare, MoreHorizontal, Plus, RotateCcw, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
@@ -20,8 +20,8 @@ import { FieldDescription, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { FormField, Menu, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { PhotoInput, type PhotoSource } from './capture'
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from './ai-elements/conversation'
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
@@ -425,8 +425,6 @@ function Reply({ message, reasoning, last, busy, retry }: { message: ChatMessage
     catch { toast.error('Could not copy to the clipboard.') }
   }
   const usage = message.usage
-  const details = message.model && [message.model, usage && `${usage.inputTokens ?? 0} in, ${usage.outputTokens ?? 0} out`,
-    usage && 'about $' + (usage.costUsd ?? 0).toFixed(4)].filter(Boolean).join(' · ')
   return <Message from="assistant">
     <MessageContent>
       {reasoning && <Reasoning defaultOpen={false}><ReasoningTrigger /><ReasoningContent>{reasoning}</ReasoningContent></Reasoning>}
@@ -436,11 +434,15 @@ function Reply({ message, reasoning, last, busy, retry }: { message: ChatMessage
     </MessageContent>
     <MessageActions className="-ml-2 text-xs text-muted-foreground">
       {message.content && <MessageAction tooltip="Copy" onClick={() => void copy()}><Copy /></MessageAction>}
-      {last && <MessageAction tooltip="Answer again" disabled={busy} onClick={retry}><RotateCcw /></MessageAction>}
-      {details && <Tooltip>
-        <TooltipTrigger asChild><span tabIndex={0} className="ml-1 cursor-default">{tierLabels[message.modelTier ?? 'standard']}</span></TooltipTrigger>
-        <TooltipContent>{details}</TooltipContent>
-      </Tooltip>}
+      {(last || message.model) && <Menu label="More actions" align="start" trigger={<MoreHorizontal />} triggerClassName="size-7 text-muted-foreground">
+        {last && <DropdownMenuItem disabled={busy} onSelect={retry}><RotateCcw /> Answer again</DropdownMenuItem>}
+        {last && message.model && <DropdownMenuSeparator />}
+        {message.model && <DropdownMenuLabel className="grid gap-0.5 font-normal text-muted-foreground">
+          <span className="text-foreground">{tierLabels[message.modelTier ?? 'standard']} · {message.model}</span>
+          {usage && <span>{(usage.inputTokens ?? 0).toLocaleString()} tokens in, {(usage.outputTokens ?? 0).toLocaleString()} out</span>}
+          {usage && <span>About ${(usage.costUsd ?? 0).toFixed(4)}</span>}
+        </DropdownMenuLabel>}
+      </Menu>}
     </MessageActions>
   </Message>
 }
