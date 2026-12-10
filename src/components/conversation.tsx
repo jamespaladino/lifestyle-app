@@ -560,11 +560,8 @@ function ContextSheet({ initial, close, apply }: {
     try { await apply(choice); close() }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save the context.'); setBusy(false) }
   }
-  return <Modal drawer="mobile" title="Context" description="Sent with your next questions, along with the book's details." close={() => { if (!busy) close() }}
-    footer={<div className="flex w-full items-center justify-end gap-2">
-      <Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>
-      <Button disabled={busy} aria-busy={busy} onClick={() => void save()}>{busy && <Spinner />} Done</Button>
-    </div>}>
+  // Changes save when the sheet closes; a failed save keeps it open with the error.
+  return <Modal drawer="mobile" title="Context" description="Sent with your next questions, along with the book's details." close={() => { if (!busy) void save() }}>
     <FieldGroup>
       <Field>
         <FieldLabel htmlFor="reading-angle">Reading angle</FieldLabel>
