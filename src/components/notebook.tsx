@@ -122,7 +122,7 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
         edit={() => setEditing(item)} remove={() => { setDeleteError(''); setDeleting(item) }}
         open={item.type === 'conversation' && item.conversationId ? () => talk(item) : undefined}
         ask={item.type !== 'conversation' ? () => talk(item) : undefined} />)}
-      {legacyNotes.map(item => <li key={'legacy:' + item.id}><Card className="bg-transparent"><CardContent className="grid gap-2">
+      {legacyNotes.map(item => <li key={'legacy:' + item.id}><Card className={cardClass}><CardContent className="grid gap-2">
         <p className="preserve-lines text-sm"><NotebookText text={item.notes} /></p>
         <EntryMeta type="note" bookId={item.id} bookTitle={item.book.title} />
       </CardContent></Card></li>)}
@@ -141,17 +141,21 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
   </div>
 }
 
+// Notebook cards sit on the page with an outline; their sides are a little wider on larger screens.
+const cardClass = 'bg-transparent sm:[--card-spacing:--spacing(5)]'
+
 // The line under an entry's text: its type, the book (on pages that show more than one), the date, and any actions.
 function EntryMeta({ type, bookId, bookTitle, createdAt, children }: {
   type: EntryType; bookId: string; bookTitle?: string; createdAt?: string; children?: ReactNode
 }) {
   const date = createdAt && new Date(createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-  return <div className="flex min-h-8 items-center gap-2 text-xs text-muted-foreground">
+  return <div className="mt-1.5 flex h-5 items-center gap-2 text-xs text-muted-foreground">
     <EntryLabel type={type} />
     {bookTitle && <a className="min-w-0 truncate hover:underline" href={'#book/' + bookId}>{bookTitle}</a>}
     {bookTitle && date && <span aria-hidden="true">·</span>}
     {date && <time dateTime={createdAt} className="shrink-0">{date}</time>}
-    {children && <div className="ml-auto shrink-0">{children}</div>}
+    {/* The icon button keeps its size but doesn't make the line taller, and its icon lines up with the text's right edge. */}
+    {children && <div className="-my-1.5 -mr-2 ml-auto shrink-0">{children}</div>}
   </div>
 }
 
@@ -174,7 +178,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
     catch { toast.error('Could not copy to the clipboard.') }
   }
 
-  return <li><Card className="bg-transparent">
+  return <li><Card className={cardClass}>
     <CardContent className="grid gap-2">
       {showTitle && (open
         ? <button type="button" className="justify-self-start text-left font-serif text-lg leading-snug hover:underline" onClick={open}>
