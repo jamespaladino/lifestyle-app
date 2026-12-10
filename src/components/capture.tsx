@@ -9,6 +9,7 @@ import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } 
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -263,21 +264,36 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const description = editing ? book?.book.title : undefined
   const cancel = () => { if (!busy) close() }
   const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save</Button>
-  const detailButton = (detail: Detail, Icon: typeof File, label: string) =>
-    <Button key={detail} variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setOpenDetail(detail)}><Icon /> {label}</Button>
-  const detailValue = openDetail === 'page' ? page : chapter
-  const setDetailValue = openDetail === 'page' ? setPage : setChapter
-  const detailEditor = openDetail && <Modal drawer="mobile" compact title={openDetail === 'page' ? 'Page' : 'Chapter'} close={() => setOpenDetail(undefined)}
-    footer={<div className="flex w-full items-center gap-2">
-      {detailValue.trim() && <Button variant="outline" onClick={() => { setDetailValue(''); setOpenDetail(undefined) }}>Clear</Button>}
-      <Button className="ml-auto" onClick={() => setOpenDetail(undefined)}>Done</Button>
-    </div>}>
-    {/* Both are numbers, so phones show the number pad. */}
-    <Input aria-label={openDetail === 'page' ? 'Page number' : 'Chapter number'} type="number" inputMode="numeric" min={1} autoFocus
-      max={openDetail === 'page' ? notebookLimits.page : undefined}
-      className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-      value={detailValue} onChange={event => setDetailValue(event.target.value)}
-      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setOpenDetail(undefined) } }} />
+  const detailValue = (detail: Detail) => detail === 'page' ? page : chapter
+  const setDetailValue = (detail: Detail) => detail === 'page' ? setPage : setChapter
+  // Both are numbers, so phones show the number pad.
+  const detailField = (detail: Detail) => <Input aria-label={detail === 'page' ? 'Page number' : 'Chapter number'} type="number" inputMode="numeric"
+    min={1} max={detail === 'page' ? notebookLimits.page : undefined} autoFocus
+    className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+    value={detailValue(detail)} onChange={event => setDetailValue(detail)(event.target.value)}
+    onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setOpenDetail(undefined) } }} />
+  const detailActions = (detail: Detail) => <div className="flex w-full items-center gap-2">
+    {detailValue(detail).trim() && <Button variant="outline" size={phone ? 'default' : 'sm'}
+      onClick={() => { setDetailValue(detail)(''); setOpenDetail(undefined) }}>Clear</Button>}
+    <Button className="ml-auto" size={phone ? 'default' : 'sm'} onClick={() => setOpenDetail(undefined)}>Done</Button>
+  </div>
+  // On phones page and chapter open a small drawer; on larger screens a popover beside the button.
+  const detailButton = (detail: Detail, Icon: typeof File, label: string) => {
+    const button = <Button variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={phone ? () => setOpenDetail(detail) : undefined}>
+      <Icon /> {label}</Button>
+    if (phone) return <span key={detail} className="contents">{button}</span>
+    return <Popover key={detail} open={openDetail === detail} onOpenChange={open => setOpenDetail(open ? detail : undefined)}>
+      <PopoverTrigger asChild>{button}</PopoverTrigger>
+      <PopoverContent align="start" side="top" collisionPadding={8} aria-label={detail === 'page' ? 'Page' : 'Chapter'} className="grid w-56 gap-3">
+        <p className="text-sm font-medium">{detail === 'page' ? 'Page' : 'Chapter'}</p>
+        {detailField(detail)}
+        {detailActions(detail)}
+      </PopoverContent>
+    </Popover>
+  }
+  const detailEditor = phone && openDetail && <Modal drawer="mobile" compact title={openDetail === 'page' ? 'Page' : 'Chapter'}
+    close={() => setOpenDetail(undefined)} footer={detailActions(openDetail)}>
+    {detailField(openDetail)}
   </Modal>
   const bar = <div className="grid gap-3">
     {isHighlight && (hasPhoto || opening) && <div className="flex items-center gap-3">
@@ -329,9 +345,14 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         onChange={event => setText(event.target.value)} />
       : <Textarea aria-label="Note" className={writing} value={noteText} maxLength={notebookLimits.text}
         placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
-      {isHighlight && noteShown && <Textarea aria-label="Your note on this passage" autoFocus={focusNote}
-        className="min-h-16 resize-none rounded-none border-0 border-t bg-transparent px-0 pt-3 text-base shadow-none focus-visible:border-0 focus-visible:border-t focus-visible:ring-0 dark:bg-transparent md:text-base"
-        value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
+      {/* The reader's own note sits in a card, apart from the author's words. */}
+      {isHighlight && noteShown && <Card className="gap-0 py-0">
+        <CardContent className="px-3 py-2">
+          <Textarea aria-label="Your note on this passage" autoFocus={focusNote}
+            className="min-h-16 resize-none border-0 bg-transparent px-0 text-base shadow-none focus-visible:border-0 focus-visible:ring-0 dark:bg-transparent md:text-base"
+            value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />
+        </CardContent>
+      </Card>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {pageRoot ? <div className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
         style={{ bottom: visible?.below ?? 0, paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{bar}</div>
