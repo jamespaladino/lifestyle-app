@@ -42,7 +42,7 @@ export function PhotoInput({ inputRef, choose }: {
 export type EntryKind = 'highlight' | 'note'
 const optionalFields = ['page', 'chapter', 'note'] as const
 type OptionalField = typeof optionalFields[number]
-const optionalLabels: Record<OptionalField, string> = { page: 'Page', chapter: 'Chapter', note: 'Your note' }
+const optionalLabels: Record<OptionalField, string> = { page: 'Page', chapter: 'Chapter', note: 'Note' }
 const optionalIcons: Record<OptionalField, typeof File> = { page: File, chapter: BookOpen, note: PenLine }
 
 // Whether an entry's title was generated from its text rather than set by the reader.
@@ -314,7 +314,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         {shown.has('chapter') && <FormField label="Chapter" className="min-w-0 flex-1">{id => <Input id={id} value={chapter} autoFocus={revealed === 'chapter'}
           maxLength={notebookLimits.chapter} onChange={event => setChapter(event.target.value)} />}</FormField>}
       </div>}
-      {isHighlight && shown.has('note') && <FormField label="Your note">{id => <Textarea id={id} rows={3} value={note} autoFocus={revealed === 'note'}
+      {isHighlight && shown.has('note') && <FormField label="Note">{id => <Textarea id={id} rows={3} value={note} autoFocus={revealed === 'note'}
         maxLength={notebookLimits.text} onChange={event => setNote(event.target.value)} />}</FormField>}
       {hidden.length > 0 && <div className="flex flex-wrap gap-2">
         {hidden.map(field => {
