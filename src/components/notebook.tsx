@@ -201,7 +201,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
         {bookTitle && <BookLink id={item.bookId} title={bookTitle} />}
       </div>
       <CardAction>
-        <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />} triggerClassName="size-7 text-muted-foreground">
+        <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />}>
           {ask && <DropdownMenuItem onSelect={ask}><MessagesSquare /> Ask about this</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
