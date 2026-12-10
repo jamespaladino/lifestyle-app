@@ -94,15 +94,23 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   useEffect(() => {
     if (!pageRoot) return
     const scrolled = window.scrollY
+    document.body.dataset.entryPage = ''
     window.scrollTo(0, 0)
+    // Again once the page underneath is hidden, so the form starts at its top.
+    const frame = requestAnimationFrame(() => window.scrollTo(0, 0))
     history.pushState({ folioEntryPage: true }, '')
     const back = () => closeRef.current()
     window.addEventListener('popstate', back)
     return () => {
       window.removeEventListener('popstate', back)
-      if (history.state?.folioEntryPage) history.back()
-      // Back on the page underneath, where the reader left it.
-      requestAnimationFrame(() => window.scrollTo(0, scrolled))
+      cancelAnimationFrame(frame)
+      delete document.body.dataset.entryPage
+      // Back on the page underneath, where the reader left it: after the history step, which may restore scroll itself.
+      const restore = () => requestAnimationFrame(() => window.scrollTo(0, scrolled))
+      if (history.state?.folioEntryPage) {
+        window.addEventListener('popstate', restore, { once: true })
+        history.back()
+      } else restore()
     }
   }, [pageRoot])
 
