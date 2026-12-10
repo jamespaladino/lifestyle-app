@@ -22,8 +22,9 @@ import { FieldDescription, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
-import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { FormField, Menu, Modal, useHeight, usePhone, usePhonePage } from './common'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { PhotoInput, type PhotoSource } from './capture'
 import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from './ai-elements/conversation'
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
@@ -431,7 +432,14 @@ function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boo
     </MessageContent>
     <MessageActions className="-ml-2 text-xs text-muted-foreground">
       {message.content && <MessageAction tooltip="Copy" onClick={() => void copy()}><Copy /></MessageAction>}
-      {(last || message.model) && <Menu label="More actions" align="start" trigger={<MoreHorizontal />} triggerClassName="size-7 text-muted-foreground">
+      {(last || message.model) && <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild><DropdownMenuTrigger asChild>
+            <MessageAction label="More actions"><MoreHorizontal /></MessageAction>
+          </DropdownMenuTrigger></TooltipTrigger>
+          <TooltipContent>More</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="start" collisionPadding={8} className="w-auto min-w-44">
         {last && <DropdownMenuItem disabled={busy} onSelect={retry}><RotateCcw /> Answer again</DropdownMenuItem>}
         {last && message.model && <DropdownMenuSeparator />}
         {message.model && <DropdownMenuLabel className="grid gap-0.5 font-normal text-muted-foreground">
@@ -439,7 +447,8 @@ function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boo
           {usage && <span>{(usage.inputTokens ?? 0).toLocaleString()} tokens in, {(usage.outputTokens ?? 0).toLocaleString()} out</span>}
           {usage && <span>About ${(usage.costUsd ?? 0).toFixed(4)}</span>}
         </DropdownMenuLabel>}
-      </Menu>}
+        </DropdownMenuContent>
+      </DropdownMenu>}
     </MessageActions>
   </Message>
 }

@@ -9,7 +9,7 @@ import type { NotebookRepository } from '@/notebook'
 import { deriveTitle, matchesTerm } from '@/notebook/repository'
 import { type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader } from '@/components/ui/card'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
@@ -194,10 +194,23 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
     catch { toast.error('Could not copy to the clipboard.') }
   }
 
-  return <li><Card className="relative py-4">
-    <CardContent className="grid gap-2 pr-12">
-      {bookTitle && <BookLink id={item.bookId} title={bookTitle} />}
-      <EntryLabel type={item.type} />
+  return <li><Card className="gap-2">
+    <CardHeader className="items-center">
+      <div className="flex min-w-0 items-center gap-2">
+        <EntryLabel type={item.type} />
+        {bookTitle && <BookLink id={item.bookId} title={bookTitle} />}
+      </div>
+      <CardAction>
+        <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />} triggerClassName="size-7 text-muted-foreground">
+          {ask && <DropdownMenuItem onSelect={ask}><MessagesSquare /> Ask about this</DropdownMenuItem>}
+          {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
+          {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete {label}</DropdownMenuItem>
+        </Menu>
+      </CardAction>
+    </CardHeader>
+    <CardContent className="grid gap-2">
       {showTitle && (open
         ? <button type="button" className="justify-self-start text-left font-serif text-lg leading-snug hover:underline" onClick={open}>
           <NotebookText text={item.title} term={term} /></button>
@@ -210,15 +223,6 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
         {ref && <><span>{ref}</span><span aria-hidden="true">·</span></>}
         <time dateTime={item.createdAt}>{date}</time>
         {open && <Button variant="outline" size="sm" className="ml-auto" onClick={open}>Continue</Button>}
-      </div>
-      <div className="absolute top-2 right-2">
-        <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />}>
-          {ask && <DropdownMenuItem onSelect={ask}><MessagesSquare /> Ask about this</DropdownMenuItem>}
-          {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
-          {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete {label}</DropdownMenuItem>
-        </Menu>
       </div>
     </CardContent>
   </Card></li>
