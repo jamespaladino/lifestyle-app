@@ -181,6 +181,13 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
       return (await run('assets', 'readonly', stores => request<Asset | undefined>(stores.assets.get(id))))?.blob
     },
 
+    async discardAsset(id) {
+      await run(['assets', 'passages'], 'readwrite', async stores => {
+        const passages = await request<Passage[]>(stores.passages.getAll())
+        if (!passages.some(passage => passage.assetId === id)) stores.assets.delete(id)
+      })
+    },
+
     async createConversation(input) {
       const valid = validateConversation(input)
       const time = now()

@@ -238,6 +238,8 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
       return pending
     },
 
+    discardAsset: id => releaseAssets([id]),
+
     async createConversation(input) {
       const valid = validateConversation(input)
       const time = now()

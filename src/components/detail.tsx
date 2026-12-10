@@ -179,7 +179,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
             <TabsTrigger value="info">Book info</TabsTrigger>
           </TabsList>
           <TabsContent value="notebook">
-            <NotebookView revision={notebookRevision + notebookVersion} entry={entry} notebook={notebook} match={notebookMatch} addEntry={() => setAdding(true)}>
+            <NotebookView revision={notebookRevision + notebookVersion} entry={entry} notebook={notebook} match={notebookMatch}>
               {hasLegacyNotes.current && <Card>
                 <CardContent>
                   {notebookMatch?.id === legacyNoteId

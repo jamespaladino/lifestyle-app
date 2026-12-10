@@ -1,6 +1,6 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, ChevronDown, Copy, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Paperclip, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
+import { BookOpen, Camera, ChevronDown, Copy, ImageUp, Plus, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Paperclip, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
@@ -18,6 +18,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { recognize } from '@/capture/ocr'
+import { CaptureDialog, PhotoInputs, type PhotoSource } from './capture'
 import { CommandResults, CommandRow } from './command'
 import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal } from './common'
 
@@ -72,9 +74,9 @@ export function PassagePhoto({ notebook, assetId, className }: { notebook: Noteb
     : <span className={'flex items-center justify-center bg-muted ' + (className ?? '')} role="status" aria-label="Loading photo"><Spinner /></span>
 }
 
-export function NotebookView({ notebook, entry, library, match, revision = 0, addEntry, openConversation, askAbout, children }: {
+export function NotebookView({ notebook, entry, library, match, revision = 0, openConversation, askAbout, children }: {
   notebook: NotebookRepository; match?: NotebookMatch; revision?: number; children?: ReactNode
-  addEntry?: () => void; openConversation?: (entry: NotebookEntry) => void; askAbout?: (entry: NotebookEntry) => void
+  openConversation?: (entry: NotebookEntry) => void; askAbout?: (entry: NotebookEntry) => void
 } & ({ entry: Entry; library?: never } | { library: Entry[]; entry?: never })) {
   const bookId = entry?.id
   const books = useMemo(() => new Map(library?.map(item => [item.id, item.book.title])), [library])
@@ -90,6 +92,17 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ad
   const [deleting, setDeleting] = useState<NotebookEntry | null>(null)
   const [busy, setBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [capturing, setCapturing] = useState<{ source?: PhotoSource } | null>(null)
+  const [writing, setWriting] = useState(false)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const uploadRef = useRef<HTMLInputElement>(null)
+
+  function added(next: NotebookEntry, passage?: Passage) {
+    if (passage) setPassages(current => new Map(current).set(passage.id, passage))
+    setItems(current => current && [next, ...current])
+    setFilter('all')
+    setQuery('')
+  }
 
   async function load() {
     setLoadError('')
@@ -145,7 +158,15 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ad
           <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setQuery('')}><X /></InputGroupButton>
         </InputGroupAddon>}
       </InputGroup>
-      {addEntry && <Button size="sm" className="ml-auto" onClick={addEntry}><NotebookPen /> Add</Button>}
+      {entry && <div className="ml-auto flex items-center gap-2">
+        <PhotoInputs cameraRef={cameraRef} uploadRef={uploadRef} choose={source => setCapturing({ source })} />
+        <Button size="sm" onClick={() => cameraRef.current?.click()}><Camera /> Capture</Button>
+        <Menu label="Add to Notebook" textTrigger trigger={<><Plus /> Add</>} triggerClassName="h-8">
+          <DropdownMenuItem onSelect={() => uploadRef.current?.click()}><ImageUp /> Upload a photo</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setCapturing({})}><Highlighter /> Paste or type a passage</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setWriting(true)}><NotebookPen /> Write a note</DropdownMenuItem>
+        </Menu>
+      </div>}
     </div>
     {children}
     {loadError ? <BlankState role="alert" title="Couldn't load the Notebook" description={loadError}>
@@ -169,6 +190,10 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ad
     {editing && <EntryEditor notebook={notebook} entries={[]} editing={editing}
       passage={editing.passageIds[0] ? passages.get(editing.passageIds[0]) : undefined}
       close={() => setEditing(null)} saved={replace} />}
+    {entry && capturing && <CaptureDialog notebook={notebook} book={entry} initial={capturing.source}
+      close={() => setCapturing(null)} saved={(next, passage) => { added(next, passage); toast.success('Highlight saved') }} />}
+    {entry && writing && <EntryEditor notebook={notebook} entries={[entry]} initialType="note"
+      close={() => setWriting(false)} saved={(next, passage) => { added(next, passage); toast.success('Note saved') }} />}
     {renaming && <RenameEntry notebook={notebook} item={renaming} close={() => setRenaming(null)} saved={replace} />}
     {deleting && <ConfirmDelete title={`Delete ${deletingLabel}?`}
       description={deleting.type === 'conversation' ? 'This conversation and its messages will be deleted. Passages saved elsewhere in the Notebook are kept.'
@@ -263,15 +288,6 @@ function RenameEntry({ notebook, item, close, saved }: {
   </Modal>
 }
 
-// Text recognition runs in the browser; Tesseract downloads its English model on first use.
-// Phase 3 replaces this with the full capture flow.
-async function readTextFromPhoto(file: File) {
-  const { createWorker } = await import('tesseract.js')
-  const worker = await createWorker('eng')
-  try { return (await worker.recognize(file)).data.text.replace(/-\n(?=\p{Ll})/gu, '').replace(/([^\n])\n(?!\n)/g, '$1 ').replace(/[ \t]+/g, ' ').trim() }
-  finally { await worker.terminate() }
-}
-
 function BookPicker({ entries, value, disabled, change }: { entries: Entry[]; value: string; disabled: boolean; change: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   const entry = entries.find(item => item.id === value)
@@ -328,6 +344,7 @@ export function EntryEditor({ notebook, entries, chooseBook = false, initialBook
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState(false)
   const [error, setError] = useState('')
+  const [removingPhoto, setRemovingPhoto] = useState(false)
   const photo = useRef<HTMLInputElement>(null)
   const text = isHighlight ? passageText : noteText
   const book = entries.find(item => item.id === bookId)
@@ -336,7 +353,7 @@ export function EntryEditor({ notebook, entries, chooseBook = false, initialBook
     if (!file) return
     setReading(true); setError('')
     try {
-      const found = await readTextFromPhoto(file)
+      const found = await recognize(file)
       if (!found) setError("Couldn't find any text in that photo. Try a sharper, well-lit photo of the page.")
       else setPassageText(current => current.trim() ? current.trimEnd() + '\n\n' + found : found)
     } catch (cause) { setError(errorText(cause, 'Could not read the photo.')) }
@@ -353,7 +370,7 @@ export function EntryEditor({ notebook, entries, chooseBook = false, initialBook
     try {
       if (editing) {
         if (isHighlight && passage) {
-          const nextPassage = await notebook.updatePassage(passage.id, { correctedText: passageText, ...place })
+          const nextPassage = await notebook.updatePassage(passage.id, { correctedText: passageText, ...place, ...(removingPhoto && { assetId: undefined }) })
           const next = await notebook.updateEntry(editing.id, { content: annotation, title: title.trim() || deriveTitle(passageText) })
           saved(next, nextPassage)
         } else {
@@ -389,6 +406,13 @@ export function EntryEditor({ notebook, entries, chooseBook = false, initialBook
         <ToggleGroupItem value="note"><NotebookPen /> Note</ToggleGroupItem>
       </ToggleGroup>}
       {chooseBook && !editing && <BookPicker entries={entries} value={bookId} disabled={locked} change={setBookId} />}
+      {isHighlight && passage?.assetId && <div className="flex items-end gap-3">
+        {removingPhoto ? <p className="text-sm text-muted-foreground">The photo will be deleted when you save. The passage text is kept.</p>
+          : <PassagePhoto notebook={notebook} assetId={passage.assetId} className="max-h-48 max-w-full rounded-md object-contain" />}
+        <Button variant="outline" size="sm" className="shrink-0" disabled={locked} onClick={() => setRemovingPhoto(value => !value)}>
+          {removingPhoto ? 'Keep photo' : <><Trash2 /> Remove photo</>}
+        </Button>
+      </div>}
       {isHighlight ? <>
         <FormField label="Passage">{id => <Textarea id={id} rows={7} className="max-h-80 min-h-36 font-serif" value={passageText} disabled={reading}
           maxLength={notebookLimits.text} placeholder="Type or paste the author's words" onChange={event => setPassageText(event.target.value)} />}</FormField>

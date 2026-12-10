@@ -180,3 +180,16 @@ describe('supabase rows', () => {
       .toEqual({ id: 'u', createdAt: time, provider: 'p', model: 'm', tier: 'standard', feature: 'chat', costUsd: 0.0012 })
   })
 })
+
+describe('discarding photos', () => {
+  it('deletes only photos no passage uses', async () => {
+    const store = notebook()
+    const unused = await store.saveAsset('b', photo(), { width: 1, height: 1 })
+    const used = await store.saveAsset('b', photo(), { width: 1, height: 1 })
+    await store.createPassage({ bookId: 'b', correctedText: 'T', captureMethod: 'camera', assetId: used.id })
+    await store.discardAsset(unused.id)
+    await store.discardAsset(used.id)
+    expect(await store.getAssetBlob(unused.id)).toBeUndefined()
+    expect(await store.getAssetBlob(used.id)).toBeDefined()
+  })
+})

@@ -39,6 +39,8 @@ export interface NotebookRepository {
 
   saveAsset(bookId: string, blob: Blob, size: { width: number; height: number }): Promise<AssetInfo>
   getAssetBlob(id: string): Promise<Blob | undefined>
+  // Deletes a photo that no passage uses, such as one uploaded before a save failed.
+  discardAsset(id: string): Promise<void>
 
   createConversation(input: NewConversation): Promise<{ conversation: Conversation; entry: NotebookEntry }>
   getConversation(id: string): Promise<Conversation | undefined>
