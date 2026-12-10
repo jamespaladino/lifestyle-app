@@ -174,7 +174,8 @@ function BookLink({ id, title }: { id: string; title: string }) {
 
 function EntryLabel({ type, children }: { type: EntryType; children?: ReactNode }) {
   const { label, Icon } = entryLabels[type]
-  return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon className="size-3.5" /> {label}{children}</span>
+  // The icon alone says the type; screen readers still hear its name.
+  return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon className="size-3.5" aria-hidden="true" /><span className="sr-only">{label}</span>{children}</span>
 }
 
 function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }: {
@@ -205,9 +206,6 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
         <NotebookText text={passage.correctedText} term={term} />
       </blockquote>}
       {item.content && <p className="preserve-lines text-sm"><NotebookText text={item.content} term={term} /></p>}
-      {item.type === 'conversation' && item.passageIds.length > 0 && <p className="text-sm text-muted-foreground">
-        {item.passageIds.length === 1 ? '1 passage' : item.passageIds.length + ' passages'}
-      </p>}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {ref && <><span>{ref}</span><span aria-hidden="true">·</span></>}
         <time dateTime={item.createdAt}>{date}</time>
