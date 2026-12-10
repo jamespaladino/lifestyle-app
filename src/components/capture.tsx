@@ -14,6 +14,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField, Modal } from './common'
 import { cn } from '@/lib/utils'
+import { XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -42,6 +43,8 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
 }) {
   const formId = useId()
   const reader = useRef<AbortController | null>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const uploadRef = useRef<HTMLInputElement>(null)
   const [photo, setPhoto] = useState<Photo | null>(null)
   const [opening, setOpening] = useState(Boolean(initial))
   const [thumbnail, setThumbnail] = useState<string>()
@@ -108,6 +111,14 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
     window.addEventListener('paste', paste)
     return () => window.removeEventListener('paste', paste)
   }, [])
+
+  // Removes the photo and any text read from it, then opens the camera for another try.
+  function retake() {
+    reader.current?.abort()
+    setText(current => ocr && current === ocr.built ? '' : current)
+    setOcr(null); setPhoto(null); setError('')
+    cameraRef.current?.click()
+  }
 
   async function readText(current: Photo) {
     reader.current?.abort()
@@ -177,10 +188,15 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
         event.preventDefault()
         void openPhoto({ file: image, method: 'drop' })
       }}>
+      <PhotoInputs cameraRef={cameraRef} uploadRef={uploadRef} choose={source => void openPhoto(source)} />
       {(photo || opening) && <Card className="py-3">
         <CardContent className="flex items-center gap-3 px-3">
-          {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 shrink-0 rounded-md object-cover" />
-            : <span className="flex h-20 w-16 shrink-0 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
+          <div className="relative shrink-0">
+            {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
+              : <span className="flex h-20 w-16 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
+            {photo && <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" disabled={busy}
+              aria-label="Remove photo and retake" onClick={retake}><XIcon /></Button>}
+          </div>
           <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
             <p className="text-sm">{status}</p>
             {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
