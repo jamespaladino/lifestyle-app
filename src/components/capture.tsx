@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
 import { Cover, FormField, Modal, usePhone } from './common'
 import { cn } from '@/lib/utils'
-import { BookOpen, Camera, ChevronDown, Highlighter, NotebookPen, Plus, XIcon } from 'lucide-react'
+import { BookOpen, Camera, ChevronDown, File, Highlighter, NotebookPen, PenLine, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -43,6 +43,7 @@ export type EntryKind = 'highlight' | 'note'
 const optionalFields = ['page', 'chapter', 'note'] as const
 type OptionalField = typeof optionalFields[number]
 const optionalLabels: Record<OptionalField, string> = { page: 'Page', chapter: 'Chapter', note: 'Your note' }
+const optionalIcons: Record<OptionalField, typeof File> = { page: File, chapter: BookOpen, note: PenLine }
 
 // Whether an entry's title was generated from its text rather than set by the reader.
 export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
@@ -316,8 +317,10 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       {isHighlight && shown.has('note') && <FormField label="Your note">{id => <Textarea id={id} rows={3} value={note} autoFocus={revealed === 'note'}
         maxLength={notebookLimits.text} onChange={event => setNote(event.target.value)} />}</FormField>}
       {hidden.length > 0 && <div className="flex flex-wrap gap-2">
-        {hidden.map(field => <Button key={field} variant="outline" size="sm" disabled={busy} onClick={() => reveal(field)}>
-          <Plus /> {optionalLabels[field]}</Button>)}
+        {hidden.map(field => {
+          const Icon = optionalIcons[field]
+          return <Button key={field} variant="outline" size="sm" disabled={busy} onClick={() => reveal(field)}><Icon /> {optionalLabels[field]}</Button>
+        })}
       </div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </form>
