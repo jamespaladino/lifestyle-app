@@ -21,8 +21,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 // Folio's serif headings for dialog and sheet titles.
 export const headingTitle = 'font-serif text-2xl font-normal leading-tight tracking-tight'
 
-// With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
-// for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
 // Whether the screen is phone-sized. Read synchronously on first render so a drawer doesn't start as a dialog.
 const phoneQuery = '(max-width: 767px)'
 function usePhone() {
@@ -36,6 +34,24 @@ function usePhone() {
   return phone
 }
 
+// The part of the layout viewport hidden below the visible area, mostly by the on-screen keyboard, and the visible
+// height. iOS Safari doesn't shrink the layout for its keyboard, so a bottom drawer uses these to sit above it.
+function useVisibleArea(active: boolean) {
+  const [area, setArea] = useState<{ below: number; height: number }>()
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!active || !viewport) return
+    const update = () => setArea({ below: Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop), height: viewport.height })
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    return () => { viewport.removeEventListener('resize', update); viewport.removeEventListener('scroll', update) }
+  }, [active])
+  return area
+}
+
+// With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
+// for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
 export function Modal({ title, description, children, close, wide = false, open = true, className, footer, showCloseButton, drawer }: {
   title: string; description?: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
   // A drawer instead of a centred dialog: 'mobile' slides up from the bottom on phone-sized screens; 'always' also
@@ -43,16 +59,21 @@ export function Modal({ title, description, children, close, wide = false, open 
   drawer?: 'mobile' | 'always'
 }) {
   const phone = usePhone()
-  if (drawer === 'always' || (drawer === 'mobile' && phone)) return <Drawer open={open} direction={phone ? 'bottom' : 'right'}
+  const asDrawer = drawer === 'always' || (drawer === 'mobile' && phone)
+  const visible = useVisibleArea(asDrawer && phone && open)
+  // Drawers close with Cancel, Esc or a tap outside, not by dragging: `handleOnly` with no handle turns dragging off.
+  // Vaul's own keyboard handling is off too; on phones the drawer is kept within the area above the keyboard instead.
+  if (asDrawer) return <Drawer open={open} direction={phone ? 'bottom' : 'right'} handleOnly repositionInputs={false}
     onOpenChange={next => { if (!next) close() }}>
     <DrawerContent {...(!description && { 'aria-describedby': undefined })}
-      className={phone ? 'max-h-[92dvh]' : 'w-full data-[vaul-drawer-direction=right]:sm:max-w-lg'}>
+      style={phone && visible ? { bottom: visible.below, maxHeight: Math.min(visible.height - 12, visible.height * 0.92) } : undefined}
+      className={cn('[&>div:first-child]:hidden', phone ? 'max-h-[92dvh] pt-2' : 'w-full data-[vaul-drawer-direction=right]:sm:max-w-lg')}>
       <DrawerHeader className={cn('shrink-0 px-6 text-left', !phone && 'pt-6')}>
         <DrawerTitle className={headingTitle}>{title}</DrawerTitle>
         {description && <DrawerDescription>{description}</DrawerDescription>}
       </DrawerHeader>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-2 pb-6">{children}</div>
-      {footer && <DrawerFooter className="shrink-0 border-t px-6 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</DrawerFooter>}
+      {footer && <DrawerFooter className={cn('shrink-0 border-t px-6', !visible?.below && 'pb-[max(1rem,env(safe-area-inset-bottom))]')}>{footer}</DrawerFooter>}
     </DrawerContent>
   </Drawer>
   const pinned = footer !== undefined
