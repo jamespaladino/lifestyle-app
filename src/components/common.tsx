@@ -203,15 +203,17 @@ export function Popover({ label, trigger, children, align = 'end', textTrigger =
 }
 
 // A DropdownMenu whose trigger is a Button.
-export function Menu({ trigger, label, children, disabled, textTrigger = false, primary = false, align = 'end', triggerClassName, contentClassName, tooltip, onFocus }: {
+export function Menu({ trigger, label, children, disabled, textTrigger = false, primary = false, size, align = 'end', triggerClassName, contentClassName, tooltip, onFocus }: {
   trigger: ReactNode; label: string; children: ReactNode; disabled?: boolean; textTrigger?: boolean
+  // A small outline text trigger, to sit in a row of small outline buttons. Implies a text trigger.
+  size?: 'sm'
   // A filled primary trigger, for a menu that is the main action on a page. Implies a text trigger.
   primary?: boolean
   align?: 'start' | 'center' | 'end'; triggerClassName?: string; contentClassName?: string; tooltip?: string; onFocus?: FocusEventHandler<HTMLDivElement>
 }) {
   return <DropdownMenu>
     <WithTooltip text={tooltip}><DropdownMenuTrigger asChild disabled={disabled}>
-      <Button className={triggerClassName} size={textTrigger || primary ? 'default' : 'icon'} variant={primary ? 'default' : textTrigger ? 'outline' : 'ghost'} aria-label={label}>{trigger}</Button>
+      <Button className={triggerClassName} size={size ?? (textTrigger || primary ? 'default' : 'icon')} variant={primary ? 'default' : textTrigger || size ? 'outline' : 'ghost'} aria-label={label}>{trigger}</Button>
     </DropdownMenuTrigger></WithTooltip>
     {/* Nova sizes menus to the trigger; Folio opens most menus from icon buttons, so size to the content instead. */}
     <DropdownMenuContent align={align} collisionPadding={8} onFocus={onFocus} className={cn('w-auto min-w-44', contentClassName)}>{children}</DropdownMenuContent>

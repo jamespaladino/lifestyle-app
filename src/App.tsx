@@ -1,4 +1,4 @@
-import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, NotebookPen, Pause, Pen, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
+import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -353,7 +353,7 @@ function Workspace({ session }: { session: Session | null }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'add' | 'highlight' | 'note' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'highlight' | null>(null)
   const [notebookRevision, setNotebookRevision] = useState(0)
   const [bookSearchOpen, setBookSearchOpen] = useState(false)
   const [notebookSearch, setNotebookSearch] = useState<{ entryId: string; match: NotebookMatch }>()
@@ -811,7 +811,6 @@ function Workspace({ session }: { session: Session | null }) {
   // The Add menu in the sidebar and on the Library page: a highlight or note for any book, or a new book.
   const addMenuItems = <>
     <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('highlight')}><Highlighter /> Highlight</DropdownMenuItem>
-    <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('note')}><NotebookPen /> Note</DropdownMenuItem>
     <DropdownMenuItem onSelect={() => setDialog('add')}><BookPlus /> Book</DropdownMenuItem>
   </>
   const libraryMenuItems = <>
@@ -1130,11 +1129,11 @@ function Workspace({ session }: { session: Session | null }) {
     }} /></Suspense>}
     <Toaster theme={theme} position="bottom-right" duration={3500}
       mobileOffset={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    {(dialog === 'highlight' || dialog === 'note') && <EntryDialog entries={entries} chooseBook initialBookId={entry?.id} initialType={dialog}
+    {dialog === 'highlight' && <EntryDialog entries={entries} chooseBook initialBookId={entry?.id}
       notebook={notebook} close={() => setDialog(null)}
       saved={item => {
         setNotebookRevision(value => value + 1)
-        toast.success(item.type === 'note' ? 'Note saved' : 'Highlight saved')
+        toast.success('Highlight saved')
       }} />}
     {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); toast.success(book.title, { description: 'Added to your library' }) }} close={() => setDialog(null)} />}
     {enriching && <EnrichBooks entries={enriching} account={account} save={saveBookMetadata} onHistoryChange={updateSyncHistory} open={openJob === 'metadata'}

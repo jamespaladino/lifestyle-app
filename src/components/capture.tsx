@@ -1,11 +1,12 @@
-// The one dialog for adding and editing Notebook highlights and notes. A highlight's passage can be captured
-// from a photo (taken, chosen, dropped or pasted), whose text is read on the device, or pasted or typed.
+// The one dialog for adding and editing Notebook highlights. A highlight quotes a passage, captured from a photo
+// (taken, chosen, dropped or pasted, its text read on the device) or pasted or typed, and can carry the reader's
+// note and a colour. With no passage it is saved as the reader's note alone.
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Entry } from '@/library'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle } from '@/notebook/repository'
-import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } from '@/notebook/types'
+import { highlightColors, notebookLimits, type CaptureMethod, type HighlightColor, type NotebookEntry, type Passage } from '@/notebook/types'
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -14,12 +15,12 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
-import { Cover, FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
+import { Cover, FormField, Menu, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { cn } from '@/lib/utils'
-import { BookOpen, ChevronDown, File, Highlighter, NotebookPen, PenLine, ScanText, XIcon } from 'lucide-react'
+import { BookOpen, ChevronDown, File, PenLine, ScanText, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -39,7 +40,11 @@ export function PhotoInput({ inputRef, choose }: {
   }} />
 }
 
-export type EntryKind = 'highlight' | 'note'
+export const colorLabels: Record<HighlightColor, string> = { yellow: 'Yellow', green: 'Green', blue: 'Blue', pink: 'Pink', purple: 'Purple' }
+// The swatch for a highlight colour; unset is yellow.
+export const colorSwatch: Record<HighlightColor, string> = {
+  yellow: 'bg-highlight-yellow', green: 'bg-highlight-green', blue: 'bg-highlight-blue', pink: 'bg-highlight-pink', purple: 'bg-highlight-purple',
+}
 type Detail = 'page' | 'chapter'
 // Page and chapter take whole numbers only; anything else typed or pasted is dropped.
 const digitsOnly = (value: string) => value.replace(/\D/g, '')
@@ -49,10 +54,10 @@ export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
   return item.title === deriveTitle(passage ? passage.correctedText : item.content)
 }
 
-// Adds a highlight or note to `entries[0]`, or to a book the reader chooses with `chooseBook`. With `editing`,
-// changes that entry instead (its type is fixed).
-export function EntryDialog({ notebook, entries, chooseBook = false, initialBookId, initialType = 'highlight', initial, editing, passage, close, saved }: {
-  notebook: NotebookRepository; entries: Entry[]; chooseBook?: boolean; initialBookId?: string; initialType?: EntryKind
+// Adds a highlight to `entries[0]`, or to a book the reader chooses with `chooseBook`. With `editing`, changes that
+// entry instead.
+export function EntryDialog({ notebook, entries, chooseBook = false, initialBookId, initial, editing, passage, close, saved }: {
+  notebook: NotebookRepository; entries: Entry[]; chooseBook?: boolean; initialBookId?: string
   initial?: PhotoSource; editing?: NotebookEntry; passage?: Passage; close: () => void
   saved: (entry: NotebookEntry, passage?: Passage) => void
 }) {
@@ -62,10 +67,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const [bookId, setBookId] = useState(() => editing?.bookId ?? initialBookId
     ?? (chooseBook ? entries.find(entry => entry.status === 'reading')?.id : entries[0]?.id) ?? '')
   const book = entries.find(item => item.id === bookId)
-  const [type, setType] = useState<EntryKind>(editing ? (editing.type === 'note' ? 'note' : 'highlight') : initialType)
-  const isHighlight = type === 'highlight'
-  const typeRef = useRef(type)
-  typeRef.current = type
   const [photo, setPhoto] = useState<Photo | null>(null)
   // A photo already saved with the passage being edited, until it is removed.
   const [savedAssetId, setSavedAssetId] = useState(passage?.assetId)
@@ -77,15 +78,16 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const textRef = useRef(text)
   textRef.current = text
   const [textMethod, setTextMethod] = useState<'manual' | 'paste-text'>('manual')
-  const [note, setNote] = useState(editing?.type === 'highlight' ? editing.content : '')
-  const [noteText, setNoteText] = useState(editing?.type === 'note' ? editing.content : '')
-  const located = editing?.type === 'note' ? editing : passage
+  const [note, setNote] = useState(editing?.content ?? '')
+  // Chosen by the reader; unset shows as yellow and isn't sent.
+  const [color, setColor] = useState<HighlightColor | undefined>(editing?.color)
+  const located = passage ?? editing
   const [page, setPage] = useState(located?.pageNumber ? String(located.pageNumber) : '')
   const [chapter, setChapter] = useState(located?.chapter ?? '')
   // Page and chapter are set in a small drawer (a dialog on larger screens) from the floating button bar.
   const [openDetail, setOpenDetail] = useState<Detail>()
-  // A highlight's own note is written under the passage once the reader asks for it.
-  const [noteShown, setNoteShown] = useState(() => Boolean(editing?.type === 'highlight' && editing.content))
+  // The reader's note is written under the passage once they ask for it.
+  const [noteShown, setNoteShown] = useState(() => Boolean(editing?.content))
   const [focusNote, setFocusNote] = useState(false)
   const noteRef = useRef<HTMLTextAreaElement>(null)
   // The note grows with its text. Safari doesn't support CSS field-sizing yet, so it is sized here instead.
@@ -146,9 +148,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   useEffect(() => {
     function paste(event: ClipboardEvent) {
       const image = firstImage(event.clipboardData?.files)
-      if (image && (!editing || editing.type === 'highlight')) {
+      if (image) {
         event.preventDefault()
-        setType('highlight')
         void openPhoto({ file: image, method: 'paste-image' })
         return
       }
@@ -157,7 +158,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       if (pasted && !target?.closest('input, textarea')) {
         event.preventDefault()
         const add = (current: string) => current.trim() ? current.trimEnd() + '\n\n' + pasted : pasted
-        if (typeRef.current === 'note') { setNoteText(add); return }
         setText(add)
         setTextMethod('paste-text')
       }
@@ -197,16 +197,18 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (locked || !bookId || (isHighlight && reading)) return
+    if (locked || !bookId || reading) return
     setError(''); setBusy(true)
     const place = { pageNumber: page.trim() ? Number(page) : undefined, chapter: chapter.trim() || undefined }
     // A title the reader set is kept; a generated one follows the text.
     const title = (content: string) => editing && !isDerivedTitle(editing, passage) ? editing.title : deriveTitle(content)
+    const chosen = color ? { color } : {}
     let assetId: string | undefined
     try {
-      if (!isHighlight) {
-        saved(editing ? await notebook.updateEntry(editing.id, { content: noteText, ...place, title: title(noteText) })
-          : await notebook.createEntry({ bookId, type: 'note', content: noteText, ...place }))
+      // With no passage, the highlight is the reader's note alone, and the page and chapter sit on it.
+      if (!text.trim()) {
+        saved(editing ? await notebook.updateEntry(editing.id, { type: 'note', passageIds: [], content: note, ...place, ...chosen, title: title(note) })
+          : await notebook.createEntry({ bookId, type: 'note', content: note, ...place, ...chosen }))
         close()
         return
       }
@@ -216,23 +218,24 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       }
       const recognition = ocr && { originalOcrText: ocr.result.text || undefined, recognition: { engine: 'tesseract' as const,
         language: ocr.result.language, confidence: ocr.result.confidence, durationMs: ocr.result.durationMs } }
-      if (editing && !passage) {
-        saved(await notebook.updateEntry(editing.id, { content: note }))
-      } else if (editing && passage) {
+      if (editing && passage) {
         const nextPassage = await notebook.updatePassage(passage.id, { correctedText: text, ...place, ...recognition,
           ...(photo ? { assetId } : !savedAssetId && passage.assetId ? { assetId: undefined } : {}) })
         assetId = undefined
-        saved(await notebook.updateEntry(editing.id, { content: note, title: title(text) }), nextPassage)
+        saved(await notebook.updateEntry(editing.id, { content: note, ...chosen, title: title(text) }), nextPassage)
       } else {
         const created = await notebook.createPassage({ bookId, correctedText: text, captureMethod: photo ? photo.method : textMethod,
           assetId, ...place, ...recognition })
         assetId = undefined
-        saved(await notebook.createEntry({ bookId, type: 'highlight', content: note, passageIds: [created.id] }), created)
+        // A note given a passage becomes a highlight quoting it; the page and chapter move to the passage.
+        saved(editing ? await notebook.updateEntry(editing.id, { type: 'highlight', passageIds: [created.id], content: note, ...chosen,
+          pageNumber: undefined, chapter: undefined, title: title(text) })
+          : await notebook.createEntry({ bookId, type: 'highlight', content: note, passageIds: [created.id], ...chosen }), created)
       }
       close()
     } catch (cause) {
       if (assetId) void notebook.discardAsset(assetId).catch(() => undefined)
-      setError(errorText(cause, `Could not save the ${type}.`))
+      setError(errorText(cause, 'Could not save the highlight.'))
       setBusy(false)
     }
   }
@@ -241,10 +244,10 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     : reading ? (progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…') + ' ' + Math.round(progress.progress * 100) + '%'
     : ''
   const hasPhoto = Boolean(photo || savedAssetId)
-  const showCapture = isHighlight && !hasPhoto && !opening
-  const canSave = Boolean(bookId) && (isHighlight ? !reading && Boolean(text.trim()) : Boolean(noteText.trim()))
+  const showCapture = !hasPhoto && !opening
+  const canSave = Boolean(bookId) && !reading && Boolean(text.trim() || note.trim())
   // Adding is headed by the book alone; editing says what is being edited, with the book below.
-  const title = editing ? 'Edit ' + type : book?.book.title ?? 'Choose a book'
+  const title = editing ? 'Edit highlight' : book?.book.title ?? 'Choose a book'
   const description = editing ? book?.book.title : undefined
   const cancel = () => { if (!busy) close() }
   const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save</Button>
@@ -283,7 +286,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     {detailField(openDetail)}
   </Modal>
   const bar = <div className="grid gap-3">
-    {isHighlight && (hasPhoto || opening) && <div className="flex items-center gap-3">
+    {(hasPhoto || opening) && <div className="flex items-center gap-3">
       <div className="relative shrink-0">
         {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-14 w-11 rounded-md object-cover" />
           : <span className="flex h-14 w-11 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
@@ -295,16 +298,24 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         {reading && <Progress value={progress.progress * 100} aria-label="Text reading progress" />}
       </div>
     </div>}
-    {/* The highlight's note sits just above the buttons, at the bottom like the bar itself. */}
-    {isHighlight && noteShown && <Textarea ref={noteRef} aria-label="Your note on this passage" autoFocus={focusNote} className="max-h-[30dvh] min-h-16"
+    {/* The reader's note sits just above the buttons, at the bottom like the bar itself. */}
+    {noteShown && <Textarea ref={noteRef} aria-label="Your note on this passage" autoFocus={focusNote} className="max-h-[30dvh] min-h-16"
       value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
     {/* One row that scrolls sideways when the labels get long. */}
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
       {showCapture && <Button variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>}
       {detailButton('page', File, page.trim() ? 'Page ' + page.trim() : 'Page')}
       {detailButton('chapter', BookOpen, chapter.trim() ? 'Chapter ' + chapter.trim() : 'Chapter')}
-      {isHighlight && !noteShown && <Button variant="outline" size="sm" className="shrink-0" disabled={busy}
+      {!noteShown && <Button variant="outline" size="sm" className="shrink-0" disabled={busy}
         onClick={() => { setNoteShown(true); setFocusNote(true) }}><PenLine /> Note</Button>}
+      <Menu label="Highlight colour" size="sm" triggerClassName="shrink-0" disabled={busy} align="start" trigger={<>
+        <span aria-hidden="true" className={cn('size-3 rounded-full ring-1 ring-foreground/15', colorSwatch[color ?? 'yellow'])} /> Color</>}>
+        <DropdownMenuRadioGroup value={color ?? 'yellow'} onValueChange={value => setColor(value as HighlightColor)}>
+          {highlightColors.map(value => <DropdownMenuRadioItem key={value} value={value}>
+            <span aria-hidden="true" className={cn('size-3 rounded-full ring-1 ring-foreground/15', colorSwatch[value])} /> {colorLabels[value]}
+          </DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+      </Menu>
     </div>
   </div>
   // The text fills the form without a border; on phones the button bar floats above the keyboard.
@@ -313,30 +324,21 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     <form id={formId} style={pageRoot ? { paddingBottom: barHeight + 16 } : undefined}
       className={cn('flex flex-1 flex-col gap-4 rounded-lg', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
       onSubmit={event => void submit(event)}
-      onDragOver={event => { if (isHighlight && event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
+      onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
       onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
       onDrop={event => {
         const image = firstImage(event.dataTransfer.files)
         setDragging(false)
-        if (!image || !isHighlight) return
+        if (!image) return
         event.preventDefault()
         void openPhoto({ file: image, method: 'drop' })
       }}>
-      {!editing && <Tabs value={type} onValueChange={value => { if (value === 'highlight' || value === 'note') { setType(value); setError('') } }}>
-        <TabsList aria-label="Entry type" className="w-full">
-          <TabsTrigger value="highlight" disabled={busy}><Highlighter /> Highlight</TabsTrigger>
-          <TabsTrigger value="note" disabled={busy}><NotebookPen /> Note</TabsTrigger>
-        </TabsList>
-      </Tabs>}
       {chooseBook && !editing && <BookPicker entries={entries} value={bookId} disabled={locked} change={setBookId} />}
       <PhotoInput inputRef={pickerRef} choose={source => void openPhoto(source)} />
       {/* The placeholders say what each box is for; the labels stay for screen readers. */}
-      {isHighlight ? <Textarea aria-label="Passage" className={cn(writing, 'font-serif placeholder:font-sans')} value={text} disabled={reading}
+      <Textarea aria-label="Passage" className={cn(writing, 'font-serif placeholder:font-sans')} value={text} disabled={reading}
         maxLength={notebookLimits.text} placeholder="The author's words. Read from a photo, pasted, or typed."
         onChange={event => setText(event.target.value)} />
-      : <Textarea aria-label="Note" className={writing} value={noteText} maxLength={notebookLimits.text}
-        placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
-      {/* The reader's own note sits in a card, apart from the author's words. */}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {pageRoot ? <div ref={barRef} className="fixed inset-x-0 z-10 border-t bg-background/95 px-4 pt-3 backdrop-blur"
         style={{ bottom: visible?.below ?? 0, paddingBottom: visible?.below ? 12 : 'max(12px, env(safe-area-inset-bottom))' }}>{bar}</div>

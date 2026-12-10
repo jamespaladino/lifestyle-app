@@ -107,10 +107,10 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
         const first = input.passageIds?.[0]
         const passage = first ? await request<Passage | undefined>(stores.passages.get(first)) : undefined
         if (first && passage?.bookId !== input.bookId) throw new Error('That passage could not be found.')
-        const { bookId, type, title, content, passageIds, pageNumber, chapter } = validateEntry(input, passage?.correctedText)
+        const { bookId, type, title, content, passageIds, pageNumber, chapter, color } = validateEntry(input, passage?.correctedText)
         const time = now()
         const entry: NotebookEntry = { id: newId(), bookId, type, title, content, passageIds, createdAt: time, updatedAt: time,
-          ...(pageNumber && { pageNumber }), ...(chapter && { chapter }) }
+          ...(pageNumber && { pageNumber }), ...(chapter && { chapter }), ...(color && { color }) }
         stores.entries.put(entry)
         return entry
       })

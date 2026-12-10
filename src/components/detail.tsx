@@ -212,7 +212,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
       saved={item => {
         setNotebookVersion(version => version + 1)
         setTab('notebook')
-        toast.success(item.type === 'note' ? 'Note saved' : 'Highlight saved')
+        toast.success('Highlight saved')
       }} />}
     {asking && <ConversationView notebook={notebook} book={entry} close={() => setAsking(false)}
       changed={() => setNotebookVersion(version => version + 1)} />}

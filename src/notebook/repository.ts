@@ -1,7 +1,7 @@
 // The Notebook's data-access contract. The UI and the AI layer depend only on this interface;
 // `local.ts` (IndexedDB, demo mode) and `supabase.ts` (signed in, synced) implement it.
 import {
-  notebookLimits, type Asset, type CaptureMethod, type Conversation, type EntryType, type Message, type NotebookEntry,
+  highlightColors, notebookLimits, type Asset, type CaptureMethod, type Conversation, type EntryType, type Message, type NotebookEntry,
   type Passage, type ReadingAngle, type UsageRecord,
 } from './types'
 
@@ -13,8 +13,10 @@ export type NewPassage = { bookId: string; correctedText: string; captureMethod:
 export type PassagePatch = Partial<Pick<Passage, 'correctedText' | 'assetId' | 'originalOcrText' | 'pageNumber' | 'chapter' | 'recognition'>>
 
 export type NewEntry = { bookId: string; type: Exclude<EntryType, 'conversation'>; content: string; title?: string; passageIds?: string[] } &
-  Partial<Pick<NotebookEntry, 'pageNumber' | 'chapter'>>
-export type EntryPatch = Partial<Pick<NotebookEntry, 'title' | 'content' | 'passageIds' | 'pageNumber' | 'chapter'>>
+  Partial<Pick<NotebookEntry, 'pageNumber' | 'chapter' | 'color'>>
+// `type` switches a highlight between quoting a passage and being a note alone; conversations keep theirs.
+export type EntryPatch = Partial<Pick<NotebookEntry, 'title' | 'content' | 'passageIds' | 'pageNumber' | 'chapter' | 'color'>> &
+  { type?: Exclude<EntryType, 'conversation'> }
 
 export type NewConversation = Pick<Conversation, 'bookId' | 'title' | 'passageIds' | 'readingAngleEnabled' | 'libraryContextEnabled'> &
   Partial<Pick<Conversation, 'contextEntryIds'>>
@@ -81,6 +83,11 @@ function checkPage(page: number | undefined) {
   return page
 }
 
+function checkColor(color: string | undefined) {
+  if (color !== undefined && !(highlightColors as readonly string[]).includes(color)) throw new Error('Choose one of the highlight colours.')
+  return color as NotebookEntry['color']
+}
+
 function checkChapter(chapter: string | undefined) {
   const value = chapter?.trim() || undefined
   if (value && value.length > notebookLimits.chapter) throw new Error('The chapter can be up to ' + notebookLimits.chapter + ' characters.')
@@ -138,11 +145,14 @@ export function validateEntry(input: NewEntry, passageText?: string) {
   const content = input.type === 'note' ? checkText(input.content, 'Enter a note.') : input.content.trim()
   if (content.length > notebookLimits.text) throw new Error('Entries can be up to ' + notebookLimits.text.toLocaleString() + ' characters.')
   const title = checkTitle(input.title?.trim() || deriveTitle(input.type === 'note' ? content : passageText || content || 'Highlight'))
-  return { ...input, content, title, passageIds, pageNumber: checkPage(input.pageNumber), chapter: checkChapter(input.chapter) }
+  return { ...input, content, title, passageIds, pageNumber: checkPage(input.pageNumber), chapter: checkChapter(input.chapter), color: checkColor(input.color) }
 }
 
 export function patchEntry(current: NotebookEntry, patch: EntryPatch, now: string): NotebookEntry {
+  if (patch.type && (current.type === 'conversation' || !['highlight', 'note'].includes(patch.type)))
+    throw new Error('A conversation stays a conversation.')
   const next = applyPatch(current, patch)
+  if ('color' in patch) checkColor(next.color)
   if ('title' in patch) next.title = checkTitle(next.title ?? '')
   if ('content' in patch) {
     next.content = (next.content ?? '').trim()

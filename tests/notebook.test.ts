@@ -79,6 +79,24 @@ describe('local notebook', () => {
     expect(await store.searchEntries('  ')).toEqual([])
   })
 
+  it('colours highlights and switches them between quoting a passage and a note alone', async () => {
+    const store = notebook()
+    await expect(store.createEntry({ bookId: 'b', type: 'note', content: 'x', color: 'orange' as never })).rejects.toThrow('colours')
+    const note = await store.createEntry({ bookId: 'b', type: 'note', content: 'My thought', pageNumber: 4, color: 'green' })
+    expect(note.color).toBe('green')
+    const passage = await store.createPassage({ bookId: 'b', correctedText: 'The words', captureMethod: 'manual', pageNumber: 4 })
+    const quoting = await store.updateEntry(note.id, { type: 'highlight', passageIds: [passage.id], pageNumber: undefined, color: 'blue' })
+    expect(quoting).toMatchObject({ type: 'highlight', passageIds: [passage.id], color: 'blue', content: 'My thought' })
+    expect(quoting.pageNumber).toBeUndefined()
+    const alone = await store.updateEntry(note.id, { type: 'note', passageIds: [], content: 'My thought', pageNumber: 4 })
+    expect(alone).toMatchObject({ type: 'note', passageIds: [], pageNumber: 4, color: 'blue' })
+    // The passage nothing quotes any more is removed.
+    expect(await store.getPassages([passage.id])).toEqual([])
+    const { conversation } = await store.createConversation({ bookId: 'b', title: 'Q', passageIds: [], readingAngleEnabled: false, libraryContextEnabled: false })
+    const talk = (await store.listEntries('b')).find(entry => entry.conversationId === conversation.id)!
+    await expect(store.updateEntry(talk.id, { type: 'note' })).rejects.toThrow('conversation')
+  })
+
   it('shares passages and photos between entries and deletes them only when unused', async () => {
     const store = notebook()
     const asset = await store.saveAsset('b', photo(), { width: 1200, height: 1600 })

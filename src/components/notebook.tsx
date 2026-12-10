@@ -1,30 +1,29 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, Copy, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Pencil, Search, Trash2, X } from 'lucide-react'
+import { BookOpen, Copy, Highlighter, MessagesSquare, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
 import type { NotebookMatch } from '@/highlights'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle, matchesTerm } from '@/notebook/repository'
-import { type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
+import { type EntryType, type HighlightColor, type NotebookEntry, type Passage } from '@/notebook/types'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader } from '@/components/ui/card'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { EntryDialog } from './capture'
+import { colorSwatch, EntryDialog } from './capture'
 import { ConversationView, type ConversationStart } from './conversation-loader'
 import { BlankState, ConfirmDelete, Menu } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
-const filters = { all: 'All', conversation: 'Conversations', highlight: 'Highlights', note: 'Notes' } as const
-type Filter = keyof typeof filters
 const entryLabels: Record<EntryType, { label: string; Icon: typeof Highlighter }> = {
   conversation: { label: 'Conversation', Icon: MessagesSquare },
   highlight: { label: 'Highlight', Icon: Highlighter },
-  note: { label: 'Note', Icon: NotebookPen },
+  // A note is a highlight without a passage.
+  note: { label: 'Highlight', Icon: Highlighter },
 }
 
 export function NotebookText({ text, term }: { text: string; term?: string }) {
@@ -58,7 +57,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
   const [items, setItems] = useState<NotebookEntry[] | null>(null)
   const [passages, setPassages] = useState(new Map<string, Passage>())
   const [loadError, setLoadError] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<NotebookEntry | null>(null)
   const [deleting, setDeleting] = useState<NotebookEntry | null>(null)
@@ -78,7 +76,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
   function added(next: NotebookEntry, passage?: Passage) {
     if (passage) setPassages(current => new Map(current).set(passage.id, passage))
     setItems(current => current && [next, ...current])
-    setFilter('all')
     setQuery('')
   }
 
@@ -116,19 +113,14 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
   }
 
   const term = query.trim()
-  const visible = items?.filter(item => (!library || books.has(item.bookId)) && (filter === 'all' || item.type === filter)
+  const visible = items?.filter(item => (!library || books.has(item.bookId))
     && (!term || matchesTerm(item, passages, term)))
-  const showLegacy = filter === 'all' || filter === 'note'
-  const legacyVisible = showLegacy ? legacyNotes.filter(item => !term || item.notes.toLowerCase().includes(term.toLowerCase())) : []
+  const legacyVisible = legacyNotes.filter(item => !term || item.notes.toLowerCase().includes(term.toLowerCase()))
   const deletingLabel = deleting ? entryLabels[deleting.type].label.toLowerCase() : ''
   const highlightTerm = term || undefined
 
   return <div ref={panel} className="flex flex-1 flex-col gap-4">
     <div className="flex flex-wrap items-center gap-2">
-      <ToggleGroup type="single" variant="outline" size="sm" spacing={0} aria-label="Show entries" value={filter}
-        className="max-w-full overflow-x-auto" onValueChange={value => { if (value) setFilter(value as Filter) }}>
-        {(Object.entries(filters) as [Filter, string][]).map(([value, label]) => <ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>)}
-      </ToggleGroup>
       <InputGroup className="h-8 min-w-40 flex-1 sm:max-w-64">
         <InputGroupAddon><Search /></InputGroupAddon>
         <InputGroupInput aria-label="Search the Notebook" placeholder="Search" value={query} onChange={event => setQuery(event.target.value)} />
@@ -147,14 +139,14 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
         edit={() => setEditing(item)} remove={() => { setDeleteError(''); setDeleting(item) }}
         open={item.type === 'conversation' && item.conversationId ? () => talk(item) : undefined}
         ask={item.type !== 'conversation' ? () => talk(item) : undefined} />)}
-      {legacyVisible.map(item => <li key={'legacy:' + item.id}><Card className="py-4"><CardContent className="grid gap-2">
+      {legacyVisible.map(item => <li key={'legacy:' + item.id}><Card className="bg-transparent"><CardContent className="grid gap-2">
         <BookLink id={item.id} title={item.book.title} />
         <EntryLabel type="note" />
         <p className="preserve-lines text-sm"><NotebookText text={item.notes} term={highlightTerm} /></p>
       </CardContent></Card></li>)}
-    </ul> : term || filter !== 'all' ? <BlankState icon={<Search />} title="No matching entries" />
+    </ul> : term ? <BlankState icon={<Search />} title="No matching entries" />
     : !children && <BlankState icon={<BookOpen />} title="Nothing in the Notebook yet"
-      description="Save passages as highlights, write notes, and keep conversations about what you read." />}
+      description="Save passages and your thoughts as highlights, and keep conversations about what you read." />}
 
     {editing && <EntryDialog notebook={notebook} entries={library ?? (entry ? [entry] : [])} editing={editing}
       passage={editing.passageIds[0] ? passages.get(editing.passageIds[0]) : undefined}
@@ -172,10 +164,14 @@ function BookLink({ id, title }: { id: string; title: string }) {
   return <a className="inline-block font-medium wrap-anywhere hover:underline" href={'#book/' + id}>{title}</a>
 }
 
-function EntryLabel({ type, children }: { type: EntryType; children?: ReactNode }) {
+function EntryLabel({ type, color, children }: { type: EntryType; color?: HighlightColor; children?: ReactNode }) {
   const { label, Icon } = entryLabels[type]
-  // The icon alone says the type; screen readers still hear its name.
-  return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon className="size-3.5" aria-hidden="true" /><span className="sr-only">{label}</span>{children}</span>
+  // The icon alone says the type; screen readers still hear its name. A highlight's icon sits on its colour.
+  return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+    {type === 'conversation' ? <Icon className="size-3.5" aria-hidden="true" />
+      : <span className={cn('flex size-5 items-center justify-center rounded-sm text-foreground', colorSwatch[color ?? 'yellow'])} aria-hidden="true">
+        <Icon className="size-3.5" /></span>}
+    <span className="sr-only">{label}</span>{children}</span>
 }
 
 function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }: {
@@ -195,7 +191,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
   return <li><Card className="gap-2 bg-transparent">
     <CardHeader className="items-center">
       <div className="flex min-w-0 items-center gap-2">
-        <EntryLabel type={item.type} />
+        <EntryLabel type={item.type} color={item.color} />
         {bookTitle && <BookLink id={item.bookId} title={bookTitle} />}
       </div>
       <CardAction>
@@ -214,7 +210,9 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
           <NotebookText text={item.title} term={term} /></button>
         : <h3 className="font-serif text-lg leading-snug wrap-anywhere"><NotebookText text={item.title} term={term} /></h3>)}
       {passage && <blockquote className="preserve-lines min-w-0 font-serif text-[1.05rem] leading-relaxed">
-        <NotebookText text={passage.correctedText} term={term} />
+        {/* Marked like a highlighter: the colour runs behind each line of the passage. */}
+        <span className={cn('rounded-sm px-0.5 box-decoration-clone', colorSwatch[item.color ?? 'yellow'])}>
+          <NotebookText text={passage.correctedText} term={term} /></span>
       </blockquote>}
       {item.content && <p className="preserve-lines text-sm"><NotebookText text={item.content} term={term} /></p>}
       <time dateTime={item.createdAt} className="text-xs text-muted-foreground">{date}</time>
