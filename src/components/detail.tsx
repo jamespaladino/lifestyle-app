@@ -1,4 +1,4 @@
-import { ArrowLeft, MoreHorizontal, PenLine, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, MoreHorizontal, Plus, Star, Trash2 } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { changeStatus, readingFields, statuses, type Entry, type Reading, type Status } from '../library'
@@ -106,7 +106,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
     <div className="detail-top-bar">
       <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Library</Button>
       <div className="detail-title-actions">
-        <Button variant="outline" onClick={() => setAdding(true)}><PenLine /> Add to notebook</Button>
+        <Button onClick={() => setAdding(true)}><Plus /> Add</Button>
         <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
           <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
             <DropdownMenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
