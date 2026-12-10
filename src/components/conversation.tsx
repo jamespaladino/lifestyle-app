@@ -283,8 +283,9 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const showSuggestions = loaded && ready && !answering
     && ((!shown.length && passages.length > 0) || Boolean(attachment?.text.trim() && !attachment.progress))
 
-  const thread = <Conversation className={pageRoot ? 'min-h-0' : '-mx-6 min-h-0'}>
-    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 py-4' : 'px-6 pt-2 pb-4')}>
+  // In the drawer, the negative margins cancel the drawer body's padding so the thread meets the question box.
+  const thread = <Conversation className={pageRoot ? 'min-h-0' : '-mx-6 -mb-6 min-h-0'}>
+    <ConversationContent className={cn('gap-6', pageRoot ? 'px-4 pt-4 pb-2' : 'px-6 pt-2 pb-2')}>
       {passages.filter(passage => !inMessages.has(passage.id)).map(passage => <Quote key={passage.id} passage={passage} />)}
       {notes.map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
