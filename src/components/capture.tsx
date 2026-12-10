@@ -17,7 +17,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
-import { Cover, FormField, Modal, headingTitle, usePhone } from './common'
+import { Cover, FormField, Modal, usePhone } from './common'
 import { cn } from '@/lib/utils'
 import { BookOpen, Camera, ChevronDown, Highlighter, NotebookPen, XIcon } from 'lucide-react'
 
@@ -307,14 +307,13 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     </form>
   </>
   if (pageRoot) return createPortal(<section className="grid gap-5" aria-labelledby={formId + '-title'}>
-    <div className="sticky top-0 z-10 -mx-4 -mt-[max(1.65rem,env(safe-area-inset-top))] flex items-center gap-2 border-b bg-background px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
+    {/* Equal side columns keep the title centred between the close and save buttons. */}
+    <div className="sticky top-0 z-10 -mx-4 -mt-[max(1.65rem,env(safe-area-inset-top))] grid grid-cols-[5rem_minmax(0,1fr)_5rem] items-center gap-2 border-b bg-background px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
       <Button variant="ghost" size="icon" className="-ml-2" aria-label="Close" disabled={busy} onClick={cancel}><XIcon /></Button>
-      <span className="ml-auto">{save}</span>
+      <h1 id={formId + '-title'} className="truncate text-center font-serif text-lg font-normal leading-tight">{title}</h1>
+      <span className="justify-self-end">{save}</span>
     </div>
-    <header className="grid gap-1">
-      <h1 id={formId + '-title'} className={headingTitle}>{title}</h1>
-      {description && <p className="text-sm text-muted-foreground">{description}</p>}
-    </header>
+    {description && <p className="-mt-2 text-center text-sm text-muted-foreground">{description}</p>}
     {form}
   </section>, pageRoot)
   return <Modal drawer="always" title={title} description={description} close={cancel}
