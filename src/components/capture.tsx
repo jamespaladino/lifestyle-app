@@ -289,11 +289,12 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
           {reading && progress.stage === 'loading' && <p className="text-xs text-muted-foreground">The first time, this downloads the English reading model (about 10 MB).</p>}
         </div>
       </div>}
-      {isHighlight ? <FormField label="Passage">{id => <Textarea id={id} rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
+      {/* The placeholders say what each box is for; the labels stay for screen readers. */}
+      {isHighlight ? <Textarea aria-label="Passage" rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
         maxLength={notebookLimits.text} placeholder="The author's words. Read from a photo, pasted, or typed."
-        onChange={event => setText(event.target.value)} />}</FormField>
-      : <FormField label="Note">{id => <Textarea id={id} rows={9} className="max-h-[50dvh] min-h-40" value={noteText} maxLength={notebookLimits.text}
-        placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}</FormField>}
+        onChange={event => setText(event.target.value)} />
+      : <Textarea aria-label="Note" rows={9} className="max-h-[50dvh] min-h-40" value={noteText} maxLength={notebookLimits.text}
+        placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}
       <div className="grid grid-cols-[6rem_1fr] gap-3">
         <FormField label="Page">{id => <Input id={id} type="number" inputMode="numeric" min={1} max={notebookLimits.page} placeholder="—"
           className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
