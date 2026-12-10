@@ -78,18 +78,73 @@ function surface(width: number, height: number): Surface {
   }
 }
 
-export type RenderOptions = { rotation: Rotation; crop: Crop; maxEdge: number; type?: string; quality?: number; grayscale?: boolean }
+export type RenderOptions = { rotation: Rotation; crop: Crop; maxEdge: number; type?: string; quality?: number }
 
-export async function render(image: ImageBitmap, { rotation, crop, maxEdge, type = 'image/jpeg', quality = 0.85, grayscale = false }: RenderOptions): Promise<Rendered> {
+function draw(image: ImageBitmap, rotation: Rotation, crop: Crop, maxEdge: number, minEdge = 0) {
   const plan = cropPlan(image.width, image.height, rotation, crop, maxEdge)
-  const { context, toBlob } = surface(plan.width, plan.height)
+  // Small crops are enlarged so the text reaches a size the recognizer handles well.
+  const long = Math.max(plan.sw, plan.sh)
+  if (minEdge && long * plan.scale < minEdge) {
+    plan.scale = minEdge / long
+    plan.width = Math.max(1, Math.round(plan.sw * plan.scale))
+    plan.height = Math.max(1, Math.round(plan.sh * plan.scale))
+  }
+  const target = surface(plan.width, plan.height)
+  const { context } = target
   context.imageSmoothingQuality = 'high'
-  if (grayscale) context.filter = 'grayscale(1)'
   context.scale(plan.scale, plan.scale)
   context.translate(-plan.sx, -plan.sy)
   context.transform(...rotationTransform(image.width, image.height, rotation))
   context.drawImage(image, 0, 0)
+  return { ...target, plan }
+}
+
+export async function render(image: ImageBitmap, { rotation, crop, maxEdge, type = 'image/jpeg', quality = 0.85 }: RenderOptions): Promise<Rendered> {
+  const { toBlob, plan } = draw(image, rotation, crop, maxEdge)
   return { blob: await toBlob(type, quality), width: plan.width, height: plan.height }
+}
+
+// Long-edge range for recognition: about 300 dpi for a paperback page, without huge images on phones.
+export const ocrEdge = { min: 1600, max: 3000 } as const
+
+// Converts RGBA pixels to grey in place, stretching contrast only when the photo is flat
+// (a dim or washed-out page). Well-exposed photos keep their tones; no thresholding is applied,
+// since the recognizer binarizes better itself. Returns whether contrast was stretched.
+export function greyAndLevel(pixels: Uint8ClampedArray) {
+  const count = pixels.length / 4
+  const histogram = new Uint32Array(256)
+  for (let i = 0; i < pixels.length; i += 4) {
+    const grey = Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2])
+    pixels[i] = pixels[i + 1] = pixels[i + 2] = grey
+    histogram[grey]++
+  }
+  const percentile = (fraction: number) => {
+    let seen = 0
+    for (let value = 0; value < 256; value++) {
+      seen += histogram[value]
+      if (seen >= count * fraction) return value
+    }
+    return 255
+  }
+  const low = percentile(0.01)
+  const high = percentile(0.99)
+  if (high - low >= 200 || high - low < 16) return false
+  const scale = 255 / (high - low)
+  for (let i = 0; i < pixels.length; i += 4) {
+    const value = Math.max(0, Math.min(255, Math.round((pixels[i] - low) * scale)))
+    pixels[i] = pixels[i + 1] = pixels[i + 2] = value
+  }
+  return true
+}
+
+// The cropped, rotated photo prepared for recognition as a lossless PNG.
+export async function renderForOcr(image: ImageBitmap, rotation: Rotation, crop: Crop) {
+  const { context, toBlob, plan } = draw(image, rotation, crop, ocrEdge.max, ocrEdge.min)
+  const pixels = context.getImageData(0, 0, plan.width, plan.height)
+  const levelled = greyAndLevel(pixels.data)
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  context.putImageData(pixels, 0, 0)
+  return { blob: await toBlob('image/png', 1), width: plan.width, height: plan.height, levelled }
 }
 
 // The first image in a list of files or clipboard items, if any.

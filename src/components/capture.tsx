@@ -1,14 +1,16 @@
 // Passage capture: photograph a page (or upload, drop or paste an image), crop and rotate it,
 // then correct the passage text and save it as a highlight. Text-only capture uses the same form.
-import { Camera, Crop as CropIcon, ImageUp, RotateCcw, RotateCw, ScanText, Trash2 } from 'lucide-react'
+import { Camera, Crop as CropIcon, ImageUp, PenLine, RotateCcw, RotateCw, ScanText, Trash2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Entry } from '@/library'
 import type { NotebookRepository } from '@/notebook'
 import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } from '@/notebook/types'
 import {
-  clampCrop, decode, firstImage, fullCrop, isFullCrop, previewEdge, render, rotate, storedEdge, type Crop, type Rotation,
+  clampCrop, decode, firstImage, fullCrop, isFullCrop, previewEdge, render, renderForOcr, rotate, storedEdge, type Crop, type Rotation,
 } from '@/capture/image'
-import { recognize } from '@/capture/ocr'
+import { combine, likelyNoise, OcrCancelledError, poorConfidence, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field'
@@ -19,7 +21,14 @@ import { FormField, Modal } from './common'
 import { cn } from '@/lib/utils'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
-type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
+type Photo = { bitmap: ImageBitmap; method: PhotoSource['method']; serial: number }
+// One reading of one photo at one rotation and crop. `built` is the passage text the selected paragraphs make.
+type Reading = { key: string; result: OcrResult; selected: number[]; built: string; levelled: boolean }
+
+const readingKey = (photo: Photo, rotation: Rotation, crop: Crop) =>
+  [photo.serial, rotation, crop.x, crop.y, crop.width, crop.height].map(value => typeof value === 'number' ? value.toFixed(3) : value).join(':')
+const seconds = (ms: number) => (ms / 1000).toFixed(1) + ' s'
+let photoSerial = 0
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 
@@ -53,21 +62,32 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   const [keepPhoto, setKeepPhoto] = useState(true)
   const [text, setText] = useState('')
   const [textMethod, setTextMethod] = useState<'manual' | 'paste-text'>('manual')
-  const [ocrText, setOcrText] = useState<string>()
+  const [ocr, setOcr] = useState<Reading | null>(null)
+  const [progress, setProgress] = useState<OcrProgress | null>(null)
+  const reader = useRef<AbortController | null>(null)
+  const autoRead = useRef(false)
+  const cropArea = useRef<HTMLDivElement>(null)
+  const passageField = useRef<HTMLTextAreaElement>(null)
   const [note, setNote] = useState('')
   const [page, setPage] = useState('')
   const [chapter, setChapter] = useState('')
-  const [reading, setReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const locked = busy || opening
+  const reading = progress !== null
+  const currentKey = photo ? readingKey(photo, rotation, crop) : ''
+  const stale = Boolean(ocr && ocr.key !== currentKey)
+  const poor = Boolean(ocr && !stale && (!ocr.result.text || ocr.result.confidence < poorConfidence))
 
   async function usePhoto({ file, method }: PhotoSource) {
     setOpening(true); setError('')
     try {
       const bitmap = await decode(file)
-      setPhoto({ bitmap, method })
+      reader.current?.abort()
+      // Read the text straight away when nothing has been typed yet. Recognition is local and free.
+      autoRead.current = !text.trim() || text === ocr?.built
+      setPhoto({ bitmap, method, serial: ++photoSerial })
       setRotation(0)
       setCrop(fullCrop)
       setKeepPhoto(true)
@@ -76,11 +96,16 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   }
 
   function removePhoto() {
+    reader.current?.abort()
     setPhoto(null)
     setCrop(fullCrop)
   }
 
   useEffect(() => { if (initial) void usePhoto(initial) }, [])
+  useEffect(() => () => reader.current?.abort(), [])
+  useEffect(() => {
+    if (photo && autoRead.current) { autoRead.current = false; void readText() }
+  }, [photo])
   // Releases each decoded photo once it is replaced, removed, or the dialog closes.
   useEffect(() => () => photo?.bitmap.close(), [photo])
 
@@ -118,19 +143,38 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
     return () => window.removeEventListener('paste', paste)
   }, [])
 
+  // Applies paragraphs to the passage: replaces text that came from an earlier reading, appends to typed text.
+  function applyReading(next: Reading) {
+    setText(current => !current.trim() || current === ocr?.built ? next.built
+      : current.includes(next.built) ? current : current.trimEnd() + '\n\n' + next.built)
+    setOcr(next)
+  }
+
   async function readText() {
-    if (!photo) return
-    setReading(true); setError('')
+    if (!photo || reading) return
+    const key = readingKey(photo, rotation, crop)
+    if (ocr?.key === key) { applyReading(ocr); return }
+    const controller = new AbortController()
+    reader.current = controller
+    setError(''); setProgress({ stage: 'loading', progress: 0 })
     try {
-      const { blob } = await render(photo.bitmap, { rotation, crop, maxEdge: storedEdge, grayscale: true, type: 'image/png' })
-      const found = await recognize(blob)
-      if (!found) setError("Couldn't find any text. Try cropping closer to the passage, rotating it upright, or retaking the photo in better light.")
-      else {
-        setOcrText(found)
-        setText(current => current.trim() ? current.trimEnd() + '\n\n' + found : found)
-      }
-    } catch (cause) { setError(errorText(cause, 'Could not read the photo.')) }
-    finally { setReading(false) }
+      const prepared = await renderForOcr(photo.bitmap, rotation, crop)
+      const result = await recognize(prepared.blob, { signal: controller.signal, onProgress: setProgress })
+      const selected = result.paragraphs.flatMap((paragraph, index) => likelyNoise(paragraph) ? [] : [index])
+      applyReading({ key, result, selected, built: combine(selected.map(index => result.paragraphs[index])), levelled: prepared.levelled })
+    } catch (cause) {
+      if (!(cause instanceof OcrCancelledError)) setError(errorText(cause, 'Could not read the photo.'))
+    } finally {
+      if (reader.current === controller) { reader.current = null; setProgress(null) }
+    }
+  }
+
+  function toggleParagraph(index: number, included: boolean) {
+    if (!ocr) return
+    const selected = included ? [...ocr.selected, index].sort((a, b) => a - b) : ocr.selected.filter(item => item !== index)
+    const built = combine(selected.map(item => ocr.result.paragraphs[item]))
+    setText(built)
+    setOcr({ ...ocr, selected, built })
   }
 
   async function submit(event: FormEvent) {
@@ -145,8 +189,9 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       }
       const passage = await notebook.createPassage({
         bookId: book.id, correctedText: text, captureMethod: photo ? photo.method : textMethod, assetId,
-        originalOcrText: ocrText, pageNumber: page.trim() ? Number(page) : undefined, chapter: chapter.trim() || undefined,
-        ...(ocrText && { recognition: { engine: 'tesseract' as const, language: 'eng' } }),
+        originalOcrText: ocr?.result.text || undefined, pageNumber: page.trim() ? Number(page) : undefined, chapter: chapter.trim() || undefined,
+        ...(ocr && { recognition: { engine: 'tesseract' as const, language: ocr.result.language, confidence: ocr.result.confidence,
+          durationMs: ocr.result.durationMs } }),
       })
       assetId = undefined
       const entry = await notebook.createEntry({ bookId: book.id, type: 'highlight', content: note, passageIds: [passage.id] })
@@ -178,7 +223,7 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       <PhotoInputs cameraRef={cameraRef} uploadRef={uploadRef} choose={source => void usePhoto(source)} />
       <section aria-label="Photo" className="grid content-start gap-3">
         {photo && preview ? <>
-          <CropArea src={preview} crop={crop} change={setCrop} disabled={locked} />
+          <CropArea ref={cropArea} src={preview} crop={crop} change={setCrop} disabled={locked} />
           <div className="flex flex-wrap items-center gap-1">
             <Button variant="ghost" size="icon-sm" aria-label="Rotate left" title="Rotate left" disabled={locked}
               onClick={() => { setRotation(value => rotate(value, -90)); setCrop(fullCrop) }}><RotateCcw /></Button>
@@ -191,9 +236,41 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
             <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label="Remove photo" title="Remove photo" disabled={locked}
               onClick={removePhoto}><Trash2 /></Button>
           </div>
-          <Button variant="outline" disabled={locked || reading} onClick={() => void readText()}>
-            {reading ? <Spinner /> : <ScanText />} {reading ? 'Reading text…' : 'Read text from photo'}
-          </Button>
+          {reading ? <div className="grid gap-2" role="status" aria-live="polite">
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span>{progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…'} {Math.round(progress.progress * 100)}%</span>
+              <Button variant="ghost" size="sm" onClick={() => reader.current?.abort()}>Cancel</Button>
+            </div>
+            <Progress value={progress.progress * 100} aria-label="Text reading progress" />
+            {progress.stage === 'loading' && !ocr && <p className="text-xs text-muted-foreground">The first time, this downloads the English reading model (about 10 MB).</p>}
+          </div> : (!ocr || stale) && <Button variant="outline" disabled={locked} onClick={() => void readText()}>
+            <ScanText /> {stale ? 'Read the new crop' : 'Read text from photo'}
+          </Button>}
+          {ocr && !stale && !reading && <p className="text-xs text-muted-foreground">
+            Read on this device in {seconds(ocr.result.durationMs)}
+            {ocr.result.loadMs !== undefined && ' (plus ' + seconds(ocr.result.loadMs) + ' to start the reader)'}
+            {ocr.result.text && ' · ' + ocr.result.confidence + '% confidence'}
+            {ocr.levelled && ' · contrast enhanced'}
+          </p>}
+          {poor && <Alert>
+            <AlertDescription className="grid gap-2">
+              <p>{ocr?.result.text ? 'This reading may contain mistakes.' : "Couldn't find text in this photo."} Try one of these:</p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => cameraRef.current?.click()}><Camera /> Retake</Button>
+                <Button variant="outline" size="sm" onClick={() => cropArea.current?.focus()}><CropIcon /> Adjust crop</Button>
+                <Button variant="outline" size="sm" onClick={() => passageField.current?.focus()}><PenLine /> Edit text</Button>
+              </div>
+            </AlertDescription>
+          </Alert>}
+          {ocr && !stale && ocr.result.paragraphs.length > 1 && <fieldset className="grid gap-2">
+            <legend className="mb-1 text-sm font-medium">Paragraphs to include</legend>
+            {ocr.result.paragraphs.map((paragraph, index) => <Field key={index} orientation="horizontal">
+              <Checkbox id={formId + '-p' + index} checked={ocr.selected.includes(index)} disabled={locked}
+                onCheckedChange={value => toggleParagraph(index, value === true)} />
+              <FieldLabel htmlFor={formId + '-p' + index} className="line-clamp-2 font-serif font-normal">{paragraph.text}</FieldLabel>
+            </Field>)}
+            <p className="text-xs text-muted-foreground">Changing these replaces the passage text.</p>
+          </fieldset>}
           <Field orientation="horizontal">
             <Checkbox id={formId + '-keep'} checked={keepPhoto} disabled={locked} onCheckedChange={value => setKeepPhoto(value === true)} />
             <FieldContent>
@@ -213,7 +290,7 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
         </div>}
       </section>
       <section aria-label="Passage" className="grid content-start gap-4">
-        <FormField label="Passage">{id => <Textarea id={id} rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
+        <FormField label="Passage">{id => <Textarea id={id} ref={passageField} rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
           maxLength={notebookLimits.text} placeholder="The author's words. Read them from the photo, paste, or type."
           onChange={event => setText(event.target.value)} />}</FormField>
         <div className="grid grid-cols-[6rem_1fr] gap-3">
@@ -247,7 +324,9 @@ function dragCrop({ mode, start }: Drag, dx: number, dy: number): Crop {
 }
 
 // The photo with a movable, resizable crop box. Arrow keys move it; Shift+arrow keys resize it.
-function CropArea({ src, crop, change, disabled }: { src: string; crop: Crop; change: (crop: Crop) => void; disabled: boolean }) {
+function CropArea({ ref, src, crop, change, disabled }: {
+  ref: React.Ref<HTMLDivElement>; src: string; crop: Crop; change: (crop: Crop) => void; disabled: boolean
+}) {
   const frame = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
 
@@ -284,7 +363,7 @@ function CropArea({ src, crop, change, disabled }: { src: string; crop: Crop; ch
     <div ref={frame} className="relative inline-block touch-none overflow-hidden rounded-md select-none">
       <img src={src} alt="Photo of the page" draggable={false} className="block max-h-[50dvh] w-auto max-w-full" />
       {/* The scrim outside the crop box dims what will be cut away, as photo editors do. */}
-      <div role="group" tabIndex={disabled ? -1 : 0} aria-label="Crop area. Drag to move, drag a corner to resize. Arrow keys move it; Shift and arrow keys resize it."
+      <div ref={ref} role="group" tabIndex={disabled ? -1 : 0} aria-label="Crop area. Drag to move, drag a corner to resize. Arrow keys move it; Shift and arrow keys resize it."
         className="absolute cursor-move border-2 border-background shadow-[0_0_0_9999px_rgb(0_0_0/0.45)] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         style={{ left: percent(crop.x), top: percent(crop.y), width: percent(crop.width), height: percent(crop.height) }}
         onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={key}>

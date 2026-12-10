@@ -40,10 +40,21 @@ Settings also offers Markdown, full-fidelity versioned JSON, and CSV downloads. 
 
 The test fixture at [tests/fixtures/reading-list.md](tests/fixtures/reading-list.md) is the example from the brief. Supply your full reading list through Settings to import the complete history.
 
+## Notebook capture and text reading
+
+In a book's Notebook, **Capture** opens the phone's rear camera; **Add** uploads a photo, starts a text-only passage, or writes a note. On a computer, photos can also be dropped or pasted into the capture dialog. Crop and rotate the photo, correct the passage, and save it as a highlight. Kept photos are cropped, rotated, and compressed to a 2000 px JPEG before they are stored.
+
+Text is read on the device with [Tesseract.js](https://github.com/naptha/tesseract.js); photos are never sent anywhere to be read. On first use the browser downloads the recognition engine and the English model (about 10 MB) from the jsDelivr CDN and caches them. One reader is shared across captures and shuts down after three idle minutes to free memory. Before reading, the cropped photo is converted to grey, its contrast is stretched only when the page is dim or washed out, and small crops are enlarged so the text reaches a readable size. Paragraph breaks are kept, words hyphenated across lines are rejoined, and the paragraphs found can be included or left out individually. The recognized text is stored with the passage, so it is never read twice.
+
+**Benchmarking on a phone.** After each reading, the capture dialog shows how long recognition took, how long the reader took to start (first use only), the confidence, and whether contrast was enhanced. Readings below 60% confidence offer a retake, a tighter crop, or manual editing. The time and confidence are also saved with each passage (`recognition` on `notebook_passages`).
+
+To open the dev server on a phone, run `npm run dev -- --host` and open the printed Network address on the same Wi-Fi network. The phone reaches it over plain HTTP, so copying to the clipboard is unavailable there.
+
 ## Code map
 
 - `src/library.ts` defines library records, status transitions, duplicate detection, search, filtering, and sorting.
 - `src/store.ts` handles persistence through a common interface for Supabase and demo storage.
+- `src/capture/` holds image handling (`image.ts`: rotate, crop, compress, prepare for reading) and on-device text reading (`ocr.ts`).
 - `src/notebook/` holds the Notebook data layer: `repository.ts` defines the interface, `supabase.ts` syncs signed-in accounts (tables plus the `notebook-assets` bucket), and `local.ts` stores the demo Notebook in IndexedDB.
 - `src/open-library.ts` handles external lookup and bounded in-memory caches.
 - `src/markdown.ts` handles Markdown parsing and all export serializers.

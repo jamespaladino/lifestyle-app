@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { decode, fullCrop, renderForOcr } from '@/capture/image'
 import { recognize } from '@/capture/ocr'
 import { CaptureDialog, PhotoInputs, type PhotoSource } from './capture'
 import { CommandResults, CommandRow } from './command'
@@ -353,7 +354,10 @@ export function EntryEditor({ notebook, entries, chooseBook = false, initialBook
     if (!file) return
     setReading(true); setError('')
     try {
-      const found = await recognize(file)
+      const bitmap = await decode(file)
+      let found: string
+      try { found = (await recognize((await renderForOcr(bitmap, 0, fullCrop)).blob)).text }
+      finally { bitmap.close() }
       if (!found) setError("Couldn't find any text in that photo. Try a sharper, well-lit photo of the page.")
       else setPassageText(current => current.trim() ? current.trimEnd() + '\n\n' + found : found)
     } catch (cause) { setError(errorText(cause, 'Could not read the photo.')) }
