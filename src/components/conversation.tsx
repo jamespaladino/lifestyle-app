@@ -1,6 +1,6 @@
 // A conversation with the reading companion about one book, optionally starting from passages or notes.
 // The whole thread is saved in the Notebook; only the recent part is sent with each question.
-import { Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, SlidersHorizontal, Sparkles, XIcon } from 'lucide-react'
+import { Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, SlidersHorizontal, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 // Streamdown's keyframes for words fading in as an answer streams.
@@ -62,8 +62,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const [notePassages, setNotePassages] = useState<Passage[]>([])
   const [angle, setAngle] = useState<ReadingAngle>()
   const [libraryOn, setLibraryOn] = useState(false)
-  // Deep answers the next question only, so a costlier answer is always a choice made for that question.
-  const [deep, setDeep] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const library = useLibrary()
   const [loaded, setLoaded] = useState(false)
@@ -272,8 +270,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     if (!text || answering || (sending && !added)) return
     setError(''); setSending(true)
     const quoted = added ? [...passages, added] : passages
-    const tier: ModelTier = deep ? 'deep' : 'standard'
-    setDeep(false)
     try {
       const current = await ensureConversation(text, quoted)
       const attached = quoted.filter(passage => !inMessages.has(passage.id)).map(passage => passage.id)
@@ -283,7 +279,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       setMessages(list => [...list, message])
       changed?.()
       setSending(false)
-      await answer([...shown, message], current, undefined, quoted, tier)
+      await answer([...shown, message], current, undefined, quoted)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not send the question.')
     } finally { setSending(false) }
@@ -317,7 +313,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     } finally { setSending(false) }
   }
 
-  // Answers again on the same tier, or on `tier` when given (a Standard answer asked again with Deep).
+  // Answers again on the same tier.
   function retry(reply: ChatMessage, tier = reply.modelTier ?? 'standard') {
     if (!conversation || streaming !== null) return
     const index = shown.findIndex(message => message.id === reply.id)
@@ -364,8 +360,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
           {message.attachedPassageIds.flatMap(id => passages.find(passage => passage.id === id) ?? []).map(passage => <Quote key={passage.id} passage={passage} />)}
           <Message from="user"><MessageContent className="preserve-lines">{message.content}</MessageContent></Message>
         </Fragment>
-        : <Reply key={message.id} message={message} last={message.id === lastId} busy={answering} retry={() => retry(message)}
-          retryDeep={() => retry(message, 'deep')} />)}
+        : <Reply key={message.id} message={message} last={message.id === lastId} busy={answering} retry={() => retry(message)} />)}
       {/* Passages not yet asked about: the starting passage, or one sent without a question. */}
       {pending.map(passage => <Quote key={passage.id} passage={passage} />)}
       {/* A wrapping row rather than the Suggestions scroller, so all four show at once. */}
@@ -424,10 +419,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
           <PromptInputButton variant={contextCount ? 'secondary' : 'ghost'} onClick={() => setContextOpen(true)}>
             <SlidersHorizontal /> Context{contextCount ? ' · ' + contextCount : ''}
           </PromptInputButton>
-          {/* Standard answers by default; Deep, a more capable and costlier model, answers the next question when on. */}
-          <PromptInputButton aria-pressed={deep} variant={deep ? 'secondary' : 'ghost'} onClick={() => setDeep(current => !current)}>
-            <Sparkles /> Deep
-          </PromptInputButton>
         </PromptInputTools>
         {/* aria-disabled rather than disabled: a disabled control would fade the whole input group. */}
         <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} status={answering ? 'streaming' : sending ? 'submitted' : undefined}
@@ -473,7 +464,7 @@ function Quote({ passage }: { passage: Passage }) {
   </figure>
 }
 
-function Reply({ message, last, busy, retry, retryDeep }: { message: ChatMessage; last: boolean; busy: boolean; retry: () => void; retryDeep: () => void }) {
+function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boolean; busy: boolean; retry: () => void }) {
   async function copy() {
     try { await navigator.clipboard.writeText(message.content); toast.success('Copied') }
     catch { toast.error('Could not copy to the clipboard.') }
@@ -496,7 +487,6 @@ function Reply({ message, last, busy, retry, retryDeep }: { message: ChatMessage
         </Tooltip>
         <DropdownMenuContent align="start" collisionPadding={8} className="w-auto min-w-44">
         {last && <DropdownMenuItem disabled={busy} onSelect={retry}><RotateCcw /> Answer again</DropdownMenuItem>}
-        {last && message.modelTier !== 'deep' && <DropdownMenuItem disabled={busy} onSelect={retryDeep}><Sparkles /> Answer again with Deep</DropdownMenuItem>}
         {last && message.model && <DropdownMenuSeparator />}
         {message.model && <DropdownMenuLabel className="grid gap-0.5 font-normal text-muted-foreground">
           <span className="text-foreground">{tierLabels[message.modelTier ?? 'standard']} · {message.model}</span>
