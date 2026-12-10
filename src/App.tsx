@@ -1187,6 +1187,7 @@ function Workspace({ session }: { session: Session | null }) {
       <Button variant="ghost" asChild><a href="#home" aria-current={isHome ? 'page' : undefined}><House />Home</a></Button>
       <Button variant="ghost" asChild><a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig />Library</a></Button>
       <Button variant="ghost" asChild><a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen />Notebook</a></Button>
+      <Button variant="ghost" onClick={() => setBookSearchOpen(true)}><Search />Search</Button>
       <Button variant="ghost" asChild><a href="#settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings />Settings</a></Button>
     </nav>
     </SidebarInset>
