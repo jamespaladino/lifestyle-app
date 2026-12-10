@@ -86,16 +86,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const [noteShown, setNoteShown] = useState(() => Boolean(editing?.type === 'highlight' && editing.content))
   const [focusNote, setFocusNote] = useState(false)
   const noteRef = useRef<HTMLTextAreaElement>(null)
-  // On phones the bar floats over the page, so the form keeps room for it at the bottom.
-  const barRef = useRef<HTMLDivElement>(null)
-  const [barHeight, setBarHeight] = useState(128)
-  useEffect(() => {
-    const bar = barRef.current
-    if (!bar) return
-    const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight))
-    observer.observe(bar)
-    return () => observer.disconnect()
-  }, [pageRoot])
   // The note grows with its text. Safari doesn't support CSS field-sizing yet, so it is sized here instead.
   useEffect(() => {
     const box = noteRef.current
@@ -113,6 +103,16 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const phone = usePhone()
   const pageRoot = phone && typeof document !== 'undefined' ? document.getElementById('entry-page-root') : null
   const visible = useVisibleArea(Boolean(pageRoot))
+  // On phones the bar floats over the page, so the form keeps room for it at the bottom.
+  const barRef = useRef<HTMLDivElement>(null)
+  const [barHeight, setBarHeight] = useState(128)
+  useEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight))
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [pageRoot])
   const closeRef = useRef(close)
   closeRef.current = close
   // As a page, the phone's back gesture closes the form instead of leaving the book.
