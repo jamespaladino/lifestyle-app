@@ -1,6 +1,6 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, Copy, Highlighter, MessagesSquare, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { BookOpen, Copy, Highlighter, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
@@ -18,7 +18,7 @@ import { BlankState, ConfirmDelete, Menu } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 const entryLabels: Record<EntryType, { label: string; Icon: typeof Highlighter }> = {
-  conversation: { label: 'Conversation', Icon: MessagesSquare },
+  conversation: { label: 'Conversation', Icon: MessageCircle },
   highlight: { label: 'Highlight', Icon: Highlighter },
   // A note is a highlight without a passage.
   note: { label: 'Highlight', Icon: Highlighter },
@@ -186,7 +186,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }:
       {item.content && <p className="preserve-lines text-sm"><NotebookText text={item.content} term={term} /></p>}
       <EntryMeta type={item.type} bookId={item.bookId} bookTitle={bookTitle} createdAt={item.createdAt}>
         <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />}>
-          {ask && <DropdownMenuItem onSelect={ask}><MessagesSquare /> Ask about this</DropdownMenuItem>}
+          {ask && <DropdownMenuItem onSelect={ask}><MessageCircle /> Ask about this</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
           {(ask || item.type !== 'conversation') && <DropdownMenuSeparator />}

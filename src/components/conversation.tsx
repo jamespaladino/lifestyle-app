@@ -1,6 +1,6 @@
 // A conversation with the reading companion about one book, optionally starting from passages or notes.
 // The whole thread is saved in the Notebook; only the recent part is sent with each question.
-import { Copy, KeyRound, MessagesSquare, MoreHorizontal, Plus, RotateCcw, XIcon } from 'lucide-react'
+import { Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 // Streamdown's keyframes for words fading in as an answer streams.
@@ -313,7 +313,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       </Message>)}
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
       {!loaded && !loadError && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Opening…</p>}
-      {loaded && !shown.length && !answering && !passages.length && !notes.length && <ConversationEmptyState icon={<MessagesSquare className="size-8" />}
+      {loaded && !shown.length && !answering && !passages.length && !notes.length && <ConversationEmptyState icon={<MessageCircle className="size-8" />}
         title={'Ask about ' + book.book.title} description="Without a passage, answers come from the model's general knowledge of the book." />}
       {listed.map(message => message.role === 'user'
         ? <Fragment key={message.id}>
