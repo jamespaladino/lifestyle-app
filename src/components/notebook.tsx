@@ -1,6 +1,6 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, ChevronDown, Copy, Plus, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Paperclip, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
+import { BookOpen, Copy, Plus, Highlighter, MessagesSquare, MoreHorizontal, NotebookPen, Pencil, Search, TextCursorInput, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
@@ -10,19 +10,13 @@ import { deriveTitle, matchesTerm } from '@/notebook/repository'
 import { notebookLimits, type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
-import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { decode, fullCrop, renderForOcr } from '@/capture/image'
-import { recognize } from '@/capture/ocr'
-import { CaptureDialog, type PhotoSource } from './capture'
-import { CommandResults, CommandRow } from './command'
-import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal } from './common'
+import { EntryDialog, type PhotoSource } from './capture'
+import { BlankState, ConfirmDelete, FormField, Menu, Modal } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 const filters = { all: 'All', conversation: 'Conversations', highlight: 'Highlights', note: 'Notes' } as const
@@ -179,10 +173,10 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, op
     : !children && <BlankState icon={<BookOpen />} title="Nothing in the Notebook yet"
       description="Save passages as highlights, write notes, and keep conversations about what you read." />}
 
-    {editing && <EntryEditor notebook={notebook} entries={[]} editing={editing}
+    {editing && <EntryDialog notebook={notebook} entries={library ?? (entry ? [entry] : [])} editing={editing}
       passage={editing.passageIds[0] ? passages.get(editing.passageIds[0]) : undefined}
       close={() => setEditing(null)} saved={replace} />}
-    {entry && capturing && <CaptureDialog notebook={notebook} book={entry} initial={capturing.source}
+    {entry && capturing && <EntryDialog notebook={notebook} entries={[entry]} initial={capturing.source}
       close={() => setCapturing(null)} saved={(next, passage) => { added(next, passage); toast.success(next.type === 'note' ? 'Note saved' : 'Highlight saved') }} />}
     {renaming && <RenameEntry notebook={notebook} item={renaming} close={() => setRenaming(null)} saved={replace} />}
     {deleting && <ConfirmDelete title={`Delete ${deletingLabel}?`}
@@ -278,153 +272,3 @@ function RenameEntry({ notebook, item, close, saved }: {
   </Modal>
 }
 
-function BookPicker({ entries, value, disabled, change }: { entries: Entry[]; value: string; disabled: boolean; change: (id: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const entry = entries.find(item => item.id === value)
-  return <FormField label="Book">{id => <Popover modal open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild>
-      <Button id={id} variant="outline" disabled={disabled} className="h-auto min-h-20 w-full justify-start gap-3 rounded-xl px-3 py-2 text-left">
-        <span className="w-10 shrink-0" aria-hidden="true">
-          {entry ? <Cover key={entry.id} book={entry.book} className="[&_.cover-art_small]:hidden [&_.cover-art_span]:hidden" />
-            : <span className="flex aspect-[2/3] items-center justify-center rounded-sm bg-muted text-muted-foreground"><BookOpen /></span>}
-        </span>
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="truncate font-medium">{entry?.book.title ?? 'Choose a book'}</span>
-          {entry && entry.book.authors.length > 0 && <span className="truncate text-xs font-normal text-muted-foreground">{entry.book.authors.join(', ')}</span>}
-        </span>
-        <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </Button>
-    </PopoverTrigger>
-    <PopoverContent align="start" aria-label="Choose a book" className="w-(--radix-popover-trigger-width) p-0">
-      <Command label="Book search">
-        <CommandInput placeholder="Search by title or author…" />
-        <CommandResults className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))]">
-          <CommandEmpty>No matching books</CommandEmpty>
-          {entries.map(item => <CommandRow key={item.id} value={item.id} keywords={[item.book.title, ...item.book.authors]}
-            data-checked={item.id === value} onSelect={() => { change(item.id); setOpen(false) }}>
-            <BookOpen aria-hidden="true" />
-            <span className="grid min-w-0">
-              <span className="truncate font-medium">{item.book.title}</span>
-              {item.book.authors.length > 0 && <small className="truncate text-xs text-muted-foreground">{item.book.authors.join(', ')}</small>}
-            </span>
-          </CommandRow>)}
-        </CommandResults>
-      </Command>
-    </PopoverContent>
-  </Popover>}</FormField>
-}
-
-// Creates or edits a highlight or note. With `chooseBook`, the reader picks which book it belongs to.
-export function EntryEditor({ notebook, entries, chooseBook = false, initialBookId, initialType = 'highlight', editing, passage, close, saved }: {
-  notebook: NotebookRepository; entries: Entry[]; chooseBook?: boolean; initialBookId?: string; initialType?: 'highlight' | 'note'
-  editing?: NotebookEntry; passage?: Passage; close: () => void; saved: (entry: NotebookEntry, passage?: Passage) => void
-}) {
-  const formId = useId()
-  const [bookId, setBookId] = useState(() => editing?.bookId ?? initialBookId
-    ?? (chooseBook ? entries.find(entry => entry.status === 'reading')?.id : entries[0]?.id) ?? '')
-  const [type, setType] = useState<'highlight' | 'note'>(editing?.type === 'note' ? 'note' : editing ? 'highlight' : initialType)
-  const isHighlight = type === 'highlight'
-  const [passageText, setPassageText] = useState(passage?.correctedText ?? '')
-  const [noteText, setNoteText] = useState(editing?.type === 'note' ? editing.content : '')
-  const [annotation, setAnnotation] = useState(editing?.type === 'highlight' ? editing.content : '')
-  const [title, setTitle] = useState(editing && !isDerivedTitle(editing, passage) ? editing.title : '')
-  const located = isHighlight ? passage : editing
-  const [page, setPage] = useState(located?.pageNumber ? String(located.pageNumber) : '')
-  const [chapter, setChapter] = useState(located?.chapter ?? '')
-  const [busy, setBusy] = useState(false)
-  const [reading, setReading] = useState(false)
-  const [error, setError] = useState('')
-  const [removingPhoto, setRemovingPhoto] = useState(false)
-  const photo = useRef<HTMLInputElement>(null)
-  const text = isHighlight ? passageText : noteText
-  const book = entries.find(item => item.id === bookId)
-
-  async function usePhoto(file: File | undefined) {
-    if (!file) return
-    setReading(true); setError('')
-    try {
-      const bitmap = await decode(file)
-      let found: string
-      try { found = (await recognize((await renderForOcr(bitmap, 0, fullCrop)).blob)).text }
-      finally { bitmap.close() }
-      if (!found) setError("Couldn't find any text in that photo. Try a sharper, well-lit photo of the page.")
-      else setPassageText(current => current.trim() ? current.trimEnd() + '\n\n' + found : found)
-    } catch (cause) { setError(errorText(cause, 'Could not read the photo.')) }
-    finally { setReading(false); if (photo.current) photo.current.value = '' }
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (busy || reading || !bookId) return
-    setError('')
-    const pageNumber = page.trim() ? Number(page) : undefined
-    const place = { pageNumber, chapter: chapter.trim() || undefined }
-    setBusy(true)
-    try {
-      if (editing) {
-        if (isHighlight && passage) {
-          const nextPassage = await notebook.updatePassage(passage.id, { correctedText: passageText, ...place, ...(removingPhoto && { assetId: undefined }) })
-          const next = await notebook.updateEntry(editing.id, { content: annotation, title: title.trim() || deriveTitle(passageText) })
-          saved(next, nextPassage)
-        } else {
-          saved(await notebook.updateEntry(editing.id, { content: noteText, ...place, title: title.trim() || deriveTitle(noteText) }))
-        }
-      } else if (isHighlight) {
-        const created = await notebook.createPassage({ bookId, correctedText: passageText, captureMethod: 'manual', ...place })
-        saved(await notebook.createEntry({ bookId, type: 'highlight', content: annotation, passageIds: [created.id], title: title.trim() || undefined }), created)
-      } else {
-        saved(await notebook.createEntry({ bookId, type: 'note', content: noteText, title: title.trim() || undefined, ...place }))
-      }
-      close()
-    } catch (cause) {
-      setError(errorText(cause, `Could not save the ${type}.`))
-      setBusy(false)
-    }
-  }
-
-  const locked = busy || reading
-  return <Modal title={editing ? 'Edit ' + type : 'Add to Notebook'} description={chooseBook ? 'Choose a book from your library.' : book?.book.title}
-    close={() => { if (!locked) close() }}
-    footer={<div className="flex w-full items-center gap-2">
-      {isHighlight && !editing && <Button variant="ghost" size="icon" aria-label="Read text from a photo" title="Read text from a photo"
-        disabled={locked} onClick={() => photo.current?.click()}>{reading ? <Spinner /> : <Paperclip />}</Button>}
-      <span role="status" className="sr-only">{reading ? 'Reading text from photo…' : ''}</span>
-      <Button variant="outline" className="ml-auto" disabled={locked} onClick={close}>Cancel</Button>
-      <Button type="submit" form={formId} disabled={locked || !bookId || !text.trim()} aria-busy={busy}>Save</Button>
-    </div>}>
-    <form id={formId} className="grid gap-5" onSubmit={event => void submit(event)}>
-      {!editing && <ToggleGroup type="single" aria-label="Entry type" variant="outline" spacing={0} value={type} disabled={locked}
-        onValueChange={value => { if (value === 'highlight' || value === 'note') { setType(value); setError('') } }}>
-        <ToggleGroupItem value="highlight"><Highlighter /> Highlight</ToggleGroupItem>
-        <ToggleGroupItem value="note"><NotebookPen /> Note</ToggleGroupItem>
-      </ToggleGroup>}
-      {chooseBook && !editing && <BookPicker entries={entries} value={bookId} disabled={locked} change={setBookId} />}
-      {isHighlight && passage?.assetId && <div className="flex items-end gap-3">
-        {removingPhoto ? <p className="text-sm text-muted-foreground">The photo will be deleted when you save. The passage text is kept.</p>
-          : <PassagePhoto notebook={notebook} assetId={passage.assetId} className="max-h-48 max-w-full rounded-md object-contain" />}
-        <Button variant="outline" size="sm" className="shrink-0" disabled={locked} onClick={() => setRemovingPhoto(value => !value)}>
-          {removingPhoto ? 'Keep photo' : <><Trash2 /> Remove photo</>}
-        </Button>
-      </div>}
-      {isHighlight ? <>
-        <FormField label="Passage">{id => <Textarea id={id} rows={7} className="max-h-80 min-h-36 font-serif" value={passageText} disabled={reading}
-          maxLength={notebookLimits.text} placeholder="Type or paste the author's words" onChange={event => setPassageText(event.target.value)} />}</FormField>
-        <input ref={photo} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden="true"
-          onChange={event => void usePhoto(event.target.files?.[0])} />
-        <FormField label="Your note">{id => <Textarea id={id} rows={3} value={annotation} maxLength={notebookLimits.text}
-          placeholder="Optional" onChange={event => setAnnotation(event.target.value)} />}</FormField>
-      </> : <FormField label="Note">{id => <Textarea id={id} rows={6} value={noteText} maxLength={notebookLimits.text}
-        placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}</FormField>}
-      <div className="grid grid-cols-[6rem_1fr] gap-3">
-        <FormField label="Page">{id => <Input id={id} type="number" inputMode="numeric" min={1} max={notebookLimits.page} placeholder="—"
-          className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          value={page} onChange={event => setPage(event.target.value)} />}</FormField>
-        <FormField label="Chapter">{id => <Input id={id} value={chapter} maxLength={notebookLimits.chapter} placeholder="Optional"
-          onChange={event => setChapter(event.target.value)} />}</FormField>
-      </div>
-      <FormField label="Title">{id => <Input id={id} value={title} maxLength={notebookLimits.title}
-        placeholder="Optional — taken from the first words" onChange={event => setTitle(event.target.value)} />}</FormField>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    </form>
-  </Modal>
-}

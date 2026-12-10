@@ -11,6 +11,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
+import { useIsMobile } from '@/hooks/use-mobile'
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -22,9 +24,22 @@ export const headingTitle = 'font-serif text-2xl font-normal leading-tight track
 
 // With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
 // for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
-export function Modal({ title, description, children, close, wide = false, open = true, className, footer, showCloseButton }: {
+export function Modal({ title, description, children, close, wide = false, open = true, className, footer, showCloseButton, drawerOnMobile = false }: {
   title: string; description?: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
+  // On phone-sized screens, slide up from the bottom as a drawer instead of a centred dialog.
+  drawerOnMobile?: boolean
 }) {
+  const mobile = useIsMobile()
+  if (drawerOnMobile && mobile) return <Drawer open={open} onOpenChange={next => { if (!next) close() }}>
+    <DrawerContent {...(!description && { 'aria-describedby': undefined })} className="max-h-[92dvh]">
+      <DrawerHeader className="shrink-0 px-6 text-left">
+        <DrawerTitle className={headingTitle}>{title}</DrawerTitle>
+        {description && <DrawerDescription>{description}</DrawerDescription>}
+      </DrawerHeader>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-2 pb-6">{children}</div>
+      {footer && <DrawerFooter className="shrink-0 border-t px-6 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</DrawerFooter>}
+    </DrawerContent>
+  </Drawer>
   const pinned = footer !== undefined
   const header = <DialogHeader className={pinned ? 'shrink-0 px-6 pt-6 pr-14' : 'pr-8'}>
     <DialogTitle className={headingTitle}>{title}</DialogTitle>

@@ -1,20 +1,24 @@
-// Passage capture: photograph a page (or upload, drop or paste an image) and its text is read on the
-// device, then correct the passage and save it as a highlight. Text-only capture uses the same form.
+// The one dialog for adding and editing Notebook highlights and notes. A highlight's passage can be captured
+// from a photo (taken, chosen, dropped or pasted), whose text is read on the device, or pasted or typed.
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { Entry } from '@/library'
 import type { NotebookRepository } from '@/notebook'
+import { deriveTitle } from '@/notebook/repository'
 import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } from '@/notebook/types'
 import { decode, firstImage, fullCrop, render, renderForOcr, storedEdge } from '@/capture/image'
 import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
 import { Button } from '@/components/ui/button'
+import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import { FormField, Modal } from './common'
+import { CommandResults, CommandRow } from './command'
+import { Cover, FormField, Modal } from './common'
 import { cn } from '@/lib/utils'
-import { Camera, Highlighter, NotebookPen, XIcon } from 'lucide-react'
+import { BookOpen, Camera, ChevronDown, Highlighter, NotebookPen, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -34,28 +38,46 @@ export function PhotoInput({ inputRef, choose }: {
   }} />
 }
 
-export function CaptureDialog({ notebook, book, initial, close, saved }: {
-  notebook: NotebookRepository; book: Entry; initial?: PhotoSource; close: () => void
+export type EntryKind = 'highlight' | 'note'
+
+// Whether an entry's title was generated from its text rather than set by the reader.
+export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
+  return item.title === deriveTitle(passage ? passage.correctedText : item.content)
+}
+
+// Adds a highlight or note to `entries[0]`, or to a book the reader chooses with `chooseBook`. With `editing`,
+// changes that entry instead (its type is fixed).
+export function EntryDialog({ notebook, entries, chooseBook = false, initialBookId, initialType = 'highlight', initial, editing, passage, close, saved }: {
+  notebook: NotebookRepository; entries: Entry[]; chooseBook?: boolean; initialBookId?: string; initialType?: EntryKind
+  initial?: PhotoSource; editing?: NotebookEntry; passage?: Passage; close: () => void
   saved: (entry: NotebookEntry, passage?: Passage) => void
 }) {
   const formId = useId()
   const reader = useRef<AbortController | null>(null)
   const pickerRef = useRef<HTMLInputElement>(null)
+  const [bookId, setBookId] = useState(() => editing?.bookId ?? initialBookId
+    ?? (chooseBook ? entries.find(entry => entry.status === 'reading')?.id : entries[0]?.id) ?? '')
+  const book = entries.find(item => item.id === bookId)
+  const [type, setType] = useState<EntryKind>(editing ? (editing.type === 'note' ? 'note' : 'highlight') : initialType)
+  const isHighlight = type === 'highlight'
+  const typeRef = useRef(type)
+  typeRef.current = type
   const [photo, setPhoto] = useState<Photo | null>(null)
+  // A photo already saved with the passage being edited, until it is removed.
+  const [savedAssetId, setSavedAssetId] = useState(passage?.assetId)
   const [opening, setOpening] = useState(Boolean(initial))
   const [thumbnail, setThumbnail] = useState<string>()
   const [progress, setProgress] = useState<OcrProgress | null>(null)
   const [ocr, setOcr] = useState<{ result: OcrResult; built: string } | null>(null)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(passage?.correctedText ?? '')
+  const textRef = useRef(text)
+  textRef.current = text
   const [textMethod, setTextMethod] = useState<'manual' | 'paste-text'>('manual')
-  const [type, setType] = useState<'highlight' | 'note'>('highlight')
-  const isHighlight = type === 'highlight'
-  const typeRef = useRef(type)
-  typeRef.current = type
-  const [note, setNote] = useState('')
-  const [noteText, setNoteText] = useState('')
-  const [page, setPage] = useState('')
-  const [chapter, setChapter] = useState('')
+  const [note, setNote] = useState(editing?.type === 'highlight' ? editing.content : '')
+  const [noteText, setNoteText] = useState(editing?.type === 'note' ? editing.content : '')
+  const located = editing?.type === 'note' ? editing : passage
+  const [page, setPage] = useState(located?.pageNumber ? String(located.pageNumber) : '')
+  const [chapter, setChapter] = useState(located?.chapter ?? '')
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -78,25 +100,31 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   // Releases each decoded photo once it is replaced or the dialog closes.
   useEffect(() => () => photo?.bitmap.close(), [photo])
 
-  // Each photo gets a thumbnail and is read straight away. Reading is local and free.
+  // A new photo gets a thumbnail and, unless the passage already has text, is read straight away (locally, free).
+  // Otherwise the thumbnail is the photo already saved with the passage.
   useEffect(() => {
-    if (!photo) { setThumbnail(undefined); return }
     let active = true
     let url: string | undefined
-    render(photo.bitmap, { rotation: 0, crop: fullCrop, maxEdge: thumbnailEdge, quality: 0.8 }).then(({ blob }) => {
-      if (!active) return
+    const show = (blob: Blob | undefined) => {
+      if (!active || !blob) return
       url = URL.createObjectURL(blob)
       setThumbnail(url)
-    }, () => undefined)
-    void readText(photo)
+    }
+    setThumbnail(undefined)
+    if (photo) {
+      render(photo.bitmap, { rotation: 0, crop: fullCrop, maxEdge: thumbnailEdge, quality: 0.8 }).then(({ blob }) => show(blob), () => undefined)
+      if (!textRef.current.trim() || textRef.current === ocr?.built) void readText(photo)
+    } else if (savedAssetId) {
+      notebook.getAssetBlob(savedAssetId).then(show, () => undefined)
+    }
     return () => { active = false; if (url) URL.revokeObjectURL(url) }
-  }, [photo])
+  }, [photo, savedAssetId])
 
   // Paste an image (or text, outside the text fields) anywhere in the dialog.
   useEffect(() => {
     function paste(event: ClipboardEvent) {
       const image = firstImage(event.clipboardData?.files)
-      if (image) {
+      if (image && (!editing || editing.type === 'highlight')) {
         event.preventDefault()
         setType('highlight')
         void openPhoto({ file: image, method: 'paste-image' })
@@ -120,7 +148,7 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   function removePhoto() {
     reader.current?.abort()
     setText(current => ocr && current === ocr.built ? '' : current)
-    setOcr(null); setPhoto(null); setError('')
+    setOcr(null); setPhoto(null); setSavedAssetId(undefined); setError('')
   }
 
   async function readText(current: Photo) {
@@ -134,9 +162,8 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       // Stray marks from the page edge or gutter are left out of the passage.
       const built = combine(result.paragraphs.filter(paragraph => !likelyNoise(paragraph)))
       if (!built) setError("Couldn't find text in this photo. Type the passage instead, or try another photo.")
-      // The reading replaces text from an earlier photo, and is added after anything typed.
-      setText(previous => !previous.trim() || previous === ocr?.built ? built
-        : built && !previous.includes(built) ? previous.trimEnd() + '\n\n' + built : previous)
+      // The reading fills an empty passage or replaces text read from an earlier photo.
+      setText(previous => !previous.trim() || previous === ocr?.built ? built : previous)
       setOcr({ result, built })
     } catch (cause) {
       if (!(cause instanceof OcrCancelledError)) setError(errorText(cause, 'Could not read the photo.'))
@@ -147,38 +174,42 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (locked || (isHighlight && reading)) return
+    if (locked || !bookId || (isHighlight && reading)) return
     setError(''); setBusy(true)
     const place = { pageNumber: page.trim() ? Number(page) : undefined, chapter: chapter.trim() || undefined }
-    if (!isHighlight) {
-      try {
-        saved(await notebook.createEntry({ bookId: book.id, type: 'note', content: noteText, ...place }))
-        close()
-      } catch (cause) {
-        setError(errorText(cause, 'Could not save the note.'))
-        setBusy(false)
-      }
-      return
-    }
+    // A title the reader set is kept; a generated one follows the text.
+    const title = (content: string) => editing && !isDerivedTitle(editing, passage) ? editing.title : deriveTitle(content)
     let assetId: string | undefined
     try {
+      if (!isHighlight) {
+        saved(editing ? await notebook.updateEntry(editing.id, { content: noteText, ...place, title: title(noteText) })
+          : await notebook.createEntry({ bookId, type: 'note', content: noteText, ...place }))
+        close()
+        return
+      }
       if (photo) {
         const stored = await render(photo.bitmap, { rotation: 0, crop: fullCrop, maxEdge: storedEdge })
-        assetId = (await notebook.saveAsset(book.id, stored.blob, stored)).id
+        assetId = (await notebook.saveAsset(bookId, stored.blob, stored)).id
       }
-      const passage = await notebook.createPassage({
-        bookId: book.id, correctedText: text, captureMethod: photo ? photo.method : textMethod, assetId,
-        originalOcrText: ocr?.result.text || undefined, ...place,
-        ...(ocr && { recognition: { engine: 'tesseract' as const, language: ocr.result.language, confidence: ocr.result.confidence,
-          durationMs: ocr.result.durationMs } }),
-      })
-      assetId = undefined
-      const entry = await notebook.createEntry({ bookId: book.id, type: 'highlight', content: note, passageIds: [passage.id] })
-      saved(entry, passage)
+      const recognition = ocr && { originalOcrText: ocr.result.text || undefined, recognition: { engine: 'tesseract' as const,
+        language: ocr.result.language, confidence: ocr.result.confidence, durationMs: ocr.result.durationMs } }
+      if (editing && !passage) {
+        saved(await notebook.updateEntry(editing.id, { content: note }))
+      } else if (editing && passage) {
+        const nextPassage = await notebook.updatePassage(passage.id, { correctedText: text, ...place, ...recognition,
+          ...(photo ? { assetId } : !savedAssetId && passage.assetId ? { assetId: undefined } : {}) })
+        assetId = undefined
+        saved(await notebook.updateEntry(editing.id, { content: note, title: title(text) }), nextPassage)
+      } else {
+        const created = await notebook.createPassage({ bookId, correctedText: text, captureMethod: photo ? photo.method : textMethod,
+          assetId, ...place, ...recognition })
+        assetId = undefined
+        saved(await notebook.createEntry({ bookId, type: 'highlight', content: note, passageIds: [created.id] }), created)
+      }
       close()
     } catch (cause) {
       if (assetId) void notebook.discardAsset(assetId).catch(() => undefined)
-      setError(errorText(cause, 'Could not save the passage.'))
+      setError(errorText(cause, `Could not save the ${type}.`))
       setBusy(false)
     }
   }
@@ -186,38 +217,40 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   const status = opening ? 'Opening photo…'
     : reading ? (progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…') + ' ' + Math.round(progress.progress * 100) + '%'
     : ''
-  const canSave = isHighlight ? !reading && Boolean(text.trim()) : Boolean(noteText.trim())
-  return <Modal title="Add to Notebook" description={book.book.title} close={() => { if (!busy) close() }}
+  const hasPhoto = Boolean(photo || savedAssetId)
+  const canSave = Boolean(bookId) && (isHighlight ? !reading && Boolean(text.trim()) : Boolean(noteText.trim()))
+  return <Modal drawerOnMobile title={editing ? 'Edit ' + type : 'Add to Notebook'}
+    description={chooseBook && !editing ? 'Choose a book from your library.' : book?.book.title} close={() => { if (!busy) close() }}
     footer={<div className="flex w-full items-center gap-2">
       <Button variant="outline" className="ml-auto" disabled={busy} onClick={close}>Cancel</Button>
       <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save {type}</Button>
     </div>}>
     <form id={formId} className={cn('grid gap-5 rounded-lg', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
       onSubmit={event => void submit(event)}
-      onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
+      onDragOver={event => { if (isHighlight && event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
       onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
       onDrop={event => {
         const image = firstImage(event.dataTransfer.files)
         setDragging(false)
-        if (!image) return
+        if (!image || !isHighlight) return
         event.preventDefault()
-        setType('highlight')
         void openPhoto({ file: image, method: 'drop' })
       }}>
-      <Tabs value={type} onValueChange={value => { if (value === 'highlight' || value === 'note') { setType(value); setError('') } }}>
+      {!editing && <Tabs value={type} onValueChange={value => { if (value === 'highlight' || value === 'note') { setType(value); setError('') } }}>
         <TabsList aria-label="Entry type" className="w-full">
           <TabsTrigger value="highlight" disabled={busy}><Highlighter /> Highlight</TabsTrigger>
           <TabsTrigger value="note" disabled={busy}><NotebookPen /> Note</TabsTrigger>
         </TabsList>
-      </Tabs>
+      </Tabs>}
+      {chooseBook && !editing && <BookPicker entries={entries} value={bookId} disabled={locked} change={setBookId} />}
       <PhotoInput inputRef={pickerRef} choose={source => void openPhoto(source)} />
-      {isHighlight && !photo && !opening && <Button variant="outline" className="w-full" disabled={busy}
+      {isHighlight && !hasPhoto && !opening && <Button variant="outline" className="w-full" disabled={busy}
         onClick={() => pickerRef.current?.click()}><Camera /> Capture</Button>}
-      {isHighlight && (photo || opening) && <div className="flex items-center gap-3">
+      {isHighlight && (hasPhoto || opening) && <div className="flex items-center gap-3">
         <div className="relative shrink-0">
           {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
             : <span className="flex h-20 w-16 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
-          {photo && <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" disabled={busy}
+          {hasPhoto && <Button variant="secondary" size="icon-xs" className="absolute -top-2 -right-2 rounded-full shadow-sm" disabled={busy}
             aria-label="Remove photo" onClick={removePhoto}><XIcon /></Button>}
         </div>
         <div className="grid min-w-0 flex-1 gap-2" role="status" aria-live="polite">
@@ -243,4 +276,40 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </form>
   </Modal>
+}
+
+function BookPicker({ entries, value, disabled, change }: { entries: Entry[]; value: string; disabled: boolean; change: (id: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const entry = entries.find(item => item.id === value)
+  return <FormField label="Book">{id => <Popover modal open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>
+      <Button id={id} variant="outline" disabled={disabled} className="h-auto min-h-20 w-full justify-start gap-3 rounded-xl px-3 py-2 text-left">
+        <span className="w-10 shrink-0" aria-hidden="true">
+          {entry ? <Cover key={entry.id} book={entry.book} className="[&_.cover-art_small]:hidden [&_.cover-art_span]:hidden" />
+            : <span className="flex aspect-[2/3] items-center justify-center rounded-sm bg-muted text-muted-foreground"><BookOpen /></span>}
+        </span>
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="truncate font-medium">{entry?.book.title ?? 'Choose a book'}</span>
+          {entry && entry.book.authors.length > 0 && <span className="truncate text-xs font-normal text-muted-foreground">{entry.book.authors.join(', ')}</span>}
+        </span>
+        <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent align="start" aria-label="Choose a book" className="w-(--radix-popover-trigger-width) p-0">
+      <Command label="Book search">
+        <CommandInput placeholder="Search by title or author…" />
+        <CommandResults className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))]">
+          <CommandEmpty>No matching books</CommandEmpty>
+          {entries.map(item => <CommandRow key={item.id} value={item.id} keywords={[item.book.title, ...item.book.authors]}
+            data-checked={item.id === value} onSelect={() => { change(item.id); setOpen(false) }}>
+            <BookOpen aria-hidden="true" />
+            <span className="grid min-w-0">
+              <span className="truncate font-medium">{item.book.title}</span>
+              {item.book.authors.length > 0 && <small className="truncate text-xs text-muted-foreground">{item.book.authors.join(', ')}</small>}
+            </span>
+          </CommandRow>)}
+        </CommandResults>
+      </Command>
+    </PopoverContent>
+  </Popover>}</FormField>
 }

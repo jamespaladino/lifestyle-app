@@ -7,7 +7,8 @@ import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
 import { highlightStoreFrom, type NotebookMatch } from './highlights'
 import { createNotebook } from './notebook'
-import { EntryEditor, NotebookView } from './components/notebook'
+import { NotebookView } from './components/notebook'
+import { EntryDialog } from './components/capture'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
 import { statusIcons } from './components/status-icons'
 import { BulkClassify, type AppliedClassification } from './components/bulk-classification'
@@ -1120,7 +1121,7 @@ function Workspace({ session }: { session: Session | null }) {
     }} /></Suspense>}
     <Toaster theme={theme} position="bottom-right" duration={3500}
       mobileOffset={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    {dialog === 'annotation' && <EntryEditor entries={entries} chooseBook initialBookId={entry?.id}
+    {dialog === 'annotation' && <EntryDialog entries={entries} chooseBook initialBookId={entry?.id}
       notebook={notebook} close={() => setDialog(null)}
       saved={item => {
         setNotebookRevision(value => value + 1)

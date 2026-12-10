@@ -12,7 +12,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { legacyNoteId, type NotebookMatch } from '@/highlights'
 import type { NotebookRepository } from '@/notebook'
-import { EntryEditor, NotebookText, NotebookView } from './notebook'
+import { NotebookText, NotebookView } from './notebook'
+import { EntryDialog } from './capture'
 import { statusIcons } from './status-icons'
 import { Cover, FormField, Menu, MenuSub, Popover } from './common'
 
@@ -205,7 +206,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         </Tabs>
       </div>
     </div>
-    {adding && <EntryEditor notebook={notebook} entries={[entry]} close={() => setAdding(false)}
+    {adding && <EntryDialog notebook={notebook} entries={[entry]} close={() => setAdding(false)}
       saved={() => {
         setNotebookVersion(version => version + 1)
         setTab('notebook')
