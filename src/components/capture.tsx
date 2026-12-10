@@ -10,10 +10,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Spinner } from '@/components/ui/spinner'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField, Modal } from './common'
 import { cn } from '@/lib/utils'
-import { ImagePlus, XIcon } from 'lucide-react'
+import { Camera, Highlighter, NotebookPen, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 type Photo = { bitmap: ImageBitmap; method: PhotoSource['method'] }
@@ -35,7 +36,7 @@ export function PhotoInput({ inputRef, choose }: {
 
 export function CaptureDialog({ notebook, book, initial, close, saved }: {
   notebook: NotebookRepository; book: Entry; initial?: PhotoSource; close: () => void
-  saved: (entry: NotebookEntry, passage: Passage) => void
+  saved: (entry: NotebookEntry, passage?: Passage) => void
 }) {
   const formId = useId()
   const reader = useRef<AbortController | null>(null)
@@ -47,7 +48,12 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   const [ocr, setOcr] = useState<{ result: OcrResult; built: string } | null>(null)
   const [text, setText] = useState('')
   const [textMethod, setTextMethod] = useState<'manual' | 'paste-text'>('manual')
+  const [type, setType] = useState<'highlight' | 'note'>('highlight')
+  const isHighlight = type === 'highlight'
+  const typeRef = useRef(type)
+  typeRef.current = type
   const [note, setNote] = useState('')
+  const [noteText, setNoteText] = useState('')
   const [page, setPage] = useState('')
   const [chapter, setChapter] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,6 +98,7 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       const image = firstImage(event.clipboardData?.files)
       if (image) {
         event.preventDefault()
+        setType('highlight')
         void openPhoto({ file: image, method: 'paste-image' })
         return
       }
@@ -99,7 +106,9 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       const pasted = event.clipboardData?.getData('text/plain')?.trim()
       if (pasted && !target?.closest('input, textarea')) {
         event.preventDefault()
-        setText(current => current.trim() ? current.trimEnd() + '\n\n' + pasted : pasted)
+        const add = (current: string) => current.trim() ? current.trimEnd() + '\n\n' + pasted : pasted
+        if (typeRef.current === 'note') { setNoteText(add); return }
+        setText(add)
         setTextMethod('paste-text')
       }
     }
@@ -138,8 +147,19 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (locked || reading) return
+    if (locked || (isHighlight && reading)) return
     setError(''); setBusy(true)
+    const place = { pageNumber: page.trim() ? Number(page) : undefined, chapter: chapter.trim() || undefined }
+    if (!isHighlight) {
+      try {
+        saved(await notebook.createEntry({ bookId: book.id, type: 'note', content: noteText, ...place }))
+        close()
+      } catch (cause) {
+        setError(errorText(cause, 'Could not save the note.'))
+        setBusy(false)
+      }
+      return
+    }
     let assetId: string | undefined
     try {
       if (photo) {
@@ -148,7 +168,7 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
       }
       const passage = await notebook.createPassage({
         bookId: book.id, correctedText: text, captureMethod: photo ? photo.method : textMethod, assetId,
-        originalOcrText: ocr?.result.text || undefined, pageNumber: page.trim() ? Number(page) : undefined, chapter: chapter.trim() || undefined,
+        originalOcrText: ocr?.result.text || undefined, ...place,
         ...(ocr && { recognition: { engine: 'tesseract' as const, language: ocr.result.language, confidence: ocr.result.confidence,
           durationMs: ocr.result.durationMs } }),
       })
@@ -166,10 +186,11 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
   const status = opening ? 'Opening photo…'
     : reading ? (progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…') + ' ' + Math.round(progress.progress * 100) + '%'
     : ''
-  return <Modal title="Capture a passage" description={book.book.title} close={() => { if (!busy) close() }}
+  const canSave = isHighlight ? !reading && Boolean(text.trim()) : Boolean(noteText.trim())
+  return <Modal title="Add to Notebook" description={book.book.title} close={() => { if (!busy) close() }}
     footer={<div className="flex w-full items-center gap-2">
       <Button variant="outline" className="ml-auto" disabled={busy} onClick={close}>Cancel</Button>
-      <Button type="submit" form={formId} disabled={locked || reading || !text.trim()} aria-busy={busy}>{busy ? <Spinner /> : null} Save highlight</Button>
+      <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save {type}</Button>
     </div>}>
     <form id={formId} className={cn('grid gap-5 rounded-lg', dragging && 'outline-2 outline-offset-4 outline-primary outline-dashed')}
       onSubmit={event => void submit(event)}
@@ -180,12 +201,19 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
         setDragging(false)
         if (!image) return
         event.preventDefault()
+        setType('highlight')
         void openPhoto({ file: image, method: 'drop' })
       }}>
+      <Tabs value={type} onValueChange={value => { if (value === 'highlight' || value === 'note') { setType(value); setError('') } }}>
+        <TabsList aria-label="Entry type" className="w-full">
+          <TabsTrigger value="highlight" disabled={busy}><Highlighter /> Highlight</TabsTrigger>
+          <TabsTrigger value="note" disabled={busy}><NotebookPen /> Note</TabsTrigger>
+        </TabsList>
+      </Tabs>
       <PhotoInput inputRef={pickerRef} choose={source => void openPhoto(source)} />
-      {!photo && !opening && <Button variant="outline" size="sm" className="justify-self-start" disabled={busy}
-        onClick={() => pickerRef.current?.click()}><ImagePlus /> Add a photo</Button>}
-      {(photo || opening) && <div className="flex items-center gap-3">
+      {isHighlight && !photo && !opening && <Button variant="outline" className="w-full" disabled={busy}
+        onClick={() => pickerRef.current?.click()}><Camera /> Capture</Button>}
+      {isHighlight && (photo || opening) && <div className="flex items-center gap-3">
         <div className="relative shrink-0">
           {thumbnail ? <img src={thumbnail} alt="Photo of the page" className="h-20 w-16 rounded-md object-cover" />
             : <span className="flex h-20 w-16 items-center justify-center rounded-md bg-muted"><Spinner /></span>}
@@ -198,9 +226,11 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
           {reading && progress.stage === 'loading' && <p className="text-xs text-muted-foreground">The first time, this downloads the English reading model (about 10 MB).</p>}
         </div>
       </div>}
-      <FormField label="Passage">{id => <Textarea id={id} rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
-        maxLength={notebookLimits.text} placeholder="The author's words. Read from the photo, pasted, or typed."
+      {isHighlight ? <FormField label="Passage">{id => <Textarea id={id} rows={9} className="max-h-[50dvh] min-h-40 font-serif" value={text} disabled={reading}
+        maxLength={notebookLimits.text} placeholder="The author's words. Read from a photo, pasted, or typed."
         onChange={event => setText(event.target.value)} />}</FormField>
+      : <FormField label="Note">{id => <Textarea id={id} rows={9} className="max-h-[50dvh] min-h-40" value={noteText} maxLength={notebookLimits.text}
+        placeholder="A reflection, question or idea" onChange={event => setNoteText(event.target.value)} />}</FormField>}
       <div className="grid grid-cols-[6rem_1fr] gap-3">
         <FormField label="Page">{id => <Input id={id} type="number" inputMode="numeric" min={1} max={notebookLimits.page} placeholder="—"
           className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -208,8 +238,8 @@ export function CaptureDialog({ notebook, book, initial, close, saved }: {
         <FormField label="Chapter">{id => <Input id={id} value={chapter} maxLength={notebookLimits.chapter} placeholder="Optional"
           onChange={event => setChapter(event.target.value)} />}</FormField>
       </div>
-      <FormField label="Your note">{id => <Textarea id={id} rows={3} value={note} maxLength={notebookLimits.text} placeholder="Optional"
-        onChange={event => setNote(event.target.value)} />}</FormField>
+      {isHighlight && <FormField label="Your note">{id => <Textarea id={id} rows={3} value={note} maxLength={notebookLimits.text} placeholder="Optional"
+        onChange={event => setNote(event.target.value)} />}</FormField>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </form>
   </Modal>
