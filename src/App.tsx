@@ -30,6 +30,7 @@ import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -1010,6 +1011,13 @@ function Workspace({ session }: { session: Session | null }) {
             <h1>{view?.label ?? 'Library'}</h1>
             <Button onClick={() => setDialog('add')}><Plus /> Add book</Button>
           </header>
+          {/* Phones have no sidebar, so the reading statuses are tabs here instead. */}
+          <Tabs value={view?.page ?? 'all'} className="mb-4 md:hidden" onValueChange={value => { window.location.hash = value }}>
+            <TabsList aria-label="Library views" className="w-full">
+              <TabsTrigger value="all">All</TabsTrigger>
+              {libraryStatusViews.map(({ page, label }) => <TabsTrigger key={page} value={page}>{label}</TabsTrigger>)}
+            </TabsList>
+          </Tabs>
           <div className="library-toolbar">
             <span aria-live="polite" className="text-sm text-muted-foreground">{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span>
             <div className="library-toolbar-actions">
@@ -1169,12 +1177,7 @@ function Workspace({ session }: { session: Session | null }) {
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
     <nav className="mobile-bar" aria-label="Mobile navigation">
       <Button variant="ghost" asChild><a href="#home" aria-current={isHome ? 'page' : undefined}><House />Home</a></Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" data-active={isLibrary} className="data-[active=true]:font-semibold data-[active=true]:text-primary"><LibraryBig />Library</Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start">{libraryMenuItems}</DropdownMenuContent>
-      </DropdownMenu>
+      <Button variant="ghost" asChild><a href="#all" aria-current={isLibrary ? 'page' : undefined}><LibraryBig />Library</a></Button>
       <Button variant="ghost" asChild><a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen />Notebook</a></Button>
       <Button variant="ghost" asChild><a href="#settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings />Settings</a></Button>
     </nav>
