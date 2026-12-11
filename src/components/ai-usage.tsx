@@ -1,4 +1,4 @@
-// AI spending in Settings: what the companion server's ledger has recorded, and the monthly budget it enforces.
+// AI usage in Settings: what the companion server's ledger has recorded, and the monthly budget it enforces.
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { companionUsage, setMonthlyBudget } from '@/ai/client'
 import type { UsageSummary } from '@/ai/types'
@@ -18,11 +18,11 @@ export function AiSpendingSettings() {
   const [usage, setUsage] = useState<UsageSummary>()
   const [error, setError] = useState('')
   useEffect(() => {
-    companionUsage().then(setUsage, cause => setError(cause instanceof Error ? cause.message : 'Could not load AI spending.'))
+    companionUsage().then(setUsage, cause => setError(cause instanceof Error ? cause.message : 'Could not load usage.'))
   }, [])
 
   return <section>
-    <h2>AI spending</h2>
+    <h2>Usage</h2>
     <p className="text-sm text-muted-foreground">Folio's estimates from Anthropic's published prices, not your invoice. Set a spend limit in the Anthropic Console as well.</p>
     {error ? <p role="alert" className="text-sm text-muted-foreground">{error}</p>
       : !usage ? <p role="status" className="text-sm text-muted-foreground">Loading…</p>
