@@ -479,10 +479,6 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       </div>}
 
       {step === 'review' && <div className="grid gap-4">
-        <p className="text-sm text-muted-foreground">
-          {plural(rows.length, 'book')} found · {duplicateIds.size} already in your library · {excluded.size} excluded.
-          Choose a status for each section, fix anything highlighted, and exclude books you don't want.
-        </p>
         <div className="import-bulk mt-0">
           <Label className="import-select-all">
             <SelectionCheckbox label="Select all rows" ids={unsaved.map(row => row.id)} selected={selected} disabled={busy} toggle={toggleSelection} />
@@ -513,8 +509,8 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
           <p className="muted">{progress.title}</p>
           <Progress label={progress.label} value={progress.done} max={progress.total} />
         </div>}
-        {!progress && matchSummary && <p className="text-sm text-muted-foreground" role="status">{matchSummary}</p>}
-        {reviewReason && !busy && <Alert><CircleAlert /><AlertDescription>{reviewReason}</AlertDescription></Alert>}
+        {/* Missing statuses show on the rows themselves, so only other problems get a notice. */}
+        {reviewReason && !missingStatus && !busy && <Alert><CircleAlert /><AlertDescription>{reviewReason}</AlertDescription></Alert>}
         <div className="import-list mt-0">
           {groups.map(section => {
             const group = rows.filter(row => row.section === section)
