@@ -1114,7 +1114,7 @@ function Workspace({ session }: { session: Session | null }) {
     />}
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
     {/* Icons only; each keeps its name for screen readers and as a tooltip. */}
-    {/* Hidden during import, which has its own buttons fixed to the bottom. */}
+    {/* Hidden during import, which has its own bar of buttons at the top. */}
     {!isImport && <nav className="mobile-bar" aria-label="Mobile navigation">
       <Button variant="ghost" asChild><a href="#home" aria-label="Home" title="Home" aria-current={isHome ? 'page' : undefined}><House className="size-5" /></a></Button>
       <Button variant="ghost" asChild><a href="#all" aria-label="Library" title="Library" aria-current={isLibrary ? 'page' : undefined}><LibraryBig className="size-5" /></a></Button>

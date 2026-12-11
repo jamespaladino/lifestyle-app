@@ -381,7 +381,11 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     {progress?.canPause && <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>}
   </>
 
-  return <div className="import-page mx-auto flex w-full max-w-5xl flex-col" ref={top}>
+  return <div className="import-page mx-auto flex w-full max-w-5xl flex-col max-md:pt-12" ref={top}>
+    {/* On phones the buttons sit in a bar fixed to the top, like the add highlight page; larger screens keep them at the bottom. */}
+    <div className="fixed inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b bg-background/95 px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur md:hidden">
+      {actions}
+    </div>
     <header className="page-heading">
       <div><h1>Import library</h1><p>Bring in your reading history, check it, then add it to your library.</p></div>
     </header>
@@ -608,8 +612,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       </div>}
     </div>
 
-    {/* On phones the buttons are fixed to the bottom of the screen, in place of the hidden navigation bar. */}
-    <div className="import-actions fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur md:sticky md:inset-x-auto md:-mx-1 md:px-1 md:pb-3">
+    <div className="sticky bottom-0 z-10 -mx-1 hidden flex-wrap items-center justify-between gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur md:flex">
       {actions}
     </div>
 
