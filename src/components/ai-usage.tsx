@@ -6,7 +6,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Progress } from '@/components/ui/progress'
 
-const featureLabels: Record<string, string> = { conversation: 'Conversations', 'image-reading': 'Photo reading' }
+const featureLabels: Record<string, string> = { conversation: 'Conversations' }
 
 // Requests cost fractions of a cent, so small amounts keep four decimal places.
 export function money(value: number) {

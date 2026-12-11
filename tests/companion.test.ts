@@ -27,11 +27,7 @@ const testProvider: ChatProvider = {
     onText('An answer.')
     return { model: 'claude-haiku-5-5', inputTokens: 1000, outputTokens: 2000, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 500 }
   },
-  async readImage() {
-    return { text: 'Page text.', model: 'claude-haiku-5-5', inputTokens: 1600, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }
-  },
 }
-const photo = { image: Buffer.from('not really a jpeg').toString('base64'), mediaType: 'image/jpeg', bookId: 'b1' }
 
 let dir: string
 let server: Server | undefined
@@ -123,21 +119,19 @@ describe('companion server', () => {
     expect((await second.json()).error).toContain('budget')
   })
 
-  it('reads a photo only when asked, and records it as photo reading', async () => {
+  it('summarises recorded spending', async () => {
     const budget = createBudget({ file: join(dir, 'ai-ledger.json'), limitUsd: 1 })
     const url = await serve(createCompanion({ env: {}, provider: testProvider, budget }))
-    const response = await post(url + '/read-image', photo)
-    expect(await response.json()).toMatchObject({ text: 'Page text.', usage: { costUsd: 0.00036 } })
-    expect((await post(url + '/read-image', { ...photo, mediaType: 'image/gif' })).status).toBe(400)
-    expect((await post(url + '/read-image', { ...photo, image: 'not base64!' })).status).toBe(400)
     await events(await post(url + '/chat', { ...request, bookId: 'b1' }))
+    await events(await post(url + '/chat', { ...request, bookId: 'b1', conversationId: 'c2' }))
 
     const usage = await (await fetch(url + '/usage')).json()
-    expect(usage).toMatchObject({ limitUsd: 1, requests: 2, conversations: 1, canEditBudget: true })
-    expect(usage.monthUsd).toBeCloseTo(0.00146)
-    expect(usage.todayUsd).toBeCloseTo(0.00146)
+    expect(usage).toMatchObject({ limitUsd: 1, requests: 2, conversations: 2, canEditBudget: true })
+    expect(usage.monthUsd).toBeCloseTo(0.0022)
+    expect(usage.todayUsd).toBeCloseTo(0.0022)
     expect(usage.perConversationUsd).toBeCloseTo(0.0011)
-    expect(usage.byFeature.map((group: { name: string }) => group.name)).toEqual(['conversation', 'image-reading'])
+    expect(usage.byModel).toEqual([{ name: 'claude-haiku-5-5', costUsd: expect.closeTo(0.0022), requests: 2 }])
+    expect(usage.byFeature.map((group: { name: string }) => group.name)).toEqual(['conversation'])
   })
 
   it('lets only this computer change the budget, and enforces the new one', async () => {

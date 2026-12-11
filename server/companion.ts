@@ -5,9 +5,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import { z } from 'zod'
 import { contextBlock, fitContext, recentTurns, systemPrompt } from '../src/ai/prompt.ts'
-import type { ChatEvent, ChatRequest, CompanionStatus, ImageReadRequest, ImageReadResult, UsageSummary } from '../src/ai/types.ts'
+import type { ChatEvent, ChatRequest, CompanionStatus, UsageSummary } from '../src/ai/types.ts'
 import { BudgetExceeded, createBudget, type Budget } from './budget.ts'
-import { costOf, imageReading, imageTokenAllowance, ratesFor, tiers, worstCaseCost } from './pricing.ts'
+import { costOf, ratesFor, tiers, worstCaseCost } from './pricing.ts'
 import { anthropicProvider, mockProvider, ProviderError, type ChatProvider } from './providers.ts'
 
 export type CompanionEnv = Record<string, string | undefined>
@@ -16,11 +16,6 @@ export type Middleware = (req: IncomingMessage, res: ServerResponse, next: () =>
 const base = '/api/companion'
 const cookieName = 'folio_companion'
 const maxBodyBytes = 256 * 1024
-// A photo for AI reading, base64-encoded. The browser sends a JPEG of a few hundred kilobytes.
-const maxImageBodyBytes = 8 * 1024 * 1024
-const imageSystemPrompt = 'You transcribe photos of printed book pages. Reply with the book text exactly as printed, and nothing else. ' +
-  'Separate paragraphs with a blank line and join the lines within a paragraph. Leave out page numbers, running headers and footers, ' +
-  'and anything that is not the book\'s text, such as fingers or the facing page. If there is no readable book text, reply with nothing.'
 
 const text = (max: number) => z.string().max(max)
 const chatSchema = z.object({
@@ -46,11 +41,6 @@ const chatSchema = z.object({
   })).max(200).optional(),
   messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: text(50_000).min(1) })).min(1).max(200),
 }) satisfies z.ZodType<ChatRequest>
-const imageSchema = z.object({
-  image: z.string().min(1).regex(/^[A-Za-z0-9+/]+=*$/),
-  mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
-  bookId: text(100).optional(),
-}) satisfies z.ZodType<ImageReadRequest>
 
 export function providerFor(env: CompanionEnv): ChatProvider | undefined {
   if (env.FOLIO_AI_PROVIDER === 'mock') return mockProvider()
@@ -158,41 +148,6 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
     }
   }
 
-  // Reads a photo's text with the AI. Only ever called when the reader taps Read with AI.
-  async function readImage(req: IncomingMessage, res: ServerResponse) {
-    if (!provider) return json(res, 503, { error: (await status(req)).message })
-    const request = imageSchema.parse(JSON.parse(await readBody(req, maxImageBodyBytes)))
-    const model = provider.model ?? imageReading.model
-    const maxCost = worstCaseCost(model, imageSystemPrompt.length + imageTokenAllowance, imageReading.maxOutputTokens)
-    let settle: Awaited<ReturnType<Budget['reserve']>> | undefined
-    if (!free) {
-      try { settle = await ledger.reserve(maxCost) } catch (error) {
-        if (error instanceof BudgetExceeded) return json(res, 402, { error: error.message })
-        throw error
-      }
-    }
-    const controller = new AbortController()
-    res.on('close', () => { if (!res.writableFinished) controller.abort() })
-    const started = Date.now()
-    try {
-      const result = await provider.readImage({ ...imageReading, model, system: imageSystemPrompt, image: request.image, mediaType: request.mediaType, signal: controller.signal })
-      const costUsd = free ? 0 : costOf(hasRates(result.model) ? result.model : model, result)
-      const durationMs = Date.now() - started
-      await settle?.({ model: result.model, feature: 'image-reading', costUsd, bookId: request.bookId,
-        inputTokens: result.inputTokens + result.cacheReadTokens + result.cacheWriteTokens, outputTokens: result.outputTokens, durationMs })
-      const body: ImageReadResult = { text: result.text, model: result.model, usage: {
-        inputTokens: result.inputTokens, outputTokens: result.outputTokens, cacheReadTokens: result.cacheReadTokens,
-        cacheWriteTokens: result.cacheWriteTokens, reasoningTokens: result.reasoningTokens, costUsd, durationMs } }
-      return json(res, 200, body)
-    } catch (error) {
-      // Stopped or failed after it was sent, the request may still be billed, so it counts at its worst case.
-      await settle?.(controller.signal.aborted ? { model, feature: 'image-reading', costUsd: maxCost, bookId: request.bookId } : undefined)
-      if (controller.signal.aborted) return res.end()
-      if (error instanceof ProviderError) return json(res, error.status, { error: error.message })
-      throw error
-    }
-  }
-
   async function usage(req: IncomingMessage): Promise<UsageSummary> {
     return { ...await ledger.summary(), canEditBudget: isLoopback(req.socket.remoteAddress) }
   }
@@ -221,7 +176,6 @@ export function createCompanion({ env, provider = providerFor(env), budget }: { 
       if (route === '/session') return unlock(req, res)
       if (!allowed(req)) return json(res, 401, { error: 'Enter the access code to use the companion on this device.', locked: true })
       if (route === '/chat') return chat(req, res)
-      if (route === '/read-image') return readImage(req, res)
       if (route === '/budget') return setBudget(req, res)
       return json(res, 404, { error: 'Not found.' })
     }
@@ -245,13 +199,13 @@ function json(res: ServerResponse, status: number, body: unknown) {
 }
 
 class BodyTooLarge extends Error {}
-function readBody(req: IncomingMessage, limit = maxBodyBytes) {
+function readBody(req: IncomingMessage) {
   return new Promise<string>((resolveBody, reject) => {
     let size = 0
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => {
       size += chunk.length
-      if (size > limit) { reject(new BodyTooLarge()); req.destroy() } else chunks.push(chunk)
+      if (size > maxBodyBytes) { reject(new BodyTooLarge()); req.destroy() } else chunks.push(chunk)
     })
     req.on('end', () => resolveBody(Buffer.concat(chunks).toString('utf8')))
     req.on('error', reject)
