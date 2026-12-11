@@ -478,10 +478,10 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
         {duplicateIds.size > 0 && <Alert role="status"><Info />
           <AlertTitle>{plural(duplicateIds.size, 'book') + ' already in your library will be skipped'}</AlertTitle>
         </Alert>}
-        {!busy && retryable.length > 0 && autoMatched.current && <Alert><CircleAlert />
+        {!busy && retryable.length > 0 && autoMatched.current && <Alert className="has-data-[slot=alert-action]:pr-24"><CircleAlert />
           <AlertTitle>{plural(retryable.length, 'book')} {retryable.length === 1 ? "wasn't" : "weren't"} checked</AlertTitle>
           <AlertDescription>{matchSummary.startsWith('Open Library is unavailable') ? 'Open Library didn’t respond. ' : ''}Retry, or continue and they'll be added as entered.</AlertDescription>
-          <AlertAction><Button variant="ghost" size="xs" onClick={() => void matchAll()}><RotateCw /> Retry</Button></AlertAction>
+          <AlertAction className="top-0.5"><Button variant="ghost" onClick={() => void matchAll()}><RotateCw /> Retry</Button></AlertAction>
         </Alert>}
         <div>
         <div className="import-bulk border-b"><h2 className="text-sm font-medium">Books <span className="font-normal text-muted-foreground tabular-nums">({candidates.length})</span></h2></div>
