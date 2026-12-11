@@ -431,12 +431,11 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       {step === 'match' && <div className="grid gap-4">
         {busy && progress ? <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">{paused ? 'Paused' : <><Spinner /> Matching with Open Library</>}</CardTitle>
-            <CardDescription className="truncate">{progress.label} · {progress.title}</CardDescription>
+            <CardTitle>{paused ? 'Paused' : 'Importing'}</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-2" role="status">
             <Progress label="Matching progress" value={progress.done} max={progress.total} />
-            <p className="text-sm text-muted-foreground tabular-nums">{progress.done} of {progress.total} checked, about one per second.</p>
+            <p className="text-sm text-muted-foreground tabular-nums">{progress.done} of {progress.total} checked</p>
           </CardContent>
         </Card> : <p className="text-sm text-muted-foreground" role="status">
           {matchedCount} of {plural(candidates.length, 'book')} matched with Open Library.
