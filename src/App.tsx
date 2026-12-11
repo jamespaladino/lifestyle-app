@@ -6,6 +6,7 @@ import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
 import { highlightStoreFrom, type NotebookMatch } from './highlights'
 import { createNotebook } from './notebook'
+import { collectNotebook, parseBackup, restoreNotebook, saveFile } from './notebook/backup'
 import { NotebookView } from './components/notebook'
 import { EntryDialog } from './components/capture'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
@@ -658,6 +659,27 @@ function Workspace({ session }: { session: Session | null }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
+  // The Notebook backup: every highlight, note, conversation and retained photo, as one JSON file.
+  async function downloadNotebook() {
+    try {
+      const backup = await collectNotebook(notebook, entries, { photos: true })
+      saveFile('folio-notebook-backup.json', JSON.stringify(backup), 'application/json;charset=utf-8')
+    } catch { toast.error('Could not create the Notebook backup.') }
+  }
+
+  const restoreInput = useRef<HTMLInputElement>(null)
+  const [restoring, setRestoring] = useState(false)
+  async function restoreBackup(file: Blob) {
+    setRestoring(true)
+    try {
+      const { restored, skipped } = await restoreNotebook(notebook, parseBackup(await file.text()), entries)
+      setNotebookRevision(value => value + 1)
+      toast.success(restored + (restored === 1 ? ' entry restored.' : ' entries restored.')
+        + (skipped ? ' ' + skipped + (skipped === 1 ? ' was' : ' were') + ' skipped: the book isn’t in your library.' : ''))
+    } catch (cause) { toast.error(cause instanceof Error && cause.message.includes('backup') ? cause.message : 'Could not restore this backup.') }
+    finally { setRestoring(false) }
+  }
+
   const [copyText, setCopyText] = useState('')
   async function copyContext() {
     const context = exportMarkdown(entries, true)
@@ -919,7 +941,18 @@ function Workspace({ session }: { session: Session | null }) {
                   <DropdownMenuItem onSelect={() => download('md')}>Markdown</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => download('json')}>JSON</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => download('csv')}>CSV</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void downloadNotebook()}>Notebook backup</DropdownMenuItem>
                 </Menu>
+              </div>
+              <div className="settings-data-row">
+                <div><h3>Restore notebook</h3><p>Add highlights, notes, conversations and photos from a Notebook backup to the matching books in your library.</p></div>
+                <Button variant="outline" disabled={restoring} onClick={() => restoreInput.current?.click()}><ArrowDownToLine size={16} /> Restore</Button>
+                <input ref={restoreInput} type="file" accept="application/json,.json" hidden onChange={event => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void restoreBackup(file)
+                }} />
               </div>
               <div className="settings-data-row">
                 <div><h3>Reading context</h3><p>Copy a short Markdown summary of titles, authors, and ratings for pasting elsewhere.</p></div>
