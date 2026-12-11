@@ -1,4 +1,4 @@
-import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
+import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Eye, File, ArrowDownToLine, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -158,7 +158,7 @@ function Brand() {
 }
 
 function JobActivity({ status, icon: Icon, collapsedLabel, open, compact = false }: {
-  status: JobStatus; icon?: typeof FileUp; collapsedLabel?: string; open: () => void; compact?: boolean
+  status: JobStatus; icon?: typeof ArrowDownToLine; collapsedLabel?: string; open: () => void; compact?: boolean
 }) {
   const content = <>
     {Icon && <Icon size={16} aria-hidden />}
@@ -752,7 +752,7 @@ function Workspace({ session }: { session: Session | null }) {
   })}</div>
 
   const compactJobActivity = <>
-    {importStatus && <JobActivity status={importStatus} icon={FileUp} compact open={() => { window.location.hash = 'import' }} />}
+    {importStatus && <JobActivity status={importStatus} icon={ArrowDownToLine} compact open={() => { window.location.hash = 'import' }} />}
   </>
 
   function setSidebarOpen(open: boolean) {
@@ -912,7 +912,7 @@ function Workspace({ session }: { session: Session | null }) {
             <div className="settings-data-rows">
               <div className="settings-data-row">
                 <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
-                <Button variant="outline" onClick={startImport}><FileUp size={16} /> Import</Button>
+                <Button variant="outline" onClick={startImport}><ArrowDownToLine size={16} /> Import</Button>
                 {pastImports.length > 0 && <ul className="settings-data-status grid gap-1 text-sm text-muted-foreground" aria-label="Previous imports">
                   {pastImports.slice(0, 5).map(record => <li key={record.at}>
                     {new Date(record.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}: {record.imported} {record.imported === 1 ? 'book' : 'books'} imported
@@ -922,7 +922,7 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
               <div className="settings-data-row">
                 <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
-                <Menu trigger={<><Download size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
+                <Menu trigger={<><File size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
                   <DropdownMenuItem onSelect={() => download('md')}>Markdown</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => download('json')}>JSON</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => download('csv')}>CSV</DropdownMenuItem>
@@ -934,7 +934,7 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
-          {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={FileUp} open={() => { window.location.hash = 'import' }} /></section>}
+          {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={ArrowDownToLine} open={() => { window.location.hash = 'import' }} /></section>}
           <section>
             <div className="settings-data-row settings-standalone-row">
               <div><h2>Delete library</h2><p>Permanently remove all books, notes, ratings, and reading history. Your account and preferences stay intact.</p></div>

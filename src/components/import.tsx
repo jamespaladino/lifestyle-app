@@ -1,6 +1,6 @@
 // Import library: a full-page flow in four steps (add books, review, confirm, import).
 // The page stays mounted while an import runs, so leaving it doesn't stop the job.
-import { BookOpen, Check, CircleAlert, CircleHelp, FileText, FileUp, Library, Paperclip, Pen, RotateCw, Search, SearchX, X } from 'lucide-react'
+import { BookOpen, Check, CircleAlert, CircleHelp, FileText, ArrowDownToLine, Library, Paperclip, Pen, RotateCw, Search, SearchX, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { duplicate, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
 import { importIssues, importValues, parseMarkdown, type ImportRow } from '../markdown'
@@ -372,7 +372,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     <Button disabled={busy || !!reviewReason} onClick={() => setStep('confirm')}>Continue</Button>
   </> : step === 'confirm' ? <>
     <Button variant="outline" onClick={() => setStep('review')}>Back</Button>
-    <Button disabled={!!reviewReason} onClick={() => void runImport()}><FileUp /> Import {plural(candidates.length, 'book')}</Button>
+    <Button disabled={!!reviewReason} onClick={() => void runImport()}><ArrowDownToLine /> Import {plural(candidates.length, 'book')}</Button>
   </> : finishedImport ? <>
     <Button variant="outline" onClick={restart}>Import more</Button>
     <Button onClick={done}><Library /> View library</Button>

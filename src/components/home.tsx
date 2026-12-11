@@ -1,5 +1,5 @@
 // Home: a quiet welcome that puts the books you're reading front and centre.
-import { ChartNoAxesColumn, FileUp, Library, Plus } from 'lucide-react'
+import { ChartNoAxesColumn, ArrowDownToLine, Library, Plus } from 'lucide-react'
 import type { Entry } from '@/library'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -20,7 +20,7 @@ export function Home({ entries, addBook, importLibrary }: { entries: Entry[]; ad
       <Button variant="outline" asChild><a href="#insights"><ChartNoAxesColumn /> See insights</a></Button>
     </> : <>
       <Button onClick={addBook}><Plus /> Add a book</Button>
-      <Button variant="outline" onClick={importLibrary}><FileUp /> Import</Button>
+      <Button variant="outline" onClick={importLibrary}><ArrowDownToLine /> Import</Button>
     </>}
   </BlankState>
 
