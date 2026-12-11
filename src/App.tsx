@@ -929,12 +929,12 @@ function Workspace({ session }: { session: Session | null }) {
           </section>
           {viewingImports && <Modal title="Previous imports" close={() => setViewingImports(false)}>
             <Table>
-              <TableHeader><TableRow><TableHead>Date</TableHead><TableHead className="text-right">Imported</TableHead><TableHead className="text-right">Failed</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>Date</TableHead><TableHead className="text-right">Imported</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
               <TableBody>
                 {pastImports.map(record => <TableRow key={record.at}>
                   <TableCell>{new Date(record.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</TableCell>
                   <TableCell className="text-right tabular-nums">{record.imported}</TableCell>
-                  <TableCell className="text-right tabular-nums">{record.failed}</TableCell>
+                  <TableCell>{record.failed ? record.failed + ' failed' : 'Complete'}</TableCell>
                 </TableRow>)}
               </TableBody>
             </Table>
