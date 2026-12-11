@@ -578,7 +578,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
         <Card>
           <CardHeader><CardTitle>Open Library</CardTitle>
             <CardDescription>{matchedCount === candidates.length ? 'Every book is matched, with its cover and details.'
-              : `${matchedCount} of ${candidates.length} matched. ${plural(candidates.length - matchedCount, 'book')} will be added as entered, without a cover or details. You can sync them later from Settings.`}</CardDescription></CardHeader>
+              : `${matchedCount} of ${candidates.length} matched. ${plural(candidates.length - matchedCount, 'book')} will be added as entered, without a cover or details. You can find a match for any of them later from its edit form.`}</CardDescription></CardHeader>
         </Card>
       </div>}
 
@@ -599,7 +599,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
             <EmptyMedia variant="icon">{failures.length ? <CircleAlert /> : <Check />}</EmptyMedia>
             <EmptyTitle>{result}</EmptyTitle>
             <EmptyDescription>{failures.length ? plural(failures.length, 'book') + " couldn't be imported. The rest are in your library."
-              : 'Your books are in your library. Sync book details or classify them any time from Settings.'}</EmptyDescription>
+              : 'Your books are in your library.'}</EmptyDescription>
           </EmptyHeader>
           {failures.length > 0 && <EmptyContent><Alert variant="destructive" className="text-left"><AlertDescription>
             <ul className="list-disc pl-5">{failures.map(message => <li key={message}>{message}</li>)}</ul>
