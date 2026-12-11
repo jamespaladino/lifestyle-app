@@ -4,6 +4,7 @@
   "tiers": {
     "standard": { "model": "claude-haiku-5-5", "maxOutputTokens": 1500, "effort": "low" }
   },
+  "imageReading": { "model": "claude-haiku-5-5", "maxOutputTokens": 2000, "effort": "low" },
   "models": {
     "claude-haiku-5-5": { "input": 0.1, "output": 0.5, "cacheWrite": 0.125, "cacheRead": 0.01 }
   }

@@ -58,7 +58,7 @@ Ask questions about a book, or about a highlight or note in its Notebook, and ke
 
 - `ANTHROPIC_API_KEY`: a key from the [Anthropic Console](https://console.anthropic.com). It stays on the server and never reaches the browser.
 - `FOLIO_ACCESS_TOKEN`: any long random string. Other devices, such as your phone, enter it once; this computer never needs it.
-- `FOLIO_MONTHLY_BUDGET_USD`: the most the companion may spend in a calendar month (default 5).
+- `FOLIO_MONTHLY_BUDGET_USD`: the most the companion may spend in a calendar month (default 5). Once you change the budget in Settings, that value is used instead.
 - `FOLIO_AI_PROVIDER=mock`: optional, for free canned answers while trying things out.
 
 Restart `npm run dev` (or `npm run build && npm run preview`) after changing them. The companion runs inside the Vite dev and preview servers at `/api/companion`; a static deployment has no companion.
@@ -67,9 +67,13 @@ Restart `npm run dev` (or `npm run build && npm run preview`) after changing the
 
 **Context.** The **Context** button (the settings icon next to Send) opens a sheet with two optional extras: a reading angle for the book (what you want to explore in it; saved per book and used whenever it has text; clear it to stop), and **Compare with other books I've read**, which sends the titles and authors (and ratings) of up to 60 books you're reading or have read. Both are off until you set them.
 
-**Spending limit.** Before each request the server reserves its worst possible cost (every input character counted as a token, plus the full output allowance) and refuses the request if that would exceed the month's budget. When the answer finishes, the reservation is replaced by the cost from the token counts Anthropic reports. A stopped or failed request that had started is counted at its worst case. Totals are kept in `.folio/ai-ledger.json`, which is not committed. These are Folio's estimates, not your Anthropic invoice; also set a spend limit in the Anthropic Console as a second safeguard.
+**Spending limit.** Before each request the server reserves its worst possible cost (every input character counted as a token, plus the full output allowance) and refuses the request if that would exceed the month's budget. When the answer finishes, the reservation is replaced by the cost from the token counts Anthropic reports. A stopped or failed request that had started is counted at its worst case. Every paid request is recorded in `.folio/ai-ledger.json`, which is not committed. These are Folio's estimates, not your Anthropic invoice; also set a spend limit in the Anthropic Console as a second safeguard.
 
-**What is sent.** Each question sends the book's title, authors, year and publisher description, the attached passages and notes, the reading angle (when set in Context), the titles of other books you've read (only when library context is on), and the most recent part of the conversation (up to 16 turns or about 16,000 characters). The whole conversation stays in the Notebook. Photos are never sent. Nothing is sent until you ask a question.
+**AI spending in Settings.** Settings shows this month's spending against the budget, today's, the all-time total, the average per conversation, and spending by model and by feature, all from the server's ledger. The monthly budget can be changed there only on the computer running Folio; an unlocked phone sees it but can't raise it.
+
+**What is sent.** Each question sends the book's title, authors, year and publisher description, the attached passages and notes, the reading angle (when set in Context), the titles of other books you've read (only when library context is on), and the most recent part of the conversation (up to 16 turns or about 16,000 characters). The whole conversation stays in the Notebook. Nothing is sent until you ask a question.
+
+**Read with AI.** Photos are read on your device. When that reading looks poor, or finds no text, the highlight form offers **Read with AI**. Only after you confirm does Folio send that one photo (a JPEG up to 1568 pixels on the long edge, about $0.001 with Claude Haiku 5.5) to Anthropic to read its text, which replaces the device's reading in the passage. The photo is held in memory only and never saved. It counts toward the monthly budget, as **Photo reading**.
 
 **Security limits of this prototype.** There are no user accounts on the companion server. Requests from this computer are always allowed; other devices need the access code, which the server remembers in an HttpOnly cookie. Requests from other websites are refused. The phone reaches the dev server over plain HTTP, so the code and conversations cross your Wi-Fi unencrypted: use it only on a network you trust, and never expose the server to the internet.
 

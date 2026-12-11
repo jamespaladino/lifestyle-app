@@ -17,6 +17,7 @@ import { BookDetail } from './components/detail'
 import { LibraryContext } from './library-context'
 import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './components/library-filters'
 import { ExternalClassificationSettings } from './components/external-classification'
+import { AiSpendingSettings } from './components/ai-usage'
 import { archetypes, classification, createAssessment, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
 import { createProfileStore } from './insights/store'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
@@ -964,6 +965,7 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
+          <AiSpendingSettings />
           <section>
             <h2>Reading data</h2>
             <div className="settings-data-rows">

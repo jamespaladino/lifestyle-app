@@ -13,11 +13,13 @@ export type ProviderResult = {
   reasoningTokens: number
   warning?: string
 }
+export type ImageRequest = TierConfig & { system: string; image: string; mediaType: 'image/jpeg' | 'image/png' | 'image/webp'; signal: AbortSignal }
 export type ChatProvider = {
   name: string
   // Model used in place of the configured one, as the mock does.
   model?: string
   stream(request: ProviderRequest, onText: (text: string) => void): Promise<ProviderResult>
+  readImage(request: ImageRequest): Promise<ProviderResult & { text: string }>
 }
 
 // An error whose message is safe and useful to show the reader.
@@ -50,6 +52,34 @@ export function anthropicProvider(apiKey: string): ChatProvider {
           cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
           reasoningTokens: usage.output_tokens_details?.thinking_tokens ?? 0,
           warning: message.stop_reason === 'max_tokens' ? 'The answer reached the length limit and was cut off.' : undefined,
+        }
+      } catch (error) {
+        throw providerError(error)
+      }
+    },
+    async readImage(request) {
+      try {
+        const message = await client.messages.create({
+          model: request.model,
+          max_tokens: request.maxOutputTokens,
+          output_config: { effort: request.effort },
+          system: request.system,
+          messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: request.mediaType, data: request.image } },
+            { type: 'text', text: 'Transcribe the book text in this photo.' },
+          ] }],
+        }, { signal: request.signal })
+        if (message.stop_reason === 'refusal') throw new ProviderError('The model declined to read this photo.', 422)
+        const usage = message.usage
+        return {
+          text: message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('').trim(),
+          model: message.model,
+          inputTokens: usage.input_tokens,
+          outputTokens: usage.output_tokens,
+          cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+          cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+          reasoningTokens: usage.output_tokens_details?.thinking_tokens ?? 0,
+          warning: message.stop_reason === 'max_tokens' ? 'The page was too long to read in full.' : undefined,
         }
       } catch (error) {
         throw providerError(error)
@@ -88,6 +118,11 @@ export function mockProvider({ delayMs = 15 }: { delayMs?: number } = {}): ChatP
       }
       const input = request.system.length + request.messages.reduce((sum, turn) => sum + turn.content.length, 0)
       return { model: 'mock', inputTokens: Math.ceil(input / 4), outputTokens: Math.ceil(answer.length / 4), cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }
+    },
+    async readImage(request) {
+      const kb = Math.round(request.image.length * 3 / 4 / 1024)
+      const text = `Mock reading (no AI was called). The photo was about ${kb} KB.\n\nA second paragraph, to show paragraph breaks.`
+      return { text, model: 'mock', inputTokens: 1600, outputTokens: Math.ceil(text.length / 4), cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }
     },
   }
 }

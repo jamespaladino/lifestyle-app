@@ -1,7 +1,7 @@
 // The companion server, run against mock and test providers only: no request here reaches a paid API.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -27,7 +27,11 @@ const testProvider: ChatProvider = {
     onText('An answer.')
     return { model: 'claude-haiku-5-5', inputTokens: 1000, outputTokens: 2000, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 500 }
   },
+  async readImage() {
+    return { text: 'Page text.', model: 'claude-haiku-5-5', inputTokens: 1600, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }
+  },
 }
+const photo = { image: Buffer.from('not really a jpeg').toString('base64'), mediaType: 'image/jpeg', bookId: 'b1' }
 
 let dir: string
 let server: Server | undefined
@@ -119,9 +123,52 @@ describe('companion server', () => {
     expect((await second.json()).error).toContain('budget')
   })
 
+  it('reads a photo only when asked, and records it as photo reading', async () => {
+    const budget = createBudget({ file: join(dir, 'ai-ledger.json'), limitUsd: 1 })
+    const url = await serve(createCompanion({ env: {}, provider: testProvider, budget }))
+    const response = await post(url + '/read-image', photo)
+    expect(await response.json()).toMatchObject({ text: 'Page text.', usage: { costUsd: 0.00036 } })
+    expect((await post(url + '/read-image', { ...photo, mediaType: 'image/gif' })).status).toBe(400)
+    expect((await post(url + '/read-image', { ...photo, image: 'not base64!' })).status).toBe(400)
+    await events(await post(url + '/chat', { ...request, bookId: 'b1' }))
+
+    const usage = await (await fetch(url + '/usage')).json()
+    expect(usage).toMatchObject({ limitUsd: 1, requests: 2, conversations: 1, canEditBudget: true })
+    expect(usage.monthUsd).toBeCloseTo(0.00146)
+    expect(usage.todayUsd).toBeCloseTo(0.00146)
+    expect(usage.perConversationUsd).toBeCloseTo(0.0011)
+    expect(usage.byFeature.map((group: { name: string }) => group.name)).toEqual(['conversation', 'image-reading'])
+  })
+
+  it('lets only this computer change the budget, and enforces the new one', async () => {
+    const budget = createBudget({ file: join(dir, 'ai-ledger.json'), limitUsd: 5 })
+    const local = await serve(createCompanion({ env: {}, provider: testProvider, budget }))
+    const changed = await post(local + '/budget', { limitUsd: 0.001 })
+    expect(await changed.json()).toMatchObject({ limitUsd: 0 })
+    expect((await post(local + '/budget', { limitUsd: -1 })).status).toBe(400)
+    expect((await post(local + '/chat', request)).status).toBe(402)
+    expect(JSON.parse(await readFile(join(dir, 'ai-ledger.json'), 'utf8'))).toMatchObject({ limitUsd: 0 })
+  })
+
+  it('refuses budget changes from other devices', async () => {
+    const env = { FOLIO_DATA_DIR: dir, FOLIO_ACCESS_TOKEN: 'correct horse' }
+    const url = await serve(createCompanion({ env, provider: mockProvider({ delayMs: 0 }) }), { remote: true })
+    expect((await fetch(url + '/usage')).status).toBe(401)
+    const pair = (await post(url + '/session', { token: 'correct horse' })).headers.get('set-cookie')!.split(';')[0]
+    expect(await (await fetch(url + '/usage', { headers: { Cookie: pair } })).json()).toMatchObject({ canEditBudget: false })
+    expect((await post(url + '/budget', { limitUsd: 100 }, { Cookie: pair })).status).toBe(403)
+  })
 })
 
 describe('budget', () => {
+  it('reads ledgers written before the full request history was kept', async () => {
+    const file = join(dir, 'ledger.json')
+    await writeFile(file, JSON.stringify({ months: { '2026-11': { spentUsd: 0.5, requests: 1 } },
+      recent: [{ at: '2026-11-02T10:00:00Z', model: 'claude-haiku-5-5', feature: 'conversation', costUsd: 0.5 }] }))
+    const budget = createBudget({ file, limitUsd: 5, now: () => new Date('2026-12-10T12:00:00') })
+    expect(await budget.summary()).toMatchObject({ totalUsd: 0.5, monthUsd: 0, requests: 1, byModel: [{ name: 'claude-haiku-5-5', costUsd: 0.5 }] })
+  })
+
   it('holds back concurrent reservations', async () => {
     const budget = createBudget({ file: join(dir, 'ledger.json'), limitUsd: 1 })
     const settle = await budget.reserve(0.6)

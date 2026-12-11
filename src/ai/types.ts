@@ -51,6 +51,25 @@ export type ChatEvent =
   | { type: 'done'; provider: string; model: string; tier: ModelTier; usage: ChatUsage; warning?: string }
   | { type: 'error'; message: string }
 
+// A photo the reader chose to have the AI read, when on-device reading falls short. Sent only on an explicit tap.
+export type ImageReadRequest = { image: string; mediaType: 'image/jpeg' | 'image/png' | 'image/webp'; bookId?: string }
+export type ImageReadResult = { text: string; model: string; usage: ChatUsage }
+
+// Spending as the server's ledger records it: Folio's estimates, not the provider's invoice.
+export type UsageSummary = {
+  limitUsd: number
+  todayUsd: number
+  monthUsd: number
+  totalUsd: number
+  requests: number
+  conversations: number
+  perConversationUsd: number
+  byModel: { name: string; costUsd: number; requests: number }[]
+  byFeature: { name: string; costUsd: number; requests: number }[]
+  // Only the computer running Folio can change the budget.
+  canEditBudget: boolean
+}
+
 // The companion server's state, for the conversation screen.
 export type CompanionStatus = {
   // False when no AI provider is configured on the server.

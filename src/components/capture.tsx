@@ -7,8 +7,12 @@ import type { Entry } from '@/library'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle } from '@/notebook/repository'
 import { notebookLimits, type CaptureMethod, type NotebookEntry, type Passage } from '@/notebook/types'
-import { decode, firstImage, fullCrop, renderForOcr } from '@/capture/image'
-import { combine, likelyNoise, OcrCancelledError, recognize, type OcrProgress, type OcrResult } from '@/capture/ocr'
+import { decode, firstImage, fullCrop, render, renderForOcr } from '@/capture/image'
+import { readPhotoWithAi } from '@/ai/client'
+import { combine, likelyNoise, OcrCancelledError, poorConfidence, recognize, type OcrProgress } from '@/capture/ocr'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
@@ -19,7 +23,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CommandResults, CommandRow } from './command'
 import { Cover, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { cn } from '@/lib/utils'
-import { BookOpen, ChevronDown, File, ScanText, XIcon } from 'lucide-react'
+import { BookOpen, ChevronDown, File, ScanText, Sparkles, XIcon } from 'lucide-react'
 
 export type PhotoSource = { file: File; method: Extract<CaptureMethod, 'camera' | 'upload' | 'drop' | 'paste-image'> }
 
@@ -61,8 +65,14 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const book = entries.find(item => item.id === bookId)
   const [opening, setOpening] = useState(Boolean(initial))
   const [progress, setProgress] = useState<OcrProgress | null>(null)
-  // The last photo read into the passage, kept as a record of how the text was captured.
-  const [scanned, setScanned] = useState<{ result: OcrResult; method: PhotoSource['method'] } | null>(null)
+  // How the last photo's text was read, kept as a record of how the passage was captured.
+  const [scanned, setScanned] = useState<{ method: PhotoSource['method']; text: string; engine: 'tesseract' | 'ai'; language: string
+    confidence?: number; durationMs?: number } | null>(null)
+  // The last photo when the device couldn't read it well, held in memory only so the reader can choose to have the AI
+  // read it instead. Never saved.
+  const [photo, setPhoto] = useState<{ blob: Blob; method: PhotoSource['method'] } | null>(null)
+  const [confirmAi, setConfirmAi] = useState(false)
+  const [aiReading, setAiReading] = useState(false)
   const [text, setText] = useState(passage?.correctedText ?? '')
   const [textMethod, setTextMethod] = useState<'manual' | 'paste-text'>('manual')
   const [note, setNote] = useState(editing?.content ?? '')
@@ -85,7 +95,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
-  const reading = progress !== null
+  const reading = progress !== null || aiReading
   const locked = busy || opening
 
   // On phones the form is a page in the main content rather than a drawer, with its button bar floating above it.
@@ -98,24 +108,51 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     reader.current?.abort()
     const controller = new AbortController()
     reader.current = controller
-    setOpening(true); setError('')
+    setOpening(true); setError(''); setPhoto(null)
     let bitmap: ImageBitmap | undefined
     try {
       bitmap = await decode(file)
+      // A copy small enough for the AI to read, kept in case the reader asks for that.
+      setPhoto({ blob: (await render(bitmap, { rotation: 0, crop: fullCrop, maxEdge: 1568 })).blob, method })
       setOpening(false)
       setProgress({ stage: 'loading', progress: 0 })
       const prepared = await renderForOcr(bitmap, 0, fullCrop)
       const result = await recognize(prepared.blob, { signal: controller.signal, onProgress: setProgress })
       // Stray marks from the page edge or gutter are left out of the passage.
       const built = combine(result.paragraphs.filter(paragraph => !likelyNoise(paragraph)))
-      if (!built) { setError("Couldn't find text in this photo. Type the passage instead, or try another photo."); return }
+      if (!built) { setError("Couldn't find text in this photo. Try Read with AI, type the passage, or use another photo."); return }
       setText(previous => previous.trim() ? previous.trimEnd() + '\n\n' + built : built)
-      setScanned({ result, method })
+      setScanned({ method, text: built, engine: 'tesseract', language: result.language, confidence: result.confidence, durationMs: result.durationMs })
+      // Read with AI is offered only when the on-device reading looks poor.
+      if (result.confidence >= poorConfidence) setPhoto(null)
     } catch (cause) {
       if (!(cause instanceof OcrCancelledError)) setError(errorText(cause, bitmap ? 'Could not read the photo.' : 'Could not open the photo.'))
     } finally {
       bitmap?.close()
       if (reader.current === controller) { reader.current = null; setProgress(null); setOpening(false) }
+    }
+  }
+
+  // Only after the reader confirms: sends the last photo to the AI and puts its reading in place of the on-device one.
+  async function readWithAi() {
+    if (!photo) return
+    setConfirmAi(false)
+    reader.current?.abort()
+    const controller = new AbortController()
+    reader.current = controller
+    setAiReading(true); setError('')
+    try {
+      const result = await readPhotoWithAi(photo.blob, bookId || undefined, controller.signal)
+      if (!result.text) { setError("The AI couldn't find book text in this photo either."); return }
+      const previous = scanned?.text
+      setText(current => previous && current.includes(previous) ? current.replace(previous, result.text)
+        : current.trim() ? current.trimEnd() + '\n\n' + result.text : result.text)
+      setScanned({ method: photo.method, text: result.text, engine: 'ai', language: 'eng', durationMs: result.usage.durationMs })
+      setPhoto(null)
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(errorText(cause, 'Could not read the photo with AI.'))
+    } finally {
+      if (reader.current === controller) { reader.current = null; setAiReading(false) }
     }
   }
 
@@ -160,8 +197,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         close()
         return
       }
-      const recognition = scanned && { originalOcrText: scanned.result.text || undefined, recognition: { engine: 'tesseract' as const,
-        language: scanned.result.language, confidence: scanned.result.confidence, durationMs: scanned.result.durationMs } }
+      const recognition = scanned && { originalOcrText: scanned.text || undefined, recognition: { engine: scanned.engine,
+        language: scanned.language, confidence: scanned.confidence, durationMs: scanned.durationMs } }
       if (editing && passage) {
         const nextPassage = await notebook.updatePassage(passage.id, { correctedText: text, ...place, ...recognition })
         saved(await notebook.updateEntry(editing.id, { content: note, title: title(text) }), nextPassage)
@@ -181,7 +218,8 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   }
 
   const status = opening ? 'Opening photo…'
-    : reading ? (progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…') + ' ' + Math.round(progress.progress * 100) + '%'
+    : aiReading ? 'Reading with AI…'
+    : progress ? (progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…') + ' ' + Math.round(progress.progress * 100) + '%'
     : ''
   const canSave = Boolean(bookId) && !reading && Boolean(text.trim() || note.trim())
   // Adding is headed by the book alone; editing says what is being edited, with the book below.
@@ -230,6 +268,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     {/* One row that scrolls sideways when the labels get long. */}
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
       <Button variant="outline" size="sm" className="shrink-0" disabled={busy || opening || reading} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>
+      {photo && !reading && <Button variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setConfirmAi(true)}><Sparkles /> Read with AI</Button>}
       {detailButton('page', File, page.trim() ? 'Page ' + page.trim() : 'Page')}
       {detailButton('chapter', BookOpen, chapter.trim() ? 'Chapter ' + chapter.trim() : 'Chapter')}
     </div>
@@ -260,7 +299,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         {(opening || reading) && <div className="absolute inset-0 flex items-center justify-center">
           <div className="grid w-full max-w-64 justify-items-center gap-3 text-center" role="status" aria-live="polite">
             <p className="text-sm text-muted-foreground">{status}</p>
-            <Progress value={reading ? progress.progress * 100 : 0} aria-label="Text reading progress" />
+            {aiReading ? <Spinner /> : <Progress value={progress ? progress.progress * 100 : 0} aria-label="Text reading progress" />}
             <Button variant="outline" size="sm" onClick={() => reader.current?.abort()}>Cancel</Button>
           </div>
         </div>}
@@ -271,6 +310,19 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
         : bar}
     </form>
     {detailEditor}
+    <AlertDialog open={confirmAi} onOpenChange={setConfirmAi}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Read this photo with AI?</AlertDialogTitle>
+          <AlertDialogDescription>Folio sends the photo to Anthropic, whose AI reads its text in place of the reading done on this device.
+            It costs about $0.001 and counts toward your monthly AI budget.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => void readWithAi()}>Send photo</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </>
   if (pageRoot) return createPortal(<section className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4" aria-labelledby={formId + '-title'}>
     {/* Equal side columns keep the title centred between the close and save buttons. */}

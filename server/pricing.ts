@@ -7,6 +7,11 @@ export type TierConfig = { model: string; maxOutputTokens: number; effort: 'low'
 export type TokenCounts = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
 
 export const tiers = pricing.tiers as Record<ModelTier, TierConfig>
+// Reading a photo's text with the AI, when the reader asks for it.
+export const imageReading = pricing.imageReading as TierConfig
+// The most input tokens one photo is reserved at. The browser sends photos no larger than 1568 pixels on the long
+// edge, which the API counts at about 1,600 tokens; this leaves room for larger ones.
+export const imageTokenAllowance = 5000
 const models = pricing.models as Record<string, Rates>
 
 export function ratesFor(model: string) {

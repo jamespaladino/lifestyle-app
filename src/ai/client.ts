@@ -1,5 +1,5 @@
 // The browser side of the companion: talks only to Folio's own server, which holds the API key.
-import type { ChatEvent, ChatRequest, CompanionStatus } from './types'
+import type { ChatEvent, ChatRequest, CompanionStatus, ImageReadRequest, ImageReadResult, UsageSummary } from './types'
 
 const base = '/api/companion'
 
@@ -23,6 +23,30 @@ export async function companionStatus(): Promise<CompanionStatus> {
 
 export async function unlockCompanion(token: string): Promise<CompanionStatus> {
   const response = await fetch(base + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+  if (!response.ok) throw await failure(response)
+  return response.json()
+}
+
+export async function companionUsage(): Promise<UsageSummary> {
+  const response = await fetch(base + '/usage', { cache: 'no-store' }).catch(() => undefined)
+  if (!response) throw new CompanionError('The companion server is not running. Start Folio with npm run dev or npm run preview.')
+  if (!response.ok) throw await failure(response)
+  return response.json()
+}
+
+export async function setMonthlyBudget(limitUsd: number): Promise<UsageSummary> {
+  const response = await fetch(base + '/budget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ limitUsd }) })
+  if (!response.ok) throw await failure(response)
+  return response.json()
+}
+
+// Sends one photo to the AI to read its text. Only call this after the reader has explicitly asked for it.
+export async function readPhotoWithAi(photo: Blob, bookId: string | undefined, signal: AbortSignal): Promise<ImageReadResult> {
+  const bytes = new Uint8Array(await photo.arrayBuffer())
+  let binary = ''
+  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  const request: ImageReadRequest = { image: btoa(binary), mediaType: photo.type as ImageReadRequest['mediaType'], ...(bookId && { bookId }) }
+  const response = await fetch(base + '/read-image', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal })
   if (!response.ok) throw await failure(response)
   return response.json()
 }
