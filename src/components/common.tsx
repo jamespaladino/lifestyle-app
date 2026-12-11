@@ -144,7 +144,7 @@ export function Modal({ title, description, children, close, wide = false, compa
       {header}
       {pinned ? <>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-4 pb-6">{children}</div>
-        {footer && <DialogFooter className="mx-0 mb-0 shrink-0 px-6 py-4">{footer}</DialogFooter>}
+        {footer && <DialogFooter className="mx-0 mb-0 shrink-0 bg-transparent px-6 py-4">{footer}</DialogFooter>}
       </> : children}
     </DialogContent>
   </Dialog>
@@ -174,7 +174,7 @@ export function ConfirmDelete({ title, description, action, busy, error, close, 
         <AlertDialogDescription>{description}</AlertDialogDescription>
       </AlertDialogHeader>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <AlertDialogFooter>
+      <AlertDialogFooter className="bg-transparent">
         <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
         {/* A plain Button, not AlertDialogAction, so the dialog stays open while deleting. */}
         <Button variant="destructive" disabled={busy} onClick={confirm}>{busy ? busyLabel : action}</Button>
