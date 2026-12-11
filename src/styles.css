@@ -258,12 +258,13 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .review-match-results { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: .3rem .35rem; }
 
 
-.import-list { display: grid; gap: .75rem; margin-top: .8rem; }
+.import-list { display: grid; gap: .75rem; }
 .group-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .45rem 0; }
-.import-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; border-block: 1px solid var(--border); padding: .6rem 0; margin-top: .85rem; font-size: .875rem; }
-.import-bulk-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
-.import-bulk-year { display: flex; flex-wrap: wrap; gap: .45rem; }
-.import-select-all, .import-group-title { display: flex; align-items: center; gap: .55rem; }
+/* The heading row above an import list: the same 10px top and bottom as the rows below it. */
+.import-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .625rem 0; font-size: .875rem; }
+/* The import page has its own buttons along the bottom on larger screens, and no navigation bar on phones. */
+.library-selection.import-selection { bottom: 5.5rem; }
+.import-group-title { display: flex; align-items: center; gap: .75rem; }
 .progress { display: grid; font-size: .84rem; gap: .15rem; }
 
 .book-sync-body.with-results { display: flex; flex-direction: column; overflow: hidden; }
@@ -272,19 +273,10 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .sync-result-panel[data-state="active"] { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 .job-activity { min-width: 0; width: 100%; display: flex; align-items: center; gap: .55rem; text-align: left; border: 1px solid var(--border); border-radius: 7px; background: var(--card); padding: .55rem .65rem; }
-.job-activity.compact:hover { background: var(--accent); }
-.job-activity-collapsed-label { display: none; }
-[data-collapsible="icon"] .sidebar-jobs .job-activity-collapsed-label { display: block; font-size: .72rem; font-weight: 600; }
 .job-activity-text { min-width: 0; display: grid; flex: 1; gap: .23rem; }
 .job-activity strong { min-width: 0; font-weight: 600; font-size: .875rem; }
 .job-activity small { color: var(--muted-foreground); overflow-wrap: anywhere; }
-.job-activity.compact { padding: .45rem .5rem; }
-.job-activity.compact strong { font-size: .75rem; overflow-wrap: anywhere; }
 
-.sidebar-jobs { display: grid; gap: .45rem; width: 100%; }
-[data-collapsible="icon"] .sidebar-jobs .job-activity { flex-direction: column; gap: .2rem; }
-[data-collapsible="icon"] .sidebar-jobs .job-activity-text { width: 100%; }
-[data-collapsible="icon"] .sidebar-jobs strong, [data-collapsible="icon"] .sidebar-jobs small { display: none; }
 
 .copy-text { margin-top: 1rem; }
 .initial, .auth { min-height: 100dvh; display: grid; place-items: center; padding: 1.15rem; }
@@ -317,6 +309,7 @@ body[data-entry-page] .mobile-bar { display: none !important; }
     max-width: calc(100% - 1.15rem);
   }
   .main-content:has(.library-selection) { padding-bottom: calc(12rem + env(safe-area-inset-bottom)); }
+  .library-selection.import-selection { bottom: calc(1rem + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 460px) {
   .mobile-bar a, .mobile-bar button { padding-inline: 0; font-size: .6875rem; }

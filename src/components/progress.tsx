@@ -12,8 +12,8 @@ export type JobStatus = {
 }
 
 // shadcn Progress for a count of finished items.
-export function Progress({ value, max, label }: { value: number; max: number; label: string }) {
+export function Progress({ value, max, label, id }: { value: number; max: number; label: string; id?: string }) {
   const total = Math.max(1, max)
   const current = Math.min(total, Math.max(0, value))
-  return <ProgressBar aria-label={label} value={current / total * 100} getValueLabel={() => current + ' of ' + total} />
+  return <ProgressBar id={id} aria-label={label} value={current / total * 100} getValueLabel={() => current + ' of ' + total} />
 }

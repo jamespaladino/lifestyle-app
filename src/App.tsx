@@ -157,23 +157,22 @@ function Brand() {
   return <a className="brand" href="#home" aria-label="Folio home"><span className="brand-icon"><Diameter size={20} strokeWidth={1.7} aria-hidden="true" /></span></a>
 }
 
-function JobActivity({ status, icon: Icon, collapsedLabel, open, compact = false }: {
-  status: JobStatus; icon?: typeof ArrowDownToLine; collapsedLabel?: string; open: () => void; compact?: boolean
+function JobActivity({ status, icon: Icon, open }: {
+  status: JobStatus; icon?: typeof ArrowDownToLine; open: () => void
 }) {
+  const showProgress = status.running || status.total > 0 && status.done < status.total
   const content = <>
     {Icon && <Icon size={16} aria-hidden />}
-    {collapsedLabel && <span className="job-activity-collapsed-label" aria-hidden="true">{collapsedLabel}</span>}
     <span className="job-activity-text">
-      <strong>{status.label}</strong>
-      {(status.running || status.total > 0 && status.done < status.total) && <>
-        <Progress label={status.label} value={status.done} max={status.total} />
-        <small>{status.done} of {status.total}{!compact && status.currentTitle && ' · ' + status.currentTitle}</small>
-      </>}
-      {!compact && status.message && <small>{status.message}</small>}
+      <span className="flex min-w-0 items-baseline justify-between gap-2">
+        <strong>{status.label}</strong>
+        {showProgress && <small className="shrink-0 whitespace-nowrap tabular-nums">{status.done} of {status.total}</small>}
+      </span>
+      {showProgress && <Progress label={status.label} value={status.done} max={status.total} />}
+      {showProgress && status.currentTitle && <small>{status.currentTitle}</small>}
+      {status.message && <small>{status.message}</small>}
     </span>
   </>
-  if (compact) return <Button variant="ghost" className="job-activity compact h-auto whitespace-normal" onClick={open}
-    aria-label={status.label + ' · View details'} title={status.label}>{content}</Button>
   return <div className="job-activity">
     {content}
     {status.togglePause && <Button size="icon" variant="ghost" onClick={status.togglePause}
@@ -306,7 +305,6 @@ function Workspace({ session }: { session: Session | null }) {
   const importHistory = useMemo(() => createImportHistory(account), [account])
   const [pastImports, setPastImports] = useState(() => importHistory.load())
   useEffect(() => setPastImports(importHistory.load()), [importHistory])
-  const [insightFilters, setInsightFilters] = useState(defaultFinishedInsightFilters)
   const [classFilters, setClassFilters] = useState(emptyClassFilters)
   const [classSort, setClassSort] = useState<ClassificationSort | Archetype>()
   const [weightFilters, setWeightFilters] = useState(emptyWeightFilters)
@@ -440,7 +438,7 @@ function Workspace({ session }: { session: Session | null }) {
   }
 
   const openInsightBooks: InsightDrill = (label, ids, facets) => {
-    const result = libraryDrillFilters(entries, classes, { ...insightFilters, status: 'finished' }, label, ids, facets)
+    const result = libraryDrillFilters(entries, classes, { ...defaultFinishedInsightFilters, status: 'finished' }, label, ids, facets)
     applyingDrill.current = true
     setFilters(result.basic)
     setClassFilters(result.classification)
@@ -754,10 +752,6 @@ function Workspace({ session }: { session: Session | null }) {
     </article>
   })}</div>
 
-  const compactJobActivity = <>
-    {importStatus && <JobActivity status={importStatus} icon={ArrowDownToLine} compact open={() => { window.location.hash = 'import' }} />}
-  </>
-
   function setSidebarOpen(open: boolean) {
     localStorage.setItem('folio-sidebar', open ? 'expanded' : 'collapsed')
     setCollapsed(!open)
@@ -829,10 +823,6 @@ function Workspace({ session }: { session: Session | null }) {
         </SidebarGroupContent></SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        {importStatus && <>
-          <div className="sidebar-jobs">{compactJobActivity}</div>
-          <SidebarSeparator className="mx-0" />
-        </>}
         <SidebarMenu><SidebarMenuItem>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -893,7 +883,7 @@ function Workspace({ session }: { session: Session | null }) {
           </header>
           <NotebookView revision={notebookRevision} library={entries} notebook={notebook} />
         </div> :
-        isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile} filters={insightFilters} setFilters={setInsightFilters}
+        isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile}
           drill={openInsightBooks} /></Suspense> :
         route === 'settings' ? <div className="settings-page">
           <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
@@ -999,7 +989,7 @@ function Workspace({ session }: { session: Session | null }) {
           </div>
           <ActiveLibraryFilters groups={activeFilterGroups} clearAll={clearLibraryFilters} />
           {selectedBooks.length > 0 && <div className="library-selection" role="group" aria-label="Bulk actions for selected books">
-              <span role="status" className="muted">{selectedBooks.length} selected</span>
+              <span role="status" className="muted mr-2">{selectedBooks.length} selected</span>
               <Button variant="outline" disabled={busy} aria-haspopup="dialog" onClick={() => setBulkActionsOpen(true)}>
                 <CommandIcon /> Actions
               </Button>

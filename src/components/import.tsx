@@ -1,25 +1,27 @@
 // Import library: a full-page flow in four steps (add books, review, confirm, import).
 // The page stays mounted while an import runs, so leaving it doesn't stop the job.
-import { Check, CircleAlert, CircleCheck, FileText, ArrowDownToLine, Library, Paperclip, Pen, RotateCw, Search, X } from 'lucide-react'
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { CalendarCheck, Check, CircleAlert, Command as CommandIcon, Info, CircleCheck, FileText, Library, Paperclip, Pen, RotateCw, Search, X } from 'lucide-react'
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { duplicate, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
 import { importIssues, importValues, parseMarkdown, type ImportRow } from '../markdown'
 import { bookDetails, matchBookMetadata, type Result } from '../open-library'
 import { errorMessage, SearchResults } from './book-forms'
-import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from '@/components/ui/input-group'
-import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Cover, Modal, SelectionCheckbox } from './common'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
+import { Cover, FormField, Modal, SelectionCheckbox, usePhone } from './common'
+import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
+import { CommandPalette, CommandResults, CommandRow, CommandSection } from './command'
+import { statusIcons } from './status-icons'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
 import { Progress, type JobStatus } from './progress'
 import { useJobPause } from './use-job-pause'
 import { newId } from '../lib/id'
@@ -76,13 +78,17 @@ async function fileText(file: File) {
   } finally { await task.destroy() }
 }
 
-function Stepper({ current }: { current: Step }) {
-  const index = steps.findIndex(step => step.id === current)
-  return <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" aria-label="Import steps">
+function Stepper({ current, complete = false }: { current: Step; complete?: boolean }) {
+  // Once the import has finished every step shows as done.
+  const index = complete ? steps.length : steps.findIndex(step => step.id === current)
+  // On phones each step takes an equal share of the width with its label below its number, and a line runs from the
+  // previous number to this one, stopping 4px short of each.
+  return <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm max-md:flex-nowrap max-md:items-start max-md:gap-x-0 max-md:text-xs" aria-label="Import steps">
     {steps.map((step, i) => <Fragment key={step.id}>
-      {i > 0 && <li aria-hidden="true" className="h-px w-6 bg-border sm:w-10" />}
-      <li className={'flex items-center gap-2 ' + (i === index ? 'font-medium text-foreground' : 'text-muted-foreground')}
+      {i > 0 && <li aria-hidden="true" className="h-px w-6 bg-border sm:w-10 max-md:hidden" />}
+      <li className={'relative flex items-center gap-2 max-md:flex-1 max-md:basis-0 max-md:flex-col max-md:gap-1 max-md:text-center ' + (i === index ? 'font-medium text-foreground' : 'text-muted-foreground')}
         aria-current={i === index ? 'step' : undefined}>
+        {i > 0 && <span aria-hidden="true" className="absolute top-3 right-[calc(50%+16px)] left-[calc(-50%+16px)] hidden h-px bg-border max-md:block" />}
         <span className={'grid size-6 place-items-center rounded-full border text-xs tabular-nums ' +
           (i < index ? 'border-primary bg-primary text-primary-foreground' : i === index ? 'border-primary text-foreground' : '')}>
           {i < index ? <Check className="size-3.5" /> : i + 1}
@@ -91,6 +97,35 @@ function Stepper({ current }: { current: Step }) {
       </li>
     </Fragment>)}
   </ol>
+}
+
+// A checkbox that slides in from the left when selecting starts on phones, pushing the row's content across, and
+// slides out again when it ends. `gap` cancels the space after it while hidden: 12px beside headings, 10px in rows,
+// where the checkbox also keeps 2px more so it sits 12px from the cover.
+function SlideIn({ show, gap, children }: { show: boolean; gap: 'heading' | 'row'; children: ReactNode }) {
+  return <span inert={!show} className={'grid shrink-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out motion-reduce:transition-none '
+    + (show ? 'grid-cols-[1fr] opacity-100' + (gap === 'row' ? ' mr-0.5' : '') : 'grid-cols-[0fr] opacity-0 ' + (gap === 'row' ? '-mr-2.5' : '-mr-3'))}>
+    <span className="flex min-w-0 items-center overflow-hidden p-0.5 -m-0.5">{children}</span>
+  </span>
+}
+
+// Progress with the screen to itself: a title, the bar and a count, centred in the area beside the sidebar. Nothing
+// overlays the page, so the bar's buttons still work.
+function ScreenProgress({ title, label, done, total }: { title: string; label: string; done: number; total: number }) {
+  return <ScreenCenter>
+    <div role="status" className="grid w-full max-w-sm gap-3 text-center">
+      <p className="font-medium">{title}</p>
+      <Progress label={label} value={done} max={total} />
+      <p className="text-sm text-muted-foreground tabular-nums">{done} of {total}</p>
+    </div>
+  </ScreenCenter>
+}
+
+// Centres its content in the screen beside the sidebar. Only the content takes taps, so the bars around it still work.
+function ScreenCenter({ children }: { children: ReactNode }) {
+  return <div className="pointer-events-none fixed inset-y-0 right-0 left-(--content-offset) grid place-items-center px-10 max-md:left-0">
+    <div className="pointer-events-auto grid max-h-[70dvh] w-full justify-items-center overflow-y-auto">{children}</div>
+  </div>
 }
 
 export function ImportBooks({ entries, add, close, report, done, finished }: {
@@ -106,7 +141,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
   const [selection, setSelection] = useState<ImportRow | null>(null)
   const [query, setQuery] = useState('')
   const [progress, setProgress] = useState<ImportProgress | null>(null)
-  const { paused, togglePause, waitUntilResumed, resume } = useJobPause()
+  const { paused, waitUntilResumed, resume } = useJobPause()
   const [matchSummary, setMatchSummary] = useState('')
   const [error, setError] = useState('')
   const [failures, setFailures] = useState<string[]>([])
@@ -117,7 +152,12 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
   const [result, setResult] = useState('')
   const [saved, setSaved] = useState<number[]>([])
   const [selected, setSelected] = useState(() => new Set<number>())
-  const [bulkYear, setBulkYear] = useState('')
+  const [bulkActionsOpen, setBulkActionsOpen] = useState(false)
+  // On phones the checkboxes stay hidden until Select is tapped; Done hides them again and clears the selection.
+  const phone = usePhone()
+  const [selecting, setSelecting] = useState(false)
+  const showChecks = !phone || selecting
+  const [bulkYear, setBulkYear] = useState<string | null>(null)
   const top = useRef<HTMLDivElement>(null)
   const controller = useRef<AbortController | null>(null)
   const disposed = useRef(false)
@@ -158,16 +198,15 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
 
   useEffect(() => {
     if (progress) report({
-      ...progress, label: paused ? 'Import paused' : progress.label, running: true, paused,
+      ...progress, label: paused ? 'Import paused' : 'Importing', running: true, paused,
       message: paused ? undefined : progress.title,
-      togglePause: progress.canPause ? togglePause : undefined,
     })
     else if (result) report({
       label: failures.length ? 'Import finished with issues' : 'Import complete',
       done: saved.length, total: saved.length, running: false, message: result,
     })
     else report(null)
-  }, [progress, result, saved.length, failures.length, report, paused, togglePause])
+  }, [progress, result, saved.length, failures.length, report, paused])
 
   const groups = [...new Set(rows.map(row => row.section))]
   const books = useMemo(() => new Map(rows.map(row => {
@@ -187,14 +226,12 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
   }, [rows, books, entries, saved])
   const unsaved = rows.filter(row => !saved.includes(row.id))
   const selectedRows = unsaved.filter(row => selected.has(row.id))
-  const selectedFinished = selectedRows.filter(row => row.status === 'finished')
   const candidates = unsaved.filter(row => !duplicateIds.has(row.id))
   const issues = new Map(candidates.map(row => [row.id, importIssues(row)]))
   const blocked = candidates.filter(row => issues.get(row.id)!.length > 0)
   const matchable = candidates.filter(row => row.title.trim() && !review[row.id]?.book)
   const busy = !!progress
   const retryable = matchable.filter(row => retryableMessages.has(review[row.id]?.message))
-  const matchedCount = candidates.filter(row => review[row.id]?.book).length
   // Match automatically when the Match step opens; stopping keeps what was found.
   useEffect(() => {
     if (step !== 'match' || autoMatched.current || busy || !rows.length) return
@@ -220,9 +257,16 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     })
   }
 
-  function updateSelected(update: Partial<ImportRow>, targets = selectedRows) {
-    const ids = new Set(targets.map(row => row.id))
-    setRows(current => current.map(row => ids.has(row.id) ? { ...row, ...update } : row))
+  // Bulk actions for the selected rows, the same as the Library's: a status, or a completion year for those marked Read.
+  function setSelectedStatus(status: Status) {
+    const ids = new Set(selectedRows.map(row => row.id))
+    setRows(current => current.map(row => ids.has(row.id) ? { ...row, status } : row))
+  }
+
+  function setSelectedYear(year: string) {
+    const ids = new Set(selectedRows.filter(row => row.status === 'finished').map(row => row.id))
+    setRows(current => current.map(row => ids.has(row.id) ? { ...row, year, date: '' } : row))
+    setBulkYear(null)
   }
 
   function startReview() {
@@ -233,7 +277,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     setReview({})
     setSaved([])
     setSelected(new Set())
-    setBulkYear('')
+    setBulkYear(null)
     setResult('')
     setFailures([])
     setMatchSummary('')
@@ -339,8 +383,13 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
   }
 
   // Confirm-step summary: what will be imported, by status, and what is left out.
+  // Matching the whole list takes over the screen. Fetching the details for one chosen match doesn't, so the list
+  // stays where it was scrolled. Only whole-list runs mark their progress `canPause`.
+  const matchingAll = !!progress?.canPause
+  // For the Match step's summary: books Open Library matched, and checked books it couldn't.
+  const matchedRows = candidates.filter(row => review[row.id]?.book).length
+  const needsReview = candidates.filter(row => review[row.id] && !review[row.id].book).length
   const byStatus = (Object.keys(statuses) as Status[]).map(status => ({ status, count: candidates.filter(row => row.status === status).length }))
-    .filter(item => item.count)
   const finishedImport = step === 'import' && !busy && !!result
 
   const actions = step === 'source' ? <>
@@ -349,23 +398,20 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
   </> : step === 'match' ? <>
     {/* Going back stops matching; what was found so far is kept. */}
     <Button variant="outline" onClick={() => { controller.current?.abort(); resume(); setStep('source'); setMatchSummary('') }}>Back</Button>
-    {progress?.canPause ? <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>
-      : <Button onClick={() => setStep('review')}>Continue</Button>}
+    <Button disabled={busy} onClick={() => setStep('review')}>Continue</Button>
   </> : step === 'review' ? <>
     <Button variant="outline" disabled={busy} onClick={() => setStep('match')}>Back</Button>
     <Button disabled={busy || !!reviewReason} onClick={() => setStep('confirm')}>Continue</Button>
   </> : step === 'confirm' ? <>
     <Button variant="outline" onClick={() => setStep('review')}>Back</Button>
-    <Button disabled={!!reviewReason} onClick={() => void runImport()}><ArrowDownToLine /> Import {plural(candidates.length, 'book')}</Button>
-  </> : finishedImport ? <>
-    <Button variant="outline" onClick={restart}>Import more</Button>
-    <Button onClick={done}><Library /> View library</Button>
-  </> : <>
+    <Button disabled={!!reviewReason} onClick={() => void runImport()}>Start import</Button>
+  </> : finishedImport ? null : <>
     <Button variant="ghost" asChild><a href="#all">Keep browsing</a></Button>
-    {progress?.canPause && <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>}
   </>
 
-  return <div className="import-page mx-auto flex w-full max-w-5xl flex-col max-md:pt-12" ref={top}>
+  // On phones the page starts right under the fixed bar (its top padding, a 32px button, 8px and its 1px border),
+  // then the same 32px above the stepper as below it.
+  return <div className="import-page mx-auto flex w-full max-w-5xl flex-col max-md:-mt-[max(1.65rem,env(safe-area-inset-top))] max-md:pt-[calc(max(.5rem,env(safe-area-inset-top))+41px+2rem)]" ref={top}>
     {/* On phones the buttons sit in a bar fixed to the top, like the add highlight page; larger screens keep them at the bottom. */}
     {/* The back or cancel button sits on the left, the title in the middle and the next step on the right. */}
     <div className="fixed inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b bg-background/95 px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur md:hidden
@@ -377,9 +423,9 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     <header className="page-heading max-md:sr-only">
       <div><h1>Import library</h1><p>Bring in your reading history, check it, then add it to your library.</p></div>
     </header>
-    <div className="mb-8 md:-mt-2"><Stepper current={step} /></div>
+    <div className="mb-8 md:-mt-2"><Stepper current={step} complete={finishedImport} /></div>
 
-    <div className="flex-1 pb-6">
+    <div className="flex flex-1 flex-col pb-6 md:pb-20">
       {step === 'source' && <div className="grid gap-6">
         <Field>
           {/* The placeholder shows the format; the label stays for screen readers. */}
@@ -420,24 +466,27 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
         {error && <Alert variant="destructive"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
       </div>}
 
-      {step === 'match' && <div className="grid gap-4">
-        {busy && progress ? <Card>
-          <CardHeader>
-            <CardTitle>{paused ? 'Paused' : 'Importing'}</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-2" role="status">
-            <Progress label="Matching progress" value={progress.done} max={progress.total} />
-            <p className="text-sm text-muted-foreground tabular-nums">{progress.done} of {progress.total} checked</p>
-          </CardContent>
-        </Card> : duplicateIds.size > 0 && <p className="text-sm text-muted-foreground" role="status">
-          {plural(duplicateIds.size, 'book') + ' already in your library will be skipped.'}
-        </p>}
-        {!busy && retryable.length > 0 && autoMatched.current && <Alert><CircleAlert /><AlertDescription>
-          {plural(retryable.length, 'book')} {retryable.length === 1 ? "wasn't" : "weren't"} checked{matchSummary.startsWith('Open Library is unavailable') ? ' because Open Library didn’t respond' : ''}. Retry, or continue and they'll be added as entered.
-        </AlertDescription>
-          <AlertAction><Button variant="outline" size="sm" onClick={() => void matchAll()}><RotateCw /> Retry</Button></AlertAction></Alert>}
-        <ItemGroup className="gap-2 has-data-[size=sm]:gap-2">
-          {candidates.map(row => {
+      {/* While matching runs, the progress has the page to itself; the list appears once it's done. */}
+      {step === 'match' && matchingAll && progress && <ScreenProgress title={paused ? 'Paused' : 'Adding books'} label="Matching progress" done={progress.done} total={progress.total} />}
+
+      {step === 'match' && !matchingAll && <div className="grid gap-4">
+        {/* Stock shadcn alerts, with a title, description and action. */}
+        {matchedRows > 0 || needsReview > 0 ? <Alert role="status">{needsReview ? <CircleAlert /> : <CircleCheck />}
+          <AlertTitle>{plural(matchedRows, 'book') + ' matched'}</AlertTitle>
+          <AlertDescription>{needsReview ? plural(needsReview, 'book') + (needsReview === 1 ? ' needs' : ' need') + ' your review.' : 'Every book matched.'}</AlertDescription>
+        </Alert> : null}
+        {duplicateIds.size > 0 && <Alert role="status"><Info />
+          <AlertTitle>{plural(duplicateIds.size, 'book') + ' already in your library will be skipped'}</AlertTitle>
+        </Alert>}
+        {!busy && retryable.length > 0 && autoMatched.current && <Alert><CircleAlert />
+          <AlertTitle>{plural(retryable.length, 'book')} {retryable.length === 1 ? "wasn't" : "weren't"} checked</AlertTitle>
+          <AlertDescription>{matchSummary.startsWith('Open Library is unavailable') ? 'Open Library didn’t respond. ' : ''}Retry, or continue and they'll be added as entered.</AlertDescription>
+          <AlertAction><Button variant="ghost" size="xs" onClick={() => void matchAll()}><RotateCw /> Retry</Button></AlertAction>
+        </Alert>}
+        <div>
+        <div className="import-bulk border-b"><h2 className="text-sm font-medium">Books <span className="font-normal text-muted-foreground tabular-nums">({candidates.length})</span></h2></div>
+        <ItemGroup className="gap-0 has-data-[size=sm]:gap-0">
+          {candidates.map((row, index) => {
             const outcome = review[row.id]
             const entered = importValues(row).book
             const findMatch = () => { setSelection(row); setQuery([row.title, entered.authors[0]].filter(Boolean).join(' ')) }
@@ -447,7 +496,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
             const state = attention ? (outcome.message === 'Metadata unavailable' ? "Couldn't check" : outcome.message === 'No match found' ? 'No match found' : 'Needs a match')
               : book ? 'Matched' : ''
             const shown = book ?? entered
-            return <Item key={row.id} variant="outline" size="sm" className={attention ? 'border-destructive/40' : undefined}>
+            return <Fragment key={row.id}>{index > 0 && <ItemSeparator className="my-0" />}<Item size="sm" className="px-0">
               <ItemMedia className="w-10 shrink-0 self-start [&_.cover-art]:hidden"><Cover book={shown} index={row.id} /></ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle className="wrap-anywhere">{shown.title || 'Untitled'}</ItemTitle>
@@ -460,32 +509,13 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
                 <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={'Edit match for ' + row.title} disabled={busy} onClick={findMatch}><Pen /></Button></TooltipTrigger>
                   <TooltipContent>Edit match</TooltipContent></Tooltip>
               </ItemActions>
-            </Item>
+            </Item></Fragment>
           })}
         </ItemGroup>
+        </div>
       </div>}
 
       {step === 'review' && <div className="grid gap-4">
-        <div className="import-bulk mt-0">
-          <Label className="import-select-all">
-            <SelectionCheckbox label="Select all rows" ids={unsaved.map(row => row.id)} selected={selected} disabled={busy} toggle={toggleSelection} />
-            Select all
-          </Label>
-          <span className="muted" role="status">{selectedRows.length} selected</span>
-          {selectedRows.length > 0 && <div className="import-bulk-actions">
-            <NativeSelect aria-label="Change status for selected rows" disabled={busy} value="" onChange={e => {
-              if (e.target.value) updateSelected({ status: e.target.value as Status })
-            }}><NativeSelectOption value="">Set reading status</NativeSelectOption>{Object.entries(statuses).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect>
-            <form className="import-bulk-year" onSubmit={e => {
-              e.preventDefault()
-              updateSelected({ year: bulkYear, date: '' }, selectedFinished)
-              setBulkYear('')
-            }}>
-              <Input className="w-24" aria-label="Completion year for selected books marked Read" type="number" min="1" max="9999" placeholder="Year" value={bulkYear} onChange={e => setBulkYear(e.target.value)} disabled={busy || !selectedFinished.length} required />
-              <Button variant="outline" type="submit" disabled={busy || !selectedFinished.length || !bulkYear}>Set year</Button>
-            </form>
-          </div>}
-        </div>
         {progress && <div className="progress" role="status">
           <p>{paused ? 'Paused' : progress.label} · {progress.done} of {progress.total} checked</p>
           <p className="muted">{progress.title}</p>
@@ -493,100 +523,163 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
         </div>}
         {/* Missing statuses show on the rows themselves, so only other problems get a notice. */}
         {reviewReason && !missingStatus && !busy && <Alert><CircleAlert /><AlertDescription>{reviewReason}</AlertDescription></Alert>}
-        <div className="import-list mt-0">
+        {selectedRows.length > 0 && <div className="library-selection import-selection" role="group" aria-label="Bulk actions for selected books">
+          <span role="status" className="muted mr-2">{selectedRows.length} selected</span>
+          <Button variant="outline" disabled={busy} aria-haspopup="dialog" onClick={() => setBulkActionsOpen(true)}>
+            <CommandIcon /> Actions
+          </Button>
+          {bulkActionsOpen && <CommandPalette open onOpenChange={open => { if (!open) setBulkActionsOpen(false) }}
+            title="Import actions" description="Choose an action for the selected books.">
+            <Command label="Search import actions">
+              <CommandInput placeholder="Search actions…" autoFocus />
+              <CommandResults>
+                <CommandEmpty>No matching actions</CommandEmpty>
+                <CommandSection heading="Status">
+                  {(Object.entries(statuses) as [Status, string][]).map(([value, label]) => {
+                    const Icon = statusIcons[value]
+                    return <CommandRow key={value} value={label} keywords={['reading status']}
+                      disabled={selectedRows.every(row => row.status === value)}
+                      onSelect={() => { setBulkActionsOpen(false); setSelectedStatus(value) }}>
+                      <Icon />{label}
+                    </CommandRow>
+                  })}
+                </CommandSection>
+                <CommandSection heading="Details">
+                  <CommandRow value="Completion year" keywords={['reading details']}
+                    disabled={!selectedRows.some(row => row.status === 'finished')}
+                    onSelect={() => { setBulkActionsOpen(false); setBulkYear('') }}>
+                    <CalendarCheck />Completion year
+                  </CommandRow>
+                </CommandSection>
+              </CommandResults>
+            </Command>
+          </CommandPalette>}
+          <Button size="icon" variant="ghost" aria-label="Clear selection" title="Clear selection" disabled={busy} onClick={() => setSelected(new Set())}><X size={19} /></Button>
+        </div>}
+        <div>
+        <div className="import-bulk border-b">
+          <SlideIn show={showChecks} gap="heading"><SelectionCheckbox label="Select all rows" ids={candidates.map(row => row.id)} selected={selected} disabled={busy} toggle={toggleSelection} /></SlideIn>
+          <h2 className="text-sm font-medium">Books <span className="font-normal text-muted-foreground tabular-nums">({candidates.length})</span></h2>
+          {phone && <Button variant="ghost" className="-my-1.5 ml-auto" disabled={busy} aria-pressed={selecting}
+            onClick={() => { if (selecting) setSelected(new Set()); setSelecting(!selecting) }}>{selecting ? 'Done' : 'Select books'}</Button>}
+        </div>
+        <div className="import-list">
+          {/* Books already in the library are skipped, so they aren't listed here. */}
           {groups.map(section => {
-            const group = rows.filter(row => row.section === section)
+            const group = rows.filter(row => row.section === section && !duplicateIds.has(row.id))
+            if (!group.length) return null
             const common = group.every(row => row.status === group[0].status) ? group[0].status : ''
             return <section key={section}>
-              <div className="group-heading"><div className="import-group-title"><SelectionCheckbox label={'Select section ' + section} ids={group.filter(row => !saved.includes(row.id)).map(row => row.id)} selected={selected} disabled={busy} toggle={toggleSelection} /><h3>{section}</h3></div><NativeSelect aria-label={'Status for section ' + section} disabled={busy} value={common} onChange={e => {
+              {section !== 'Unheaded entries' && <div className="group-heading"><div className="import-group-title"><SlideIn show={showChecks} gap="heading"><SelectionCheckbox label={'Select section ' + section} ids={group.filter(row => !saved.includes(row.id)).map(row => row.id)} selected={selected} disabled={busy} toggle={toggleSelection} /></SlideIn><h3 className="text-sm font-medium">{section}</h3></div><NativeSelect aria-label={'Status for section ' + section} disabled={busy} value={common} onChange={e => {
                 const status = e.target.value as Status | ''
-                setRows(current => current.map(row => row.section === section && !saved.includes(row.id) ? { ...row, status } : row))
-              }}><NativeSelectOption value="">Choose section status</NativeSelectOption>{Object.entries(statuses).map(([key, label]) => <NativeSelectOption value={key} key={key}>{label}</NativeSelectOption>)}</NativeSelect></div>
-              <ItemGroup className="gap-2 has-data-[size=sm]:gap-2">
-                {group.map(row => {
-                  const dupe = duplicateIds.has(row.id)
+                setRows(current => current.map(row => row.section === section && !saved.includes(row.id) && !duplicateIds.has(row.id) ? { ...row, status } : row))
+              }}><NativeSelectOption value="">Status</NativeSelectOption>{Object.entries(statuses).map(([key, label]) => <NativeSelectOption value={key} key={key}>{label}</NativeSelectOption>)}</NativeSelect></div>}
+              <ItemGroup className="gap-0 has-data-[size=sm]:gap-0">
+                {group.map((row, index) => {
                   const rowIssues = issues.get(row.id) ?? []
                   const shown = review[row.id]?.book ?? importValues(row).book
                   const name = row.title || 'untitled book'
-                  return <Item key={row.id} variant="outline" size="sm" className={dupe ? 'opacity-60' : undefined}>
-                    <SelectionCheckbox label={'Select ' + name} ids={[row.id]} selected={selected} disabled={busy} toggle={toggleSelection} />
+                  return <Fragment key={row.id}>{index > 0 && <ItemSeparator className="my-0" />}<Item size="sm" className="px-0">
+                    <SlideIn show={showChecks} gap="row"><SelectionCheckbox label={'Select ' + name} ids={[row.id]} selected={selected} disabled={busy} toggle={toggleSelection} /></SlideIn>
                     <ItemMedia className="w-10 shrink-0 self-start [&_.cover-art]:hidden"><Cover book={shown} index={row.id} /></ItemMedia>
                     <ItemContent className="min-w-0">
                       <ItemTitle className="wrap-anywhere">{shown.title || 'Untitled'}</ItemTitle>
                       <ItemDescription>{[shown.authors.join(', '), shown.publication_year].filter(Boolean).join(' · ') || 'No author'}</ItemDescription>
                     </ItemContent>
-                    <ItemActions className="flex-wrap justify-end">
-                      {dupe ? <Badge variant="outline">Already in your library</Badge> : <>
-                        {/* The year sits to the left of the status, so the status doesn't move when it appears. */}
+                    <ItemActions className="flex-wrap justify-end max-md:flex-col-reverse max-md:items-end">
+                      <>
+                        {/* The year sits to the left of the status, so the status doesn't move when it appears; on phones
+                          it sits below the status instead. */}
                         {row.status === 'finished' && <Input className="h-7 w-20" aria-label={'Completion year for ' + name} placeholder="Year"
                           aria-invalid={rowIssues.includes('Enter a completion year from 1 to 9999.')} type="number" min="1" max="9999" value={row.year} disabled={busy}
                           onChange={e => patch(row.id, { year: e.target.value, date: '' })} />}
                         <NativeSelect size="sm" aria-label={'Status for ' + name} value={row.status} disabled={busy}
                           onChange={e => patch(row.id, { status: e.target.value as Status | '' })}>
-                          <NativeSelectOption value="">Choose status</NativeSelectOption>
+                          <NativeSelectOption value="">Status</NativeSelectOption>
                           {Object.entries(statuses).map(([key, label]) => <NativeSelectOption value={key} key={key}>{label}</NativeSelectOption>)}
                         </NativeSelect>
-                      </>}
+                      </>
                     </ItemActions>
-                  </Item>
+                  </Item></Fragment>
                 })}
               </ItemGroup>
             </section>
           })}
         </div>
+        </div>
       </div>}
 
       {step === 'confirm' && <div className="grid gap-6">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Card><CardHeader><CardDescription>Books to import</CardDescription>
-            <CardTitle className="font-serif text-4xl font-normal tabular-nums">{candidates.length}</CardTitle></CardHeader></Card>
-          <Card><CardHeader><CardDescription>Already in your library</CardDescription>
-            <CardTitle className="font-serif text-4xl font-normal tabular-nums">{duplicateIds.size}</CardTitle></CardHeader></Card>
+        {/* A card for the total and one for each reading status; books already in the library are listed below. */}
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {[{ label: 'Books to import', count: candidates.length }, ...byStatus.map(({ status, count }) => ({ label: statuses[status], count }))]
+            .map(({ label, count }) => <Card key={label}><CardHeader><CardDescription>{label}</CardDescription>
+              <CardTitle className="font-serif text-4xl font-normal tabular-nums">{count}</CardTitle></CardHeader></Card>)}
         </div>
-        <Card>
-          <CardHeader><CardTitle>By reading status</CardTitle>
-            <CardDescription>Books already in your library are skipped. Nothing is saved until you choose Import.</CardDescription></CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {byStatus.map(({ status, count }) => <Badge key={status} variant="secondary" className="h-7 px-3 text-sm">{statuses[status]} · {count}</Badge>)}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Open Library</CardTitle>
-            <CardDescription>{matchedCount === candidates.length ? 'Every book is matched, with its cover and details.'
-              : `${matchedCount} of ${candidates.length} matched. ${plural(candidates.length - matchedCount, 'book')} will be added as entered, without a cover or details. You can find a match for any of them later from its edit form.`}</CardDescription></CardHeader>
-        </Card>
+        {/* Books already in the library: a card like the others, with an accordion below a divider that lists them. */}
+        {duplicateIds.size > 0 && <Card>
+          <CardHeader><CardDescription>Already in your library</CardDescription>
+            <CardTitle className="font-serif text-4xl font-normal tabular-nums">{duplicateIds.size}</CardTitle></CardHeader>
+          <CardFooter className="flex-col items-stretch bg-transparent py-0">
+            <Accordion type="single" collapsible>
+              <AccordionItem value="skipped">
+                <AccordionTrigger className="items-center font-sans text-sm font-normal text-muted-foreground">Skipped</AccordionTrigger>
+                <AccordionContent className="text-muted-foreground">
+                  <ul className="grid gap-1">
+                    {rows.filter(row => duplicateIds.has(row.id)).map(row => {
+                      const author = importValues(row).book.authors[0]
+                      return <li key={row.id}><span className="text-foreground">{row.title}</span>{author && ' · ' + author}</li>
+                    })}
+                  </ul>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </CardFooter>
+        </Card>}
       </div>}
 
       {step === 'import' && <div className="grid gap-6">
-        {busy && progress && <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">{paused ? 'Paused' : <><Spinner /> {progress.label}</>}</CardTitle>
-            <CardDescription className="truncate">{progress.title}</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-2" role="status">
-            <Progress label={progress.label} value={progress.done} max={progress.total} />
-            <p className="text-sm text-muted-foreground tabular-nums">{progress.done} of {progress.total} {progress.label === 'Saving books' ? 'saved' : 'checked'}.
-              {' '}You can keep browsing; the import continues in the background.</p>
-          </CardContent>
-        </Card>}
-        {finishedImport && <Empty className="border border-dashed">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">{failures.length ? <CircleAlert /> : <Check />}</EmptyMedia>
-            <EmptyTitle>{result}</EmptyTitle>
-            <EmptyDescription>{failures.length ? plural(failures.length, 'book') + " couldn't be imported. The rest are in your library."
-              : 'Your books are in your library.'}</EmptyDescription>
-          </EmptyHeader>
-          {failures.length > 0 && <EmptyContent><Alert variant="destructive" className="text-left"><AlertDescription>
-            <ul className="list-disc pl-5">{failures.map(message => <li key={message}>{message}</li>)}</ul>
-          </AlertDescription></Alert></EmptyContent>}
-        </Empty>}
+        {busy && progress && <ScreenProgress title={paused ? 'Paused' : 'Importing books'} label={progress.label} done={progress.done} total={progress.total} />}
+        {finishedImport && <ScreenCenter>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">{failures.length ? <CircleAlert /> : <Check />}</EmptyMedia>
+              <EmptyTitle>{result}</EmptyTitle>
+              <EmptyDescription>{failures.length ? plural(failures.length, 'book') + " couldn't be imported. The rest are in your library."
+                : 'Your books are in your library.'}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              {failures.length > 0 && <Alert variant="destructive" className="text-left"><AlertDescription>
+                <ul className="list-disc pl-5">{failures.map(message => <li key={message}>{message}</li>)}</ul>
+              </AlertDescription></Alert>}
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="outline" onClick={restart}>Import more</Button>
+                <Button onClick={done}><Library /> View library</Button>
+              </div>
+            </EmptyContent>
+          </Empty>
+        </ScreenCenter>}
       </div>}
     </div>
 
-    <div className="sticky bottom-0 z-10 -mx-1 hidden flex-wrap items-center justify-between gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur md:flex">
-      {actions}
-    </div>
+    {/* On larger screens the buttons sit in a bar fixed to the bottom of the main area, beside the sidebar, lined up
+      with the page's content. */}
+    {actions && <div className="fixed right-0 bottom-0 left-(--content-offset) z-10 hidden border-t bg-background/95 backdrop-blur md:block">
+      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-[clamp(1.65rem,4vw,4.4rem)] py-3 box-content">
+        {actions}
+      </div>
+    </div>}
 
+    {bulkYear !== null && <Modal title="Completion year" close={() => setBulkYear(null)}
+      description={'Applies to ' + plural(selectedRows.filter(row => row.status === 'finished').length, 'selected book') + ' marked Read.'}
+      footer={<>
+        <Button variant="outline" onClick={() => setBulkYear(null)}>Cancel</Button>
+        <Button type="submit" form="import-bulk-year" disabled={!bulkYear}>Save</Button>
+      </>}>
+      <form id="import-bulk-year" className="grid gap-4" onSubmit={event => { event.preventDefault(); if (bulkYear) setSelectedYear(bulkYear) }}>
+        <FormField label="Year">{id => <Input id={id} type="number" min="1" max="9999" autoFocus value={bulkYear} onChange={event => setBulkYear(event.target.value)} />}</FormField>
+      </form>
+    </Modal>}
     {selection && <Modal title="Review match" description={selection.title} close={() => setSelection(null)} className="h-[min(600px,90dvh)]">
       <InputGroup><InputGroupAddon><Search /></InputGroupAddon>
         <InputGroupInput aria-label="Search for a matching book" value={query} onChange={e => setQuery(e.target.value)} /></InputGroup>
