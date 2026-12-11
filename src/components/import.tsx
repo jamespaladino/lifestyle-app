@@ -618,14 +618,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       {actions}
     </div>
 
-    {selection && <Modal title="Review match" description={selection.title} close={() => setSelection(null)} className="h-[min(600px,90dvh)]"
-      footer={<>
-        <Button variant="outline" onClick={() => {
-          setReview(current => ({ ...current, [selection.id]: { message: 'Keep original' } }))
-          setSelection(null)
-        }}>Keep original</Button>
-        <Button variant="outline" onClick={() => setSelection(null)}>Back to review</Button>
-      </>}>
+    {selection && <Modal title="Review match" description={selection.title} close={() => setSelection(null)} className="h-[min(600px,90dvh)]">
       <InputGroup><InputGroupAddon><Search /></InputGroupAddon>
         <InputGroupInput aria-label="Search for a matching book" value={query} onChange={e => setQuery(e.target.value)} /></InputGroup>
       <SearchResults query={query} select={selectMatch} fill />
