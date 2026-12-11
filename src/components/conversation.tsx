@@ -471,7 +471,8 @@ export function ConversationView({ notebook, book, close, changed }: {
   const contextSheet = contextOpen && <ContextSheet close={() => setContextOpen(false)} apply={applyContext}
     initial={{ angleText: angle?.text ?? '', libraryOn }} />
   const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6 pb-6')}
-    style={pageRoot ? { paddingBottom: 16 } : undefined}>
+    // On phones, clear the home indicator when Folio runs from the home screen.
+    style={pageRoot ? { paddingBottom: 'max(16px, env(safe-area-inset-bottom))' } : undefined}>
     <div ref={area} className="relative flex min-h-0 flex-1 flex-col">
       {thread}
       <Popover open={Boolean(selected)} onOpenChange={open => { if (!open) setSelected(null) }}>
