@@ -44,7 +44,7 @@ function Ranking({ rows, drill, empty, limit = 8 }: { rows: Distribution[]; dril
 
 
 // shadcn's bar chart: one bar per year with a dated completion, oldest first. Selecting a bar opens that year's books.
-const yearChartConfig = { count: { label: 'Books read', color: 'var(--chart-1)' } } satisfies ChartConfig
+const yearChartConfig = { count: { label: 'Books read', color: 'var(--primary)' } } satisfies ChartConfig
 
 function YearChart({ rows, select }: { rows: ReturnType<typeof readingStatistics>['evolution']; select: (label: string, ids: string[]) => void }) {
   const data = rows.filter(row => row.year !== null).map(row => ({ year: String(row.year), count: row.count, ids: row.ids }))
