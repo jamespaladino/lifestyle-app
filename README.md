@@ -38,21 +38,6 @@ Import automatically checks Open Library for covers and book details. Use **Matc
 
 Settings also offers Markdown, full-fidelity versioned JSON, and CSV downloads. **Copy reading context** copies a concise status-and-year-organized outline with ratings. The JSON format is available for future restoration or migration.
 
-### Notebook export and backup
-
-- **One book's Notebook:** on the book page, open **⋯ → Export notebook**. The Markdown file lists highlights and notes, then conversations. Passages are quoted as the author's words, your notes are marked **Note:**, and AI answers are marked **Companion (AI):**.
-- **One conversation:** in the Notebook, open a conversation card's **⋯ → Export** for a Markdown file.
-- **Copy a highlight:** a highlight card's **⋯ → Copy** copies the passage, its reference and your note.
-- **Full backup:** **Settings → Export → Notebook backup** saves one JSON file (`folio-notebook-backup.json`, format `folio-notebook`, version 1). It holds every highlight, note, passage, conversation, message and reading angle, plus any retained photos as base64, with their IDs, so the links between books, passages, photos and conversations are kept. Book titles and authors are included so a backup can be matched to another library. Usage records, settings and credentials are never included.
-
-To restore a backup:
-
-1. Make sure the books are in your library. Import or export the library itself through the Markdown, JSON or CSV options above; the Notebook backup doesn't contain the library.
-2. Open **Settings → Restore notebook → Restore** and choose the backup file.
-3. Folio matches each book by its ID, then by title and first author, and adds that book's Notebook with new IDs. Books it can't find are skipped and counted in the message. A book's reading angle is restored only if it doesn't already have one.
-
-Restoring adds to what's already there, so restoring the same file twice creates duplicates. Restored entries take the date of the restore.
-
 The test fixture at [tests/fixtures/reading-list.md](tests/fixtures/reading-list.md) is the example from the brief. Supply your full reading list through Settings to import the complete history.
 
 ## Notebook capture and text reading

@@ -1,5 +1,4 @@
-import { ArrowLeft, File, MessageCircle, MoreHorizontal, Plus, Star, Trash2 } from 'lucide-react'
-import { collectNotebook, fileName, notebookMarkdown, saveFile } from '@/notebook/backup'
+import { ArrowLeft, MessageCircle, MoreHorizontal, Plus, Star, Trash2 } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { changeStatus, readingFields, statuses, type Entry, type Reading, type Status } from '../library'
@@ -33,14 +32,6 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
   const [adding, setAdding] = useState(false)
   const [asking, setAsking] = useState(false)
   const [notebookVersion, setNotebookVersion] = useState(0)
-
-  // Saves this book's Notebook as Markdown: highlights and notes, then conversations.
-  async function exportNotebook() {
-    try {
-      const backup = await collectNotebook(notebook, [entry], { bookIds: [entry.id] })
-      saveFile(fileName(entry.book.title) + '-notebook.md', notebookMarkdown(backup, backup.books[0]), 'text/markdown;charset=utf-8')
-    } catch { toast.error('Could not export this notebook.') }
-  }
   const [readingDraft, setReadingDraft] = useState<Partial<Reading>>({})
   const [readingSave, setReadingSave] = useState('')
   const [openStatus, setOpenStatus] = useState<Status>()
@@ -136,7 +127,6 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
               <DropdownMenuRadioItem value="0">Clear rating</DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </MenuSub>
-          <DropdownMenuItem onSelect={() => void exportNotebook()}><File /> Export notebook</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Remove from library</DropdownMenuItem>
         </Menu>

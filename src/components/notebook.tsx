@@ -1,7 +1,6 @@
 // The Notebook: a book's highlights, notes and AI conversations, newest first.
 // The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, Copy, File, Highlighter, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
-import { conversationMarkdown, fileName, saveFile } from '@/notebook/backup'
+import { BookOpen, Copy, Highlighter, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
@@ -63,16 +62,6 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
   const [talking, setTalking] = useState<{ book: Entry; conversationId?: string; start?: ConversationStart } | null>(null)
   const bookFor = (id: string) => entry ?? library?.find(item => item.id === id)
 
-  // Saves one conversation as Markdown: its passages quoted, then each question and answer.
-  async function exportConversation(item: NotebookEntry) {
-    try {
-      const conversation = await notebook.getConversation(item.conversationId!)
-      if (!conversation) throw new Error('missing')
-      const [messages, passages] = await Promise.all([notebook.listMessages(conversation.id), notebook.getPassages(conversation.passageIds)])
-      saveFile(fileName(conversation.title) + '.md', conversationMarkdown(conversation, messages, passages, '#'), 'text/markdown;charset=utf-8')
-    } catch { toast.error('Could not export this conversation.') }
-  }
-
   function talk(item: NotebookEntry) {
     const book = bookFor(item.bookId)
     if (!book) return
@@ -132,8 +121,7 @@ export function NotebookView({ notebook, entry, library, match, revision = 0, ch
         term={match?.id === item.id ? match.term : undefined}
         edit={() => setEditing(item)} remove={() => { setDeleteError(''); setDeleting(item) }}
         open={item.type === 'conversation' && item.conversationId ? () => talk(item) : undefined}
-        ask={item.type !== 'conversation' ? () => talk(item) : undefined}
-        exportItem={item.type === 'conversation' && item.conversationId ? () => void exportConversation(item) : undefined} />)}
+        ask={item.type !== 'conversation' ? () => talk(item) : undefined} />)}
       {legacyNotes.map(item => <li key={'legacy:' + item.id}><Card className={cardClass}><CardContent className="grid gap-2">
         <p className="preserve-lines text-sm"><NotebookText text={item.notes} /></p>
         <EntryMeta type="note" bookId={item.id} bookTitle={item.book.title} />
@@ -177,9 +165,9 @@ function EntryLabel({ type, children }: { type: EntryType; children?: ReactNode 
   return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon className="size-3.5" aria-hidden="true" /><span className="sr-only">{label}</span>{children}</span>
 }
 
-function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask, exportItem }: {
+function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask }: {
   item: NotebookEntry; passages: Map<string, Passage>; bookTitle?: string; term?: string
-  edit: () => void; remove: () => void; open?: () => void; ask?: () => void; exportItem?: () => void
+  edit: () => void; remove: () => void; open?: () => void; ask?: () => void
 }) {
   const passage = item.type === 'highlight' ? passages.get(item.passageIds[0]) : undefined
   const showTitle = item.type === 'conversation' || !isDerivedTitle(item, passage)
@@ -205,8 +193,7 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove, open, ask, e
           {ask && <DropdownMenuItem onSelect={ask}><MessageCircle /> Ask about this</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>}
           {item.type !== 'conversation' && <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>}
-          {exportItem && <DropdownMenuItem onSelect={exportItem}><File /> Export</DropdownMenuItem>}
-          <DropdownMenuSeparator />
+          {(ask || item.type !== 'conversation') && <DropdownMenuSeparator />}
           <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete</DropdownMenuItem>
         </Menu>
       </EntryMeta>
