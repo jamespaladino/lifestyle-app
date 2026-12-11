@@ -1,6 +1,5 @@
-// The one dialog for adding and editing Notebook highlights. A highlight quotes a passage, typed, pasted or read from
-// a photo (taken, chosen, dropped or pasted; read on the device and then let go, so only the text is kept), and can
-// carry the reader's note. With no passage it is saved as the reader's note alone.
+// The one dialog for adding and editing Notebook highlights. A highlight saves a passage, typed, pasted or read from
+// a photo (taken, chosen, dropped or pasted; read on the device and then let go, so only the text is kept).
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Entry } from '@/library'
@@ -41,16 +40,16 @@ type Detail = 'page' | 'chapter'
 // Page and chapter take whole numbers only; anything else typed or pasted is dropped.
 const digitsOnly = (value: string) => value.replace(/\D/g, '')
 
-// Whether an entry's title was generated from its text rather than set by the reader.
+// Whether a highlight's title was generated from its passage rather than set by the reader; a generated one isn't shown on its card.
 export function isDerivedTitle(item: NotebookEntry, passage?: Passage) {
-  return item.title === deriveTitle(passage ? passage.correctedText : item.content)
+  return Boolean(passage) && item.title === deriveTitle(passage!.correctedText)
 }
 
 // Adds a highlight to `entries[0]`, or to a book the reader chooses with `chooseBook`. With `editing`, changes that
-// entry instead.
-export function EntryDialog({ notebook, entries, chooseBook = false, initialBookId, initial, editing, passage, close, saved }: {
+// entry instead. `initialText` starts it with that text, such as words selected in a conversation.
+export function EntryDialog({ notebook, entries, chooseBook = false, initialBookId, initial, initialText, editing, passage, close, saved }: {
   notebook: NotebookRepository; entries: Entry[]; chooseBook?: boolean; initialBookId?: string
-  initial?: PhotoSource; editing?: NotebookEntry; passage?: Passage; close: () => void
+  initial?: PhotoSource; initialText?: string; editing?: NotebookEntry; passage?: Passage; close: () => void
   saved: (entry: NotebookEntry, passage?: Passage) => void
 }) {
   const formId = useId()
@@ -63,25 +62,12 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const [progress, setProgress] = useState<OcrProgress | null>(null)
   // The last photo read into the passage, kept as a record of how the text was captured.
   const [scanned, setScanned] = useState<{ result: OcrResult; method: PhotoSource['method'] } | null>(null)
-  const [text, setText] = useState(passage?.correctedText ?? '')
+  const [text, setText] = useState(passage?.correctedText ?? initialText ?? '')
   const [textMethod, setTextMethod] = useState<'manual' | 'paste-text'>('manual')
-  const [note, setNote] = useState(editing?.content ?? '')
-  const located = passage ?? editing
-  const [page, setPage] = useState(located?.pageNumber ? String(located.pageNumber) : '')
-  const [chapter, setChapter] = useState(located?.chapter ?? '')
+  const [page, setPage] = useState(passage?.pageNumber ? String(passage.pageNumber) : '')
+  const [chapter, setChapter] = useState(passage?.chapter ?? '')
   // Page and chapter are set in a small drawer (a dialog on larger screens) from the floating button bar.
   const [openDetail, setOpenDetail] = useState<Detail>()
-  // The reader's note is written under the passage once they ask for it.
-  // New highlights have no note; one saved earlier with a note can still change it.
-  const noteShown = Boolean(editing?.content)
-  const noteRef = useRef<HTMLTextAreaElement>(null)
-  // The note grows with its text. Safari doesn't support CSS field-sizing yet, so it is sized here instead.
-  useEffect(() => {
-    const box = noteRef.current
-    if (!box || CSS.supports('field-sizing', 'content')) return
-    box.style.height = 'auto'
-    box.style.height = box.scrollHeight + 2 + 'px'
-  }, [note, noteShown])
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -153,25 +139,16 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     // A title the reader set is kept; a generated one follows the text.
     const title = (content: string) => editing && !isDerivedTitle(editing, passage) ? editing.title : deriveTitle(content)
     try {
-      // With no passage, the highlight is the reader's note alone, and the page and chapter sit on it.
-      if (!text.trim()) {
-        saved(editing ? await notebook.updateEntry(editing.id, { type: 'note', passageIds: [], content: note, ...place, title: title(note) })
-          : await notebook.createEntry({ bookId, type: 'note', content: note, ...place }))
-        close()
-        return
-      }
       const recognition = scanned && { originalOcrText: scanned.result.text || undefined, recognition: { engine: 'tesseract' as const,
         language: scanned.result.language, confidence: scanned.result.confidence, durationMs: scanned.result.durationMs } }
       if (editing && passage) {
         const nextPassage = await notebook.updatePassage(passage.id, { correctedText: text, ...place, ...recognition })
-        saved(await notebook.updateEntry(editing.id, { content: note, title: title(text) }), nextPassage)
+        saved(await notebook.updateEntry(editing.id, { title: title(text) }), nextPassage)
       } else {
         const created = await notebook.createPassage({ bookId, correctedText: text, captureMethod: scanned ? scanned.method : textMethod,
           ...place, ...recognition })
-        // A note given a passage becomes a highlight quoting it; the page and chapter move to the passage.
-        saved(editing ? await notebook.updateEntry(editing.id, { type: 'highlight', passageIds: [created.id], content: note,
-          pageNumber: undefined, chapter: undefined, title: title(text) })
-          : await notebook.createEntry({ bookId, type: 'highlight', content: note, passageIds: [created.id] }), created)
+        saved(editing ? await notebook.updateEntry(editing.id, { passageIds: [created.id], title: title(text) })
+          : await notebook.createEntry({ bookId, passageIds: [created.id] }), created)
       }
       close()
     } catch (cause) {
@@ -183,7 +160,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
   const status = opening ? 'Opening photo…'
     : reading ? (progress.stage === 'loading' ? 'Preparing the text reader…' : 'Reading text…') + ' ' + Math.round(progress.progress * 100) + '%'
     : ''
-  const canSave = Boolean(bookId) && !reading && Boolean(text.trim() || note.trim())
+  const canSave = Boolean(bookId) && !reading && Boolean(text.trim())
   // Adding is headed by the book alone; editing says what is being edited, with the book below.
   const title = editing ? 'Edit highlight' : book?.book.title ?? 'Choose a book'
   const description = editing ? book?.book.title : undefined
@@ -224,9 +201,6 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     {detailField(openDetail)}
   </Modal>
   const bar = <div className="grid gap-3">
-    {/* The reader's note sits just above the buttons, at the bottom like the bar itself. */}
-    {noteShown && <Textarea ref={noteRef} aria-label="Your note on this passage" className="max-h-[30dvh] min-h-16"
-      value={note} maxLength={notebookLimits.text} placeholder="Your note" onChange={event => setNote(event.target.value)} />}
     {/* One row that scrolls sideways when the labels get long. */}
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
       <Button variant="outline" size="sm" className="shrink-0" disabled={busy || opening || reading} onClick={() => pickerRef.current?.click()}><ScanText /> Scan text</Button>

@@ -1,7 +1,7 @@
 // IndexedDB Notebook for demo mode (no Supabase session). Data stays in this browser on this device.
 import { openDatabase, request, transact, type StoreName } from './db'
 import {
-  deriveTitle, matchesTerm, newestFirst, oldestFirst, patchConversation, patchEntry, patchPassage, searchLimit,
+  deriveTitle, matchesTerm, mergeConversations, newestFirst, oldestFirst, patchConversation, patchEntry, patchPassage, searchLimit,
   validateAngle, validateConversation, validateEntry, validatePassage, type AssetInfo, type NotebookRepository,
 } from './repository'
 import type { Asset, Conversation, Message, NotebookEntry, Passage, ReadingAngle, UsageRecord } from './types'
@@ -25,12 +25,10 @@ export function convertLegacy(items: LegacyHighlight[]) {
     const text = item.text.trim()
     if (!text) continue
     const base = { id: item.id, bookId: item.entry_id, createdAt: item.created_at, updatedAt: item.created_at }
-    if (kind === 'highlight') {
-      passages.push({ ...base, correctedText: text, captureMethod: 'imported', ...(item.page && { pageNumber: item.page }) })
-      entries.push({ ...base, type: 'highlight', title: deriveTitle(text), content: item.note?.trim() ?? '', passageIds: [item.id] })
-    } else {
-      entries.push({ ...base, type: 'note', title: deriveTitle(text), content: text, passageIds: [], ...(item.page && { pageNumber: item.page }) })
-    }
+    // Notes, and notes attached to highlights, are no longer kept.
+    if (kind !== 'highlight') continue
+    passages.push({ ...base, correctedText: text, captureMethod: 'imported', ...(item.page && { pageNumber: item.page }) })
+    entries.push({ ...base, type: 'highlight', title: deriveTitle(text), passageIds: [item.id] })
   }
   return { passages, entries }
 }
@@ -104,13 +102,11 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
     },
     async createEntry(input) {
       return run(['entries', 'passages'], 'readwrite', async stores => {
-        const first = input.passageIds?.[0]
+        const first = input.passageIds[0]
         const passage = first ? await request<Passage | undefined>(stores.passages.get(first)) : undefined
         if (first && passage?.bookId !== input.bookId) throw new Error('That passage could not be found.')
-        const { bookId, type, title, content, passageIds, pageNumber, chapter } = validateEntry(input, passage?.correctedText)
         const time = now()
-        const entry: NotebookEntry = { id: newId(), bookId, type, title, content, passageIds, createdAt: time, updatedAt: time,
-          ...(pageNumber && { pageNumber }), ...(chapter && { chapter }) }
+        const entry: NotebookEntry = { ...validateEntry(input, passage?.correctedText), id: newId(), createdAt: time, updatedAt: time }
         stores.entries.put(entry)
         return entry
       })
@@ -192,9 +188,9 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
     async createConversation(input) {
       const valid = validateConversation(input)
       const time = now()
-      const conversation: Conversation = { ...valid, id: newId(), createdAt: time, updatedAt: time, contextEntryIds: valid.contextEntryIds }
+      const conversation: Conversation = { ...valid, id: newId(), createdAt: time, updatedAt: time }
       const entry: NotebookEntry = { id: newId(), bookId: conversation.bookId, type: 'conversation', title: conversation.title,
-        content: '', passageIds: conversation.passageIds, conversationId: conversation.id, createdAt: time, updatedAt: time }
+        passageIds: conversation.passageIds, conversationId: conversation.id, createdAt: time, updatedAt: time }
       await run(['conversations', 'entries'], 'readwrite', stores => {
         stores.conversations.put(conversation)
         stores.entries.put(entry)
@@ -203,6 +199,24 @@ export function createLocalNotebook(account: string, { factory, storage }: Optio
     },
     async getConversation(id) {
       return run('conversations', 'readonly', stores => request<Conversation | undefined>(stores.conversations.get(id)))
+    },
+    async bookConversation(bookId) {
+      return run(['conversations', 'entries', 'messages'], 'readwrite', async stores => {
+        const merged = mergeConversations(await all<Conversation>(stores.conversations, bookId))
+        if (!merged?.extras.length) return merged?.conversation
+        const { conversation, extras } = merged
+        stores.conversations.put(conversation)
+        const entries = await all<NotebookEntry>(stores.entries, bookId)
+        const entry = entries.find(item => item.conversationId === conversation.id)
+        if (entry) stores.entries.put({ ...entry, passageIds: conversation.passageIds, updatedAt: conversation.updatedAt })
+        for (const extra of extras) {
+          for (const message of await request<Message[]>(stores.messages.index('conversationId').getAll(extra.id)))
+            stores.messages.put({ ...message, conversationId: conversation.id })
+          stores.conversations.delete(extra.id)
+          for (const item of entries) if (item.conversationId === extra.id) stores.entries.delete(item.id)
+        }
+        return conversation
+      })
     },
     async updateConversation(id, patch) {
       return run(['conversations', 'entries', 'passages', 'assets'], 'readwrite', async stores => {

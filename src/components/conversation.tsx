@@ -1,6 +1,6 @@
-// A conversation with the reading companion about one book, optionally starting from passages or notes.
+// A conversation with the reading companion about one book.
 // The whole thread is saved in the Notebook; only the recent part is sent with each question.
-import { ArrowUp, Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, Settings2, XIcon } from 'lucide-react'
+import { ArrowUp, Copy, KeyRound, MessageCircle, MoreHorizontal, PenLine, Plus, RotateCcw, Settings2, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 // Streamdown's keyframes for words fading in as an answer streams.
@@ -16,9 +16,10 @@ import { newId } from '@/lib/id'
 import { cn } from '@/lib/utils'
 import type { NotebookRepository } from '@/notebook'
 import { deriveTitle } from '@/notebook/repository'
-import type { Conversation as ConversationRecord, Message as ChatMessage, NotebookEntry, Passage, ReadingAngle } from '@/notebook/types'
+import type { Conversation as ConversationRecord, Message as ChatMessage, Passage, ReadingAngle } from '@/notebook/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
@@ -28,7 +29,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BlankState, FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
-import { PhotoInput, type PhotoSource } from './capture'
+import { EntryDialog, PhotoInput, type PhotoSource } from './capture'
 import { Conversation, ConversationContent, ConversationScrollButton } from './ai-elements/conversation'
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from './ai-elements/prompt-input'
@@ -36,7 +37,13 @@ import { Shimmer } from './ai-elements/shimmer'
 import { Suggestion } from './ai-elements/suggestion'
 import { reference } from './notebook'
 
-export type ConversationStart = { passageIds?: string[]; contextEntryIds?: string[] }
+// Answers read as plain sans-serif text at the conversation's size. Headings, quotes and code follow shadcn's typography,
+// scaled to the 14px body: semibold and tight headings in the same sans-serif, so a heading never turns into Folio's serif page titles.
+const answerType = cn('font-sans text-sm leading-6',
+  '[&_:is(h1,h2,h3,h4,h5,h6)]:mt-5 [&_:is(h1,h2,h3,h4,h5,h6)]:mb-2 [&_:is(h1,h2,h3,h4,h5,h6)]:font-sans [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:tracking-tight',
+  '[&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h3]:text-base [&_:is(h4,h5,h6)]:text-sm',
+  '[&_blockquote]:border-s-0 [&_blockquote]:ps-0',
+  '[&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-[0.3rem] [&_:not(pre)>code]:py-[0.2rem] [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.8125rem] [&_:not(pre)>code]:font-semibold')
 
 // Questions offered under a passage sent without one. `fill` puts the question in the box for the reader to finish.
 const suggestions: { label: string; prompt: string; fill?: true }[] = [
@@ -47,8 +54,8 @@ const suggestions: { label: string; prompt: string; fill?: true }[] = [
 ]
 const tierLabels: Record<ModelTier, string> = { standard: 'Standard' }
 
-export function ConversationView({ notebook, book, conversationId, start, close, changed }: {
-  notebook: NotebookRepository; book: Entry; conversationId?: string; start?: ConversationStart
+export function ConversationView({ notebook, book, close, changed }: {
+  notebook: NotebookRepository; book: Entry
   close: () => void
   // Called after the conversation is created or a message is saved, so the Notebook can refresh.
   changed?: () => void
@@ -57,8 +64,6 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [passages, setPassages] = useState<Passage[]>([])
   // Highlights the reader chose to include as context, and the passages they quote.
-  const [notes, setNotes] = useState<NotebookEntry[]>([])
-  const [notePassages, setNotePassages] = useState<Passage[]>([])
   const [angle, setAngle] = useState<ReadingAngle>()
   const [libraryOn, setLibraryOn] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
@@ -83,26 +88,69 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   const { root: pageRoot, visible } = usePhonePage(close)
   const [composerRef, composerHeight] = useHeight(80)
 
+  // Text selected in the thread, with where to show its Add note button, and the text being added to the Notebook.
+  const area = useRef<HTMLDivElement>(null)
+  const [selected, setSelected] = useState<{ text: string; top: number; left: number } | null>(null)
+  const [noting, setNoting] = useState<string>()
+  useEffect(() => {
+    // Add shows once the selection is made: after the mouse button or finger lifts, not while dragging.
+    let selecting = false
+    const start = (event: Event) => {
+      if (event instanceof PointerEvent && event.pointerType === 'touch') return
+      // Pressing Add note itself is not a new selection.
+      if (event.target instanceof Element && event.target.closest('[data-add-selection]')) return
+      selecting = true
+      setSelected(null)
+    }
+    const finish = () => { if (!selecting) return; selecting = false; requestAnimationFrame(update) }
+    const changed = () => { if (selecting) setSelected(null); else update() }
+    // The thread is read on each change: the drawer renders it after this effect first runs.
+    function update() {
+      const box = area.current
+      const selection = document.getSelection()
+      const range = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : undefined
+      const node = range?.commonAncestorContainer
+      const element = node && (node instanceof Element ? node : node.parentElement)
+      const text = selection?.toString().trim()
+      if (!box || !range || !text || !element?.closest('[data-selectable-thread]') || !box.contains(element)) return setSelected(null)
+      const rect = range.getBoundingClientRect()
+      const outer = box.getBoundingClientRect()
+      // The popover points at the top of the selection, or its bottom on phones, where the system's own menu sits above.
+      const top = (phone ? rect.bottom : rect.top) - outer.top
+      const left = Math.min(Math.max(rect.left + rect.width / 2 - outer.left, 0), outer.width)
+      setSelected({ text, top: Math.max(top, 0), left })
+    }
+    const listeners: [string, EventListener, boolean?][] = [['selectionchange', changed], ['pointerdown', start], ['pointerup', finish],
+      ['touchstart', start], ['touchend', finish], ['touchcancel', finish],
+      // Scrolling the thread moves the selection, so the button follows it.
+      ['scroll', changed, true]]
+    for (const [name, listener, capture] of listeners) document.addEventListener(name, listener, capture)
+    return () => { for (const [name, listener, capture] of listeners) document.removeEventListener(name, listener, capture) }
+  }, [phone])
+
+  function addSelection() {
+    if (!selected) return
+    setNoting(selected.text)
+    setSelected(null)
+    document.getSelection()?.removeAllRanges()
+  }
+
   useEffect(() => {
     let current = true
     void (async () => {
       try {
-        const found = conversationId ? await notebook.getConversation(conversationId) : undefined
-        if (conversationId && !found) throw new Error('This conversation no longer exists.')
-        const passageIds = found?.passageIds ?? start?.passageIds ?? []
-        const entryIds = found?.contextEntryIds ?? start?.contextEntryIds ?? []
-        const [thread, quoted, included, readingAngle] = await Promise.all([
+        // A book has one conversation.
+        const found = await notebook.bookConversation(book.id)
+        const passageIds = found?.passageIds ?? []
+        const [thread, quoted, readingAngle] = await Promise.all([
           found ? notebook.listMessages(found.id) : Promise.resolve([]),
           notebook.getPassages(passageIds),
-          loadIncluded(entryIds),
           notebook.getReadingAngle(book.id),
         ])
         if (!current) return
         setConversation(found)
         setMessages(thread)
         setPassages(passageIds.flatMap(id => quoted.find(passage => passage.id === id) ?? []))
-        setNotes(included.entries)
-        setNotePassages(included.passages)
         setAngle(readingAngle)
         setLibraryOn(found?.libraryContextEnabled ?? false)
         setLoaded(true)
@@ -112,13 +160,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     })()
     void companionStatus().then(next => { if (current) setStatus(next) })
     return () => { current = false }
-  }, [notebook, conversationId])
-
-  async function loadIncluded(ids: string[]) {
-    const entries = (await Promise.all(ids.map(id => notebook.getEntry(id))))
-      .filter((entry): entry is NotebookEntry => !!entry && entry.type !== 'conversation')
-    return { entries, passages: await notebook.getPassages([...new Set(entries.flatMap(entry => entry.passageIds))]) }
-  }
+  }, [notebook, book.id])
 
   // Saves the choices made in the Context sheet: the book's reading angle and library context.
   async function applyContext(next: ContextChoice) {
@@ -195,15 +237,15 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   async function ensureConversation(titleFrom: string, quoted: Passage[]) {
     if (conversation) {
-      const passageIds = quoted.map(passage => passage.id)
-      if (passageIds.every(id => conversation.passageIds.includes(id))) return conversation
+      const passageIds = [...new Set([...conversation.passageIds, ...quoted.map(passage => passage.id)])]
+      if (passageIds.length === conversation.passageIds.length) return conversation
       const updated = await notebook.updateConversation(conversation.id, { passageIds })
       setConversation(updated)
       return updated
     }
     const { conversation: created } = await notebook.createConversation({
       bookId: book.id, title: deriveTitle(titleFrom), passageIds: quoted.map(passage => passage.id),
-      contextEntryIds: notes.map(note => note.id), readingAngleEnabled: angleInUse, libraryContextEnabled: libraryOn,
+      readingAngleEnabled: angleInUse, libraryContextEnabled: libraryOn,
     })
     setConversation(created)
     return created
@@ -211,11 +253,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   function requestFor(thread: ChatMessage[], current: ConversationRecord, tier: ModelTier, quoted: Passage[]): ChatRequest {
     const asPassage = (passage: Passage): ContextItem => ({ kind: 'passage', text: passage.correctedText, pageNumber: passage.pageNumber, chapter: passage.chapter })
-    const context: ContextItem[] = [
-      ...quoted.map(asPassage),
-      ...notePassages.filter(passage => !quoted.some(other => other.id === passage.id)).map(asPassage),
-      ...notes.filter(note => note.content.trim()).map(note => ({ kind: 'note' as const, text: note.content, pageNumber: note.pageNumber, chapter: note.chapter })),
-    ]
+    const context = quoted.map(asPassage)
     return {
       tier, feature: 'conversation', bookId: book.id, conversationId: current.id,
       book: { title: book.book.title, authors: book.book.authors, publicationYear: book.book.publication_year ?? undefined, description: book.book.description ?? undefined },
@@ -330,7 +368,8 @@ export function ConversationView({ notebook, book, conversationId, start, close,
 
   function stop() { controller.current?.abort() }
 
-  const title = conversation?.title ?? 'Ask about ' + book.book.title
+  // One conversation per book, so it is named for the book rather than its first question.
+  const title = 'Ask about ' + book.book.title
   const ready = status?.available && !status.locked
   const angleInUse = Boolean(angle?.text.trim())
   const contextCount = (angleInUse ? 1 : 0) + (libraryOn ? 1 : 0)
@@ -343,20 +382,19 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   // The page's colour on phones, the drawer's on larger screens.
   const surface = pageRoot ? 'bg-background' : 'bg-popover'
   const thread = <Conversation className="min-h-0">
-    <ConversationContent className={cn('min-h-full gap-6', pageRoot ? 'px-[18px] pt-4' : 'px-[26px] pt-2')} style={{ paddingBottom: composerHeight + space }}>
-      {notes.filter(note => note.content.trim()).map(note => <Message key={note.id} from="user">
-        <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
-      </Message>)}
+    {/* The drawer turns off text selection for dragging; Folio's drawers don't drag, and the thread's text is for keeping. */}
+    <ConversationContent data-selectable-thread="" className={cn('min-h-full gap-6 select-text', pageRoot ? 'px-[18px] pt-4' : 'px-[26px] pt-2')} style={{ paddingBottom: composerHeight + space }}>
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
       {!loaded && !loadError && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Opening…</p>}
-      {loaded && !shown.length && !answering && !passages.length && !notes.length && <BlankState className="flex-1" icon={<MessageCircle />}
+      {loaded && !shown.length && !answering && !passages.length && <BlankState className="flex-1" icon={<MessageCircle />}
         title={'Ask about ' + book.book.title} description="Without a passage, answers come from the model's general knowledge of the book." />}
       {listed.map(message => message.role === 'user'
         ? <Fragment key={message.id}>
           {message.attachedPassageIds.flatMap(id => passages.find(passage => passage.id === id) ?? []).map(passage => <Quote key={passage.id} passage={passage} />)}
           <Message from="user"><MessageContent className="preserve-lines">{message.content}</MessageContent></Message>
         </Fragment>
-        : <Reply key={message.id} message={message} last={message.id === lastId} busy={answering} retry={() => retry(message)} />)}
+        : <Reply key={message.id} message={message} last={message.id === lastId} busy={answering} retry={() => retry(message)}
+          add={setNoting} />)}
       {/* Passages not yet asked about: the starting passage, or one sent without a question. */}
       {pending.map(passage => <Quote key={passage.id} passage={passage} />)}
       {/* A wrapping row rather than the Suggestions scroller, so all four show at once. */}
@@ -366,7 +404,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       {answering && <Message from="assistant" aria-live="polite">
         <MessageContent>
           {/* A shimmer until the first words arrive, then each word fades in with a caret at the end. */}
-          {streaming ? <MessageResponse skipHtml mode="streaming" animated isAnimating caret="block">{streaming}</MessageResponse>
+          {streaming ? <MessageResponse skipHtml className={answerType} mode="streaming" animated isAnimating caret="block">{streaming}</MessageResponse>
             : <Shimmer className="text-muted-foreground">Thinking…</Shimmer>}
         </MessageContent>
       </Message>}
@@ -398,7 +436,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       </PromptInputHeader>}
       <PromptInputBody>
         <PromptInputTextarea ref={inputRef} aria-label="Your question" placeholder="Ask a question" value={input} maxLength={8000}
-          className="min-h-14 px-3.5 pt-3.5 pb-2" readOnly={!loaded}
+          className="min-h-14 px-3.5 pt-3.5 pb-2 text-sm md:text-sm" readOnly={!loaded}
           onChange={event => setInput(event.target.value)}
           onPaste={event => {
             const image = firstImage(event.clipboardData.files)
@@ -434,14 +472,25 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     initial={{ angleText: angle?.text ?? '', libraryOn }} />
   const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6 pb-6')}
     style={pageRoot ? { paddingBottom: 16 } : undefined}>
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={area} className="relative flex min-h-0 flex-1 flex-col">
       {thread}
+      <Popover open={Boolean(selected)} onOpenChange={open => { if (!open) setSelected(null) }}>
+        <PopoverAnchor className="pointer-events-none absolute size-0" style={selected ? { top: selected.top, left: selected.left } : undefined} />
+        {/* Opens without taking focus and keeps the selection when pressed, so the text selected is the text added. */}
+        <PopoverContent data-add-selection side={phone ? 'bottom' : 'top'} sideOffset={6} collisionPadding={8} className="w-auto p-1"
+          onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
+          onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}>
+          <Button variant="ghost" size="sm" onClick={addSelection}><PenLine /> Add note</Button>
+        </PopoverContent>
+      </Popover>
       <div ref={composerRef} className={cn('pointer-events-none absolute inset-x-0 bottom-0 *:pointer-events-auto', pageRoot ? 'px-4' : 'px-6')}>{composer}</div>
     </div>
     {contextSheet}
+    {noting !== undefined && <EntryDialog notebook={notebook} entries={[book]} initialText={noting} close={() => setNoting(undefined)}
+      saved={() => { toast.success('Note saved'); changed?.() }} />}
   </div>
 
-  if (pageRoot) return createPortal(<section aria-label={title} className="fixed inset-x-0 z-20 flex flex-col bg-background"
+  if (pageRoot) return createPortal(<section aria-label={title} className={cn('fixed inset-x-0 z-20 flex flex-col bg-background', noting !== undefined && 'invisible')}
     style={{ top: visible?.top ?? 0, height: visible?.height ?? '100dvh' }}>
     <div className="grid shrink-0 grid-cols-[3rem_minmax(0,1fr)_3rem] items-center gap-2 border-b px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
       <Button variant="ghost" size="icon" className="-ml-2" aria-label="Close" onClick={close}><XIcon /></Button>
@@ -449,7 +498,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
     </div>
     {body}
   </section>, pageRoot)
-  return <Modal drawer="always" title={title} description={conversation ? book.book.title : undefined} close={close}>{body}</Modal>
+  return <Modal drawer="always" title={title} close={close}>{body}</Modal>
 }
 
 type Attachment = {
@@ -457,15 +506,20 @@ type Attachment = {
   result?: OcrResult; progress: OcrProgress | null
 }
 
-// The author's words, quoted in serif as everywhere in the Notebook.
+// The author's words, in the same sans-serif text as the rest of the conversation.
 function Quote({ passage }: { passage: Passage }) {
   return <figure className="grid gap-1">
-    <blockquote className="preserve-lines border-l-2 border-primary/40 pl-3 font-serif text-[1.05rem] leading-relaxed">{passage.correctedText}</blockquote>
-    {reference(passage) && <figcaption className="pl-3.5 text-xs text-muted-foreground">{reference(passage)}</figcaption>}
+    <blockquote className="preserve-lines font-sans text-sm leading-6">{passage.correctedText}</blockquote>
+    {reference(passage) && <figcaption className="text-xs text-muted-foreground">{reference(passage)}</figcaption>}
   </figure>
 }
 
-function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boolean; busy: boolean; retry: () => void }) {
+function Reply({ message, last, busy, retry, add }: {
+  message: ChatMessage; last: boolean; busy: boolean; retry: () => void
+  // Adds the answer to the Notebook: its text as shown, since the Notebook keeps plain text rather than Markdown.
+  add: (text: string) => void
+}) {
+  const body = useRef<HTMLDivElement>(null)
   async function copy() {
     try { await navigator.clipboard.writeText(message.content); toast.success('Copied') }
     catch { toast.error('Could not copy to the clipboard.') }
@@ -473,12 +527,13 @@ function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boo
   const usage = message.usage
   return <Message from="assistant">
     <MessageContent>
-      {message.content && <MessageResponse skipHtml>{message.content}</MessageResponse>}
+      {message.content && <div ref={body} className="min-w-0"><MessageResponse skipHtml className={answerType}>{message.content}</MessageResponse></div>}
       {message.error && <p role="alert" className="text-destructive">{message.error}</p>}
       {message.stopped && <p className="text-xs text-muted-foreground">Stopped</p>}
     </MessageContent>
     <MessageActions className="-ml-2 text-xs text-muted-foreground">
       {message.content && <MessageAction tooltip="Copy" onClick={() => void copy()}><Copy /></MessageAction>}
+      {message.content && <MessageAction tooltip="Add note" onClick={() => add(body.current?.innerText.trim() || message.content)}><PenLine /></MessageAction>}
       {(last || message.model) && <DropdownMenu>
         <Tooltip>
           <TooltipTrigger asChild><DropdownMenuTrigger asChild>

@@ -30,7 +30,7 @@ const chatSchema = z.object({
     description: text(20_000).optional(),
   }),
   context: z.array(z.object({
-    kind: z.enum(['passage', 'note']),
+    kind: z.literal('passage'),
     text: text(50_000).min(1),
     pageNumber: z.number().int().optional(),
     chapter: text(100).optional(),

@@ -24,7 +24,7 @@ describe('notebook titles', () => {
 })
 
 describe('legacy highlights', () => {
-  it('imports browser highlights and notes once, keeping their ids', async () => {
+  it('imports browser highlights once, keeping their ids and dropping notes', async () => {
     const legacy = [
       { id: 'h1', entry_id: 'book-a', text: 'A passage', page: 12, kind: 'highlight', note: 'Why it matters', created_at: '2026-01-02T00:00:00.000Z' },
       { id: 'n1', entry_id: 'book-a', text: 'My own thought', page: 3, kind: 'note', created_at: '2026-01-03T00:00:00.000Z' },
@@ -34,14 +34,14 @@ describe('legacy highlights', () => {
     const factory = new IDBFactory()
     const first = notebook(factory, storage)
     const entries = await first.listEntries('book-a')
-    expect(entries.map(entry => [entry.id, entry.type])).toEqual([['n1', 'note'], ['h1', 'highlight']])
-    expect(entries[0]).toMatchObject({ content: 'My own thought', pageNumber: 3 })
-    expect(entries[1]).toMatchObject({ content: 'Why it matters', passageIds: ['h1'] })
+    expect(entries.map(entry => [entry.id, entry.type])).toEqual([['h1', 'highlight']])
+    expect(entries[0]).toMatchObject({ passageIds: ['h1'] })
+    expect(entries[0]).not.toHaveProperty('content')
     expect(await first.getPassages(['h1'])).toEqual([expect.objectContaining({ correctedText: 'A passage', pageNumber: 12, captureMethod: 'imported' })])
 
-    await first.deleteEntry('n1')
+    await first.deleteEntry('h0')
     // Reopening never imports again, so deleted entries stay deleted.
-    expect((await notebook(factory, storage).listAllEntries()).map(entry => entry.id).sort()).toEqual(['h0', 'h1'])
+    expect((await notebook(factory, storage).listAllEntries()).map(entry => entry.id)).toEqual(['h1'])
   })
 
   it('skips blank legacy entries', () => {
@@ -52,47 +52,30 @@ describe('legacy highlights', () => {
 describe('local notebook', () => {
   it('validates entries and passages', async () => {
     const store = notebook()
-    await expect(store.createEntry({ bookId: 'b', type: 'note', content: '   ' })).rejects.toThrow('Enter a note')
-    await expect(store.createEntry({ bookId: 'b', type: 'highlight', content: '' })).rejects.toThrow('needs a passage')
+    await expect(store.createEntry({ bookId: 'b', passageIds: [] })).rejects.toThrow('needs a passage')
     await expect(store.createPassage({ bookId: 'b', correctedText: 'x', captureMethod: 'manual', pageNumber: 0 })).rejects.toThrow('page')
     const passage = await store.createPassage({ bookId: 'b', correctedText: 'x', captureMethod: 'manual' })
-    await expect(store.createEntry({ bookId: 'other', type: 'highlight', content: '', passageIds: [passage.id] })).rejects.toThrow('could not be found')
+    await expect(store.createEntry({ bookId: 'other', passageIds: [passage.id] })).rejects.toThrow('could not be found')
   })
 
   it('creates, edits, renames and searches entries', async () => {
     const store = notebook()
     const passage = await store.createPassage({ bookId: 'b', correctedText: '  Courage is a kind of preservation.  ', captureMethod: 'paste-text', chapter: ' IV ' })
     expect(passage).toMatchObject({ correctedText: 'Courage is a kind of preservation.', chapter: 'IV' })
-    const highlight = await store.createEntry({ bookId: 'b', type: 'highlight', content: '', passageIds: [passage.id] })
-    expect(highlight.title).toBe('Courage is a kind of preservation.')
-    const note = await store.createEntry({ bookId: 'b', type: 'note', content: 'Compare with Aristotle on the mean.', pageNumber: 40 })
+    const highlight = await store.createEntry({ bookId: 'b', passageIds: [passage.id] })
+    expect(highlight).toMatchObject({ type: 'highlight', title: 'Courage is a kind of preservation.' })
+    const other = await store.createPassage({ bookId: 'b', correctedText: 'Compare with Aristotle on the mean.', captureMethod: 'manual', pageNumber: 40 })
+    const second = await store.createEntry({ bookId: 'b', passageIds: [other.id] })
 
-    const renamed = await store.updateEntry(note.id, { title: 'On the mean', content: 'Compare with Aristotle.', pageNumber: undefined })
-    expect(renamed).toMatchObject({ title: 'On the mean', content: 'Compare with Aristotle.' })
-    expect(renamed).not.toHaveProperty('pageNumber')
-    await expect(store.updateEntry(note.id, { title: ' ' })).rejects.toThrow('Enter a title')
+    expect(await store.updateEntry(second.id, { title: 'On the mean' })).toMatchObject({ title: 'On the mean' })
+    await expect(store.updateEntry(second.id, { title: ' ' })).rejects.toThrow('Enter a title')
+    await expect(store.updateEntry(second.id, { passageIds: [] })).rejects.toThrow('needs a passage')
 
     const corrected = await store.updatePassage(passage.id, { correctedText: 'Courage is a kind of salvation.', chapter: undefined })
     expect(corrected).not.toHaveProperty('chapter')
     expect((await store.searchEntries('salvation')).map(entry => entry.id)).toEqual([highlight.id])
-    expect((await store.searchEntries('ARISTOTLE')).map(entry => entry.id)).toEqual([note.id])
+    expect((await store.searchEntries('ARISTOTLE')).map(entry => entry.id)).toEqual([second.id])
     expect(await store.searchEntries('  ')).toEqual([])
-  })
-
-  it('switches highlights between quoting a passage and a note alone', async () => {
-    const store = notebook()
-    const note = await store.createEntry({ bookId: 'b', type: 'note', content: 'My thought', pageNumber: 4 })
-    const passage = await store.createPassage({ bookId: 'b', correctedText: 'The words', captureMethod: 'manual', pageNumber: 4 })
-    const quoting = await store.updateEntry(note.id, { type: 'highlight', passageIds: [passage.id], pageNumber: undefined })
-    expect(quoting).toMatchObject({ type: 'highlight', passageIds: [passage.id], content: 'My thought' })
-    expect(quoting.pageNumber).toBeUndefined()
-    const alone = await store.updateEntry(note.id, { type: 'note', passageIds: [], content: 'My thought', pageNumber: 4 })
-    expect(alone).toMatchObject({ type: 'note', passageIds: [], pageNumber: 4 })
-    // The passage nothing quotes any more is removed.
-    expect(await store.getPassages([passage.id])).toEqual([])
-    const { conversation } = await store.createConversation({ bookId: 'b', title: 'Q', passageIds: [], readingAngleEnabled: false, libraryContextEnabled: false })
-    const talk = (await store.listEntries('b')).find(entry => entry.conversationId === conversation.id)!
-    await expect(store.updateEntry(talk.id, { type: 'note' })).rejects.toThrow('conversation')
   })
 
   it('shares passages and photos between entries and deletes them only when unused', async () => {
@@ -103,7 +86,7 @@ describe('local notebook', () => {
 
     const passage = await store.createPassage({ bookId: 'b', correctedText: 'Shared words', captureMethod: 'camera', assetId: asset.id,
       originalOcrText: 'Shared wcrds', recognition: { engine: 'tesseract', language: 'eng', confidence: 81 } })
-    const highlight = await store.createEntry({ bookId: 'b', type: 'highlight', content: 'Mine', passageIds: [passage.id] })
+    const highlight = await store.createEntry({ bookId: 'b', passageIds: [passage.id] })
     const { conversation, entry } = await store.createConversation({ bookId: 'b', title: 'What does this mean?', passageIds: [passage.id],
       readingAngleEnabled: true, libraryContextEnabled: false })
     expect(entry).toMatchObject({ type: 'conversation', conversationId: conversation.id, passageIds: [passage.id] })
@@ -148,6 +131,41 @@ describe('local notebook', () => {
     await expect(store.saveMessage(message('missing', 'user', 'x', '2026-01-01T00:00:00.000Z'))).rejects.toThrow('could not be found')
   })
 
+  it('merges a book’s conversations into its oldest one', async () => {
+    const store = notebook()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const at = (day: number) => { vi.setSystemTime(new Date(`2026-01-0${day}T00:00:00.000Z`)); return `2026-01-0${day}T00:00:01.000Z` }
+      const start = (bookId: string, title: string, angle: boolean) =>
+        store.createConversation({ bookId, title, passageIds: [], readingAngleEnabled: angle, libraryContextEnabled: angle })
+      at(1)
+      const first = await start('b', 'First', false)
+      const quoted = await store.createPassage({ bookId: 'b', correctedText: 'Quoted later', captureMethod: 'manual' })
+      await store.saveMessage(message(first.conversation.id, 'user', 'A', at(1)))
+      at(2)
+      const second = await start('b', 'Second', true)
+      await store.saveMessage(message(second.conversation.id, 'user', 'B', at(2), [quoted.id]))
+      const other = await start('c', 'Other book', false)
+      // The second conversation is changed last, so its settings win even though the first has the latest message.
+      await store.saveMessage(message(first.conversation.id, 'user', 'C', at(3)))
+      at(4)
+      await store.updateConversation(second.conversation.id, { libraryContextEnabled: true })
+
+      const merged = await store.bookConversation('b')
+      expect(merged).toMatchObject({ id: first.conversation.id, passageIds: [quoted.id],
+        readingAngleEnabled: true, libraryContextEnabled: true })
+      expect((await store.listMessages(first.conversation.id)).map(item => item.content)).toEqual(['A', 'B', 'C'])
+      expect(await store.getConversation(second.conversation.id)).toBeUndefined()
+      expect(await store.getEntry(second.entry.id)).toBeUndefined()
+      expect((await store.getEntry(first.entry.id))?.passageIds).toEqual([quoted.id])
+      expect(await store.getPassages([quoted.id])).toHaveLength(1)
+      // Opening it again changes nothing; other books and books without a conversation are untouched.
+      expect(await store.bookConversation('b')).toEqual(merged)
+      expect(await store.bookConversation('c')).toMatchObject({ id: other.conversation.id })
+      expect(await store.bookConversation('none')).toBeUndefined()
+    } finally { vi.useRealTimers() }
+  })
+
   it('saves reading angles and usage records', async () => {
     const store = notebook()
     expect(await store.getReadingAngle('b')).toBeUndefined()
@@ -164,10 +182,10 @@ describe('local notebook', () => {
     const store = notebook()
     const asset = await store.saveAsset('b', photo(), { width: 10, height: 10 })
     const passage = await store.createPassage({ bookId: 'b', correctedText: 'Text', captureMethod: 'camera', assetId: asset.id })
-    await store.createEntry({ bookId: 'b', type: 'highlight', content: '', passageIds: [passage.id] })
+    await store.createEntry({ bookId: 'b', passageIds: [passage.id] })
     await store.createConversation({ bookId: 'b', title: 'Q', passageIds: [], readingAngleEnabled: true, libraryContextEnabled: false })
     await store.saveReadingAngle({ bookId: 'b', text: 'Angle', enabled: true })
-    const kept = await store.createEntry({ bookId: 'other', type: 'note', content: 'Stays' })
+    const kept = await store.createEntry({ bookId: 'other', passageIds: [(await store.createPassage({ bookId: 'other', correctedText: 'Stays', captureMethod: 'manual' })).id] })
 
     await expect(store.deleteBooks(['b'], async () => { throw new Error('offline') })).rejects.toThrow('offline')
     expect(await store.listEntries('b')).toHaveLength(2)
@@ -182,12 +200,46 @@ describe('local notebook', () => {
   })
 })
 
+describe('removing notes', () => {
+  it('deletes note entries and strips note fields when an old Notebook is opened', async () => {
+    const factory = new IDBFactory()
+    const time = '2026-01-01T00:00:00.000Z'
+    await new Promise<void>((resolve, reject) => {
+      const open = factory.open('folio-notebook:test', 1)
+      open.onupgradeneeded = () => {
+        const db = open.result
+        // The version 1 layout, as it shipped.
+        db.createObjectStore('assets', { keyPath: 'id' })
+        for (const name of ['passages', 'entries', 'conversations']) db.createObjectStore(name, { keyPath: 'id' }).createIndex('bookId', 'bookId')
+        db.createObjectStore('messages', { keyPath: 'id' }).createIndex('conversationId', 'conversationId')
+        db.createObjectStore('angles', { keyPath: 'bookId' })
+        db.createObjectStore('usage', { keyPath: 'id' }).createIndex('createdAt', 'createdAt')
+        db.createObjectStore('meta', { keyPath: 'key' })
+        const tx = open.transaction!
+        tx.objectStore('meta').put({ key: 'legacy-import', at: time, count: 0 })
+        tx.objectStore('passages').put({ id: 'p', bookId: 'b', correctedText: 'Words', captureMethod: 'manual', createdAt: time, updatedAt: time })
+        tx.objectStore('entries').put({ id: 'h', bookId: 'b', type: 'highlight', title: 'Words', content: 'Mine', passageIds: ['p'], chapter: 'II', createdAt: time, updatedAt: time })
+        tx.objectStore('entries').put({ id: 'n', bookId: 'b', type: 'note', title: 'Thought', content: 'Thought', passageIds: [], pageNumber: 3, createdAt: time, updatedAt: time })
+        tx.objectStore('conversations').put({ id: 'c', bookId: 'b', title: 'Q', passageIds: [], contextEntryIds: ['n'], readingAngleEnabled: false, libraryContextEnabled: false, createdAt: time, updatedAt: time })
+      }
+      open.onsuccess = () => { open.result.close(); resolve() }
+      open.onerror = () => reject(open.error)
+    })
+    const store = notebook(factory)
+    const entries = await store.listAllEntries()
+    expect(entries.map(entry => entry.id)).toEqual(['h'])
+    expect(entries[0]).not.toHaveProperty('content')
+    expect(entries[0]).not.toHaveProperty('chapter')
+    expect(await store.getConversation('c')).not.toHaveProperty('contextEntryIds')
+  })
+})
+
 describe('supabase rows', () => {
   it('round-trips records through their row shapes', () => {
     const time = '2026-01-01T00:00:00.000Z'
     const passage = { id: 'p', bookId: 'b', correctedText: 'T', captureMethod: 'camera' as const, pageNumber: 4, createdAt: time, updatedAt: time }
     expect(rows.passage(rows.fromPassage(passage))).toEqual(passage)
-    const entry = { id: 'e', bookId: 'b', type: 'note' as const, title: 'N', content: 'N', passageIds: [], chapter: 'II', createdAt: time, updatedAt: time }
+    const entry = { id: 'e', bookId: 'b', type: 'highlight' as const, title: 'N', passageIds: ['p'], createdAt: time, updatedAt: time }
     expect(rows.entry(rows.fromEntry(entry))).toEqual(entry)
     const saved: Message = { id: 'm', conversationId: 'c', role: 'assistant', content: 'A', attachedPassageIds: [], model: 'x', modelTier: 'standard',
       usage: { inputTokens: 10, outputTokens: 5 }, createdAt: time }

@@ -1,7 +1,7 @@
 // The Notebook's data-access contract. The UI and the AI layer depend only on this interface;
 // `local.ts` (IndexedDB, demo mode) and `supabase.ts` (signed in, synced) implement it.
 import {
-  notebookLimits, type Asset, type CaptureMethod, type Conversation, type EntryType, type Message, type NotebookEntry,
+  notebookLimits, type Asset, type CaptureMethod, type Conversation, type Message, type NotebookEntry,
   type Passage, type ReadingAngle, type UsageRecord,
 } from './types'
 
@@ -12,15 +12,12 @@ export type NewPassage = { bookId: string; correctedText: string; captureMethod:
 // A key that is present but undefined clears that field.
 export type PassagePatch = Partial<Pick<Passage, 'correctedText' | 'assetId' | 'originalOcrText' | 'pageNumber' | 'chapter' | 'recognition'>>
 
-export type NewEntry = { bookId: string; type: Exclude<EntryType, 'conversation'>; content: string; title?: string; passageIds?: string[] } &
-  Partial<Pick<NotebookEntry, 'pageNumber' | 'chapter'>>
-// `type` switches a highlight between quoting a passage and being a note alone; conversations keep theirs.
-export type EntryPatch = Partial<Pick<NotebookEntry, 'title' | 'content' | 'passageIds' | 'pageNumber' | 'chapter'>> &
-  { type?: Exclude<EntryType, 'conversation'> }
+// A highlight: the passage it saves, and a title derived from it unless one is given.
+export type NewEntry = { bookId: string; passageIds: string[]; title?: string }
+export type EntryPatch = Partial<Pick<NotebookEntry, 'title' | 'passageIds'>>
 
-export type NewConversation = Pick<Conversation, 'bookId' | 'title' | 'passageIds' | 'readingAngleEnabled' | 'libraryContextEnabled'> &
-  Partial<Pick<Conversation, 'contextEntryIds'>>
-export type ConversationPatch = Partial<Pick<Conversation, 'title' | 'passageIds' | 'contextEntryIds' | 'readingAngleEnabled' | 'libraryContextEnabled'>>
+export type NewConversation = Pick<Conversation, 'bookId' | 'title' | 'passageIds' | 'readingAngleEnabled' | 'libraryContextEnabled'>
+export type ConversationPatch = Partial<Pick<Conversation, 'title' | 'passageIds' | 'readingAngleEnabled' | 'libraryContextEnabled'>>
 
 export interface NotebookRepository {
   readonly kind: 'local' | 'cloud'
@@ -46,6 +43,9 @@ export interface NotebookRepository {
 
   createConversation(input: NewConversation): Promise<{ conversation: Conversation; entry: NotebookEntry }>
   getConversation(id: string): Promise<Conversation | undefined>
+  // A book has one conversation. Returns it, first merging any earlier extra conversations into the oldest:
+  // their messages move to it, their passages and included notes join its own, and the extras are deleted.
+  bookConversation(bookId: string): Promise<Conversation | undefined>
   // Keeps the conversation's Notebook entry title and passages in step.
   updateConversation(id: string, patch: ConversationPatch): Promise<Conversation>
   listMessages(conversationId: string): Promise<Message[]>
@@ -135,43 +135,38 @@ export function patchPassage(current: Passage, patch: PassagePatch, now: string)
 }
 
 export function validateEntry(input: NewEntry, passageText?: string) {
-  const passageIds = input.passageIds ?? []
-  if (input.type === 'highlight' && !passageIds.length) throw new Error('A highlight needs a passage.')
-  const content = input.type === 'note' ? checkText(input.content, 'Enter a note.') : input.content.trim()
-  if (content.length > notebookLimits.text) throw new Error('Entries can be up to ' + notebookLimits.text.toLocaleString() + ' characters.')
-  const title = checkTitle(input.title?.trim() || deriveTitle(input.type === 'note' ? content : passageText || content || 'Highlight'))
-  return { ...input, content, title, passageIds, pageNumber: checkPage(input.pageNumber), chapter: checkChapter(input.chapter) }
+  if (!input.passageIds.length) throw new Error('A highlight needs a passage.')
+  const title = checkTitle(input.title?.trim() || deriveTitle(passageText || 'Highlight'))
+  return { bookId: input.bookId, type: 'highlight' as const, title, passageIds: input.passageIds }
 }
 
 export function patchEntry(current: NotebookEntry, patch: EntryPatch, now: string): NotebookEntry {
-  if (patch.type && (current.type === 'conversation' || !['highlight', 'note'].includes(patch.type)))
-    throw new Error('A conversation stays a conversation.')
   const next = applyPatch(current, patch)
   if ('title' in patch) next.title = checkTitle(next.title ?? '')
-  if ('content' in patch) {
-    next.content = (next.content ?? '').trim()
-    if (next.type === 'note') checkText(next.content, 'Enter a note.')
-    if (next.content.length > notebookLimits.text) throw new Error('Entries can be up to ' + notebookLimits.text.toLocaleString() + ' characters.')
-  }
-  if ('pageNumber' in patch) checkPage(next.pageNumber)
-  if ('chapter' in patch) {
-    const chapter = checkChapter(next.chapter)
-    if (chapter) next.chapter = chapter
-    else delete next.chapter
-  }
   next.passageIds = next.passageIds ?? []
   if (next.type === 'highlight' && !next.passageIds.length) throw new Error('A highlight needs a passage.')
   return { ...next, updatedAt: now }
 }
 
 export function validateConversation(input: NewConversation) {
-  return { ...input, title: checkTitle(input.title), contextEntryIds: input.contextEntryIds ?? [] }
+  return { ...input, title: checkTitle(input.title) }
 }
 
 export function patchConversation(current: Conversation, patch: ConversationPatch, now: string): Conversation {
   const next = { ...current, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) }
   if ('title' in patch) next.title = checkTitle(next.title)
   return { ...next, updatedAt: now }
+}
+
+// The merged form of a book's conversations: the oldest keeps its id, gains every passage,
+// and takes its settings from the one used last. `extras` are the conversations to fold into it.
+export function mergeConversations(found: Conversation[]): { conversation: Conversation; extras: Conversation[] } | undefined {
+  if (!found.length) return undefined
+  const [first, ...extras] = [...found].sort(oldestFirst)
+  if (!extras.length) return { conversation: first, extras }
+  const latest = [...found].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+  return { extras, conversation: { ...first, passageIds: [...new Set([first, ...extras].flatMap(item => item.passageIds))],
+    readingAngleEnabled: latest.readingAngleEnabled, libraryContextEnabled: latest.libraryContextEnabled, updatedAt: latest.updatedAt } }
 }
 
 export function validateAngle(text: string) {
@@ -182,6 +177,6 @@ export function validateAngle(text: string) {
 
 export function matchesTerm(entry: NotebookEntry, passages: Map<string, Passage>, term: string) {
   const needle = term.toLowerCase()
-  return [entry.title, entry.content, ...entry.passageIds.map(id => passages.get(id)?.correctedText ?? '')]
+  return [entry.title, ...entry.passageIds.map(id => passages.get(id)?.correctedText ?? '')]
     .some(text => text.toLowerCase().includes(needle))
 }

@@ -1,4 +1,4 @@
-import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Eye, File, ArrowDownToLine, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
+import { ArrowDownUp, BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, Gauge, SunMoon, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Eye, File, ArrowDownToLine, LayoutGrid, MoreHorizontal, Rows3, SquareCheck, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -24,12 +24,12 @@ import { ImportBooks } from './components/import'
 import { Progress, type JobStatus } from './components/progress'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -43,9 +43,9 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { Textarea } from '@/components/ui/textarea'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal, Popover, SelectionCheckbox, Stars } from './components/common'
+import { BlankState, ConfirmDelete, Cover, FormField, Menu, MenuSub, Modal, Popover, SelectionCheckbox, Stars, usePhone, WithTooltip } from './components/common'
+import { PhoneSettings } from './components/settings-page'
 
 const BookSearch = lazy(() => import('./components/book-search'))
 const Insights = lazy(() => import('./components/insights').then(module => ({ default: module.Insights })))
@@ -73,6 +73,13 @@ const classFields = { genre: 'genres', subject: 'subjects', archetype: 'archetyp
 const emptyLibraryFilters = { ...emptyFilters, status: [] as Status[], author: [] as string[], year: [] as string[], rating: [] as string[] }
 function toggleFilter<T>(values: T[], value: T, checked: boolean) {
   return checked ? values.includes(value) ? values : [...values, value] : values.filter(option => option !== value)
+}
+
+// The account's initial in a round avatar: in the sidebar, the phone's bottom bar and on the profile page.
+function AccountAvatar({ label, size, className, fallbackClassName }: { label: string; size?: 'sm' | 'default' | 'lg'; className?: string; fallbackClassName?: string }) {
+  return <Avatar size={size} aria-hidden="true" className={className}>
+    <AvatarFallback className={fallbackClassName}>{Array.from(label)[0]?.toLocaleUpperCase()}</AvatarFallback>
+  </Avatar>
 }
 
 function useRoute() {
@@ -374,7 +381,19 @@ function Workspace({ session }: { session: Session | null }) {
   const isHome = route === 'home'
   const isNotebook = route === 'notebook'
   const isImport = route === 'import'
-  const isLibrary = route !== 'settings' && !isInsights && !isHome && !isNotebook && !isImport
+  const isProfile = route === 'profile'
+  // On phones, Settings is a full-screen page over the profile page, like Add to Notebook. Closing it goes back to
+  // where it opened from, or to the profile page when the app opened on Settings.
+  const phone = usePhone()
+  const phoneSettings = route === 'settings' && phone
+  const lastRoute = useRef<string>(undefined)
+  const settingsHasBack = useRef(false)
+  useEffect(() => {
+    if (route === 'settings' && lastRoute.current !== 'settings') settingsHasBack.current = lastRoute.current !== undefined
+    lastRoute.current = route
+  }, [route])
+  const closeSettings = () => { if (settingsHasBack.current) history.back(); else window.location.hash = 'profile' }
+  const isLibrary = route !== 'settings' && !isProfile && !isInsights && !isHome && !isNotebook && !isImport
   const view = libraryStatusViews.find(item => item.page === route)
   const previousRoute = useRef(route)
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
@@ -459,6 +478,9 @@ function Workspace({ session }: { session: Session | null }) {
     window.scrollTo(0, 0)
   }, [route])
   useEffect(() => { setSelected(new Set()); selectionAnchor.current = null }, [route, filters])
+  // On phones, the checkboxes show only while selecting, chosen from the Library's ⋯ menu.
+  const [selectMode, setSelectMode] = useState(false)
+  useEffect(() => { setSelectMode(false) }, [route])
 
   async function setPreferences(patch: Partial<Preferences>) {
     setError('')
@@ -723,8 +745,11 @@ function Workspace({ session }: { session: Session | null }) {
   const displayOrder = visibleGroups.length ? visibleGroups.flatMap(group => group.items) : filtered
 
   const isGridView = prefs.preferred_library_view === 'grid'
-  const grid = (items: Entry[]) => <div className={'books ' + prefs.preferred_library_view}>{items.map(item => {
+  const grid = (items: Entry[]) => <div className={cn('books', prefs.preferred_library_view, selectMode && 'selecting')}>{items.map(item => {
     const href = bookHref(item.id)
+    // While selecting on a phone, tapping a book selects it rather than opening it.
+    const open = selectMode ? (event: React.MouseEvent) => { event.preventDefault(); selectBook(item.id, false) } : undefined
+    const StatusIcon = statusIcons[item.status]
     const cover = <Cover book={item.book} index={entries.indexOf(item)} />
     const authors = item.book.authors.join(', ')
     const selection = <div className="book-selection" data-selected={selected.has(item.id)}>
@@ -737,7 +762,7 @@ function Workspace({ session }: { session: Session | null }) {
       {isGridView ? <Card
         className="h-full min-h-[115cqw] bg-transparent pt-[clamp(1rem,15cqw,2.5rem)] pb-[clamp(1rem,11cqw,2rem)] text-center transition-colors hover:bg-card active:bg-card">
         <CardContent>
-          <a href={href} className="grid justify-items-center gap-[clamp(0.75rem,9cqw,1.75rem)] after:absolute after:inset-0 after:rounded-xl focus-visible:outline-hidden focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring">
+          <a href={href} onClick={open} className="grid justify-items-center gap-[clamp(0.75rem,9cqw,1.75rem)] after:absolute after:inset-0 after:rounded-xl focus-visible:outline-hidden focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring">
             <div className="w-[min(40cqw,9rem,calc(100cqw-4.5rem))]">{cover}</div>
             <div className="min-w-0">
               <CardTitle className="book-title">{item.book.title}</CardTitle>
@@ -747,9 +772,12 @@ function Workspace({ session }: { session: Session | null }) {
         </CardContent>
         {item.rating != null && <CardContent className="mt-auto">{rating}</CardContent>}
       </Card> : <>
-        <a className="book-cover-link" href={href} aria-label={'Open ' + item.book.title}>{cover}</a>
-        <div className="book-text"><a className="book-title" href={href}>{item.book.title}</a>{authors && <div className="book-author">{authors}</div>}</div>
+        <a className="book-cover-link" href={href} onClick={open} aria-label={'Open ' + item.book.title}>{cover}</a>
+        <div className="book-text"><a className="book-title" href={href} onClick={open}>{item.book.title}</a>{authors && <div className="book-author">{authors}</div>}</div>
         <div className="book-rating">{rating}</div>
+        <span className="book-status text-muted-foreground/50" title={statuses[item.status]}>
+          <StatusIcon className="size-4" aria-hidden="true" /><span className="sr-only">{statuses[item.status]}</span>
+        </span>
       </>}
     </article>
   })}</div>
@@ -760,6 +788,77 @@ function Workspace({ session }: { session: Session | null }) {
   }
 
   const accountLabel = session ? accountName(session.user) ?? session.user.email ?? 'Account' : 'Demo account'
+  // Settings' sections, shared by the Settings page and, on phones, the settings drawer.
+  const appearanceSettings = <section>
+    <h2>Appearance</h2>
+    <div className="settings-data-rows">
+      <div className="settings-data-row">
+        <div><h3>Theme</h3><p>Select your app color scheme.</p></div>
+        <NativeSelect aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value as Preferences['theme'])}>
+          <NativeSelectOption value="system">System</NativeSelectOption><NativeSelectOption value="light">Light</NativeSelectOption><NativeSelectOption value="dark">Dark</NativeSelectOption>
+        </NativeSelect>
+      </div>
+    </div>
+  </section>
+  const dataSettings = <>
+    <section>
+      <h2>Import & Export</h2>
+      <div className="settings-data-rows">
+        <div className="settings-data-row">
+          <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
+          <Button variant="outline" onClick={startImport}><ArrowDownToLine size={16} /> Import</Button>
+        </div>
+        {pastImports.length > 0 && <div className="settings-data-row">
+          <div><h3>Previous imports</h3><p>{pastImports.length === 1 ? '1 import' : pastImports.length + ' imports'}</p></div>
+          <Button variant="outline" onClick={() => setViewingImports(true)}>View imports</Button>
+        </div>}
+        <div className="settings-data-row">
+          <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
+          <Menu trigger={<><File size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
+            <DropdownMenuItem onSelect={() => download('md')}>Markdown</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => download('json')}>JSON</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => download('csv')}>CSV</DropdownMenuItem>
+          </Menu>
+        </div>
+        <div className="settings-data-row">
+          <div><h3>Reading context</h3><p>Copy a short Markdown summary of titles, authors, and ratings for pasting elsewhere.</p></div>
+          <Button variant="outline" onClick={() => void copyContext()}><Copy size={16} /> Copy context</Button>
+        </div>
+      </div>
+    </section>
+    {viewingImports && <Modal title="Previous imports" close={() => setViewingImports(false)}>
+      <Table>
+        <TableHeader><TableRow><TableHead>Date</TableHead><TableHead className="text-right">Imported</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {pastImports.map(record => <TableRow key={record.at}>
+            <TableCell>{new Date(record.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</TableCell>
+            <TableCell className="text-right tabular-nums">{record.imported}</TableCell>
+            <TableCell>{record.failed ? record.failed + ' failed' : 'Complete'}</TableCell>
+          </TableRow>)}
+        </TableBody>
+      </Table>
+    </Modal>}
+  </>
+  const activitySettings = importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={ArrowDownToLine} open={() => { window.location.hash = 'import' }} /></section>
+  const deleteSettings = <section>
+    <div className="settings-data-row settings-standalone-row">
+      <div><h2>Delete library</h2><p>Permanently remove all books, highlights, ratings, and reading history. Your account and preferences stay intact.</p></div>
+      <Button variant="destructive" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
+    </div>
+  </section>
+  const themeLabel = { system: 'System', light: 'Light', dark: 'Dark' }[theme]
+  // The library's display choices, shared by the display popover and the phone's menu.
+  const gridView = prefs.preferred_library_view !== 'list'
+  const sortValue = classSort ?? prefs.preferred_sort_order
+  function changeSort(value: string) {
+    if (value in classificationSorts || value in weightSorts) setClassSort(value as ClassificationSort | Archetype)
+    else { setClassSort(undefined); void setPreferences({ preferred_sort_order: value as Sort }) }
+  }
+  function changeGrouping(value: string) {
+    localStorage.setItem('folio-library-group', value); setGrouping(value as LibraryGrouping)
+  }
+  const accountEmail = session?.user.email !== accountLabel ? session?.user.email : undefined
+
   // The Add menu in the sidebar and on the Library page: a highlight or note for any book, or a new book.
   const addMenuItems = <>
     <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('highlight')}><Highlighter /> Highlight</DropdownMenuItem>
@@ -830,11 +929,8 @@ function Workspace({ session }: { session: Session | null }) {
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton size="lg" tooltip={accountLabel} aria-label={accountLabel + ' menu'}
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
-                <Avatar size="sm" aria-hidden="true" className="rounded-md after:rounded-md group-data-[collapsible=icon]:size-4!">
-                  <AvatarFallback className="rounded-md bg-sidebar-accent text-sidebar-accent-foreground group-data-[collapsible=icon]:text-[0.625rem]">
-                    {Array.from(accountLabel)[0]?.toLocaleUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
+                <AccountAvatar label={accountLabel} size="sm" className="group-data-[collapsible=icon]:size-4!"
+                  fallbackClassName="bg-sidebar-accent text-sidebar-accent-foreground group-data-[collapsible=icon]:text-[0.625rem]" />
                 <span className="min-w-0 flex-1 truncate font-medium">{accountLabel}</span>
                 <ChevronsUpDown className="ml-auto size-4 text-muted-foreground group-data-[collapsible=icon]:hidden" aria-hidden="true" />
               </SidebarMenuButton>
@@ -887,65 +983,32 @@ function Workspace({ session }: { session: Session | null }) {
         </div> :
         isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile}
           drill={openInsightBooks} /></Suspense> :
+        isProfile || phoneSettings ? <div className="mx-auto grid w-full max-w-6xl gap-8">
+          <header className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <AccountAvatar label={accountLabel} size="lg" fallbackClassName="text-base" />
+              <div className="grid min-w-0 gap-0.5">
+                <h1 className="truncate text-2xl">{accountLabel}</h1>
+                {accountEmail && <p className="truncate text-sm text-muted-foreground">{accountEmail}</p>}
+              </div>
+            </div>
+            <Button variant="ghost" size="icon" className="-mr-2 shrink-0" asChild>
+              <a href="#settings" aria-label="Settings" title="Settings"><Settings className="size-5" /></a>
+            </Button>
+          </header>
+          {/* A block wrapper, so Insights keeps its full width instead of shrinking to fit as a grid item. */}
+          <div className="min-w-0"><Suspense fallback={<p role="status" className="muted">Loading insights…</p>}>
+            <Insights entries={entries} profile={profile} drill={openInsightBooks} section />
+          </Suspense></div>
+        </div> :
         route === 'settings' ? <div className="settings-page">
           <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
           {session && <AccountSettings user={session.user} />}
-          <section>
-            <h2>Appearance</h2>
-            <div className="settings-data-rows">
-              <div className="settings-data-row">
-                <div><h3>Theme</h3><p>Select your app color scheme.</p></div>
-                <NativeSelect aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value as Preferences['theme'])}>
-                  <NativeSelectOption value="system">System</NativeSelectOption><NativeSelectOption value="light">Light</NativeSelectOption><NativeSelectOption value="dark">Dark</NativeSelectOption>
-                </NativeSelect>
-              </div>
-            </div>
-          </section>
+          {appearanceSettings}
           <AiSpendingSettings />
-          <section>
-            <h2>Import & Export</h2>
-            <div className="settings-data-rows">
-              <div className="settings-data-row">
-                <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
-                <Button variant="outline" onClick={startImport}><ArrowDownToLine size={16} /> Import</Button>
-              </div>
-              {pastImports.length > 0 && <div className="settings-data-row">
-                <div><h3>Previous imports</h3><p>{pastImports.length === 1 ? '1 import' : pastImports.length + ' imports'}</p></div>
-                <Button variant="outline" onClick={() => setViewingImports(true)}>View imports</Button>
-              </div>}
-              <div className="settings-data-row">
-                <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
-                <Menu trigger={<><File size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
-                  <DropdownMenuItem onSelect={() => download('md')}>Markdown</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => download('json')}>JSON</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => download('csv')}>CSV</DropdownMenuItem>
-                </Menu>
-              </div>
-              <div className="settings-data-row">
-                <div><h3>Reading context</h3><p>Copy a short Markdown summary of titles, authors, and ratings for pasting elsewhere.</p></div>
-                <Button variant="outline" onClick={() => void copyContext()}><Copy size={16} /> Copy context</Button>
-              </div>
-            </div>
-          </section>
-          {viewingImports && <Modal title="Previous imports" close={() => setViewingImports(false)}>
-            <Table>
-              <TableHeader><TableRow><TableHead>Date</TableHead><TableHead className="text-right">Imported</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {pastImports.map(record => <TableRow key={record.at}>
-                  <TableCell>{new Date(record.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</TableCell>
-                  <TableCell className="text-right tabular-nums">{record.imported}</TableCell>
-                  <TableCell>{record.failed ? record.failed + ' failed' : 'Complete'}</TableCell>
-                </TableRow>)}
-              </TableBody>
-            </Table>
-          </Modal>}
-          {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={ArrowDownToLine} open={() => { window.location.hash = 'import' }} /></section>}
-          <section>
-            <div className="settings-data-row settings-standalone-row">
-              <div><h2>Delete library</h2><p>Permanently remove all books, notes, ratings, and reading history. Your account and preferences stay intact.</p></div>
-              <Button variant="destructive" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
-            </div>
-          </section>
+          {dataSettings}
+          {activitySettings}
+          {deleteSettings}
         </div> : entry ? <BookDetail key={entry.id} entry={entry} notebook={notebook} notebookRevision={notebookRevision}
           notebookMatch={notebookSearch?.entryId === entry.id ? notebookSearch.match : undefined}
           back={() => { window.location.hash = 'all' }} classifiedMetadata={classes.get(entry.id)}
@@ -953,47 +1016,69 @@ function Workspace({ session }: { session: Session | null }) {
         route.startsWith('book/') ? <BlankState icon={<BookOpen />} title="Book not found">
           <Button variant="outline" asChild><a href="#all">Back to library</a></Button>
         </BlankState> :
-        <>
+        // The header, toolbar, filters and group headings line up with the list rows' covers and status icons.
+        <div className="library-page">
           <header className="page-heading flex-wrap">
             <h1>{view?.label ?? 'Library'}</h1>
-            <Menu label="Add" primary trigger={<><Plus /> Add</>}>{addMenuItems}</Menu>
+            <div className="flex items-center gap-1">
+              {/* On phones, Add is just its icon, with a menu beside it for sorting, grouping and selecting. While selecting,
+                  Done takes Add's place. */}
+              {selectMode
+                ? <Button onClick={() => { setSelectMode(false); clearSelection() }}>Done</Button>
+                : <Menu label="Add" primary triggerClassName="max-md:w-8 max-md:px-0" trigger={<><Plus /><span className="max-md:hidden">Add</span></>}>{addMenuItems}</Menu>}
+              <Menu label="More library actions" trigger={<MoreHorizontal />} triggerClassName="md:hidden">
+                {!selectMode && <>
+                  <DropdownMenuItem disabled={!filtered.length} onSelect={() => setSelectMode(true)}><SquareCheck /> Select books</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>}
+                <MenuSub label="Sort by" icon={<ArrowDownUp />}>
+                  <DropdownMenuRadioGroup value={sortValue} onValueChange={changeSort}>
+                    {Object.entries({ ...sorts, ...classificationSorts, ...weightSorts }).map(([value, title]) =>
+                      <DropdownMenuRadioItem key={value} value={value}>{title}</DropdownMenuRadioItem>)}
+                  </DropdownMenuRadioGroup>
+                </MenuSub>
+                <MenuSub label="Group by" icon={<Rows3 />}>
+                  <DropdownMenuRadioGroup value={grouping} onValueChange={changeGrouping}>
+                    {Object.entries(libraryGroupings).map(([value, title]) => <DropdownMenuRadioItem key={value} value={value}>{title}</DropdownMenuRadioItem>)}
+                  </DropdownMenuRadioGroup>
+                </MenuSub>
+              </Menu>
+            </div>
           </header>
-          {/* Phones have no sidebar, so the reading statuses are tabs here instead. */}
-          <Tabs value={view?.page ?? 'all'} className="mb-4 md:hidden" onValueChange={value => { window.location.hash = value }}>
-            <TabsList aria-label="Library views" className="w-full">
-              <TabsTrigger value="all">All</TabsTrigger>
-              {libraryStatusViews.map(({ page, label }) => <TabsTrigger key={page} value={page}>{label}</TabsTrigger>)}
-            </TabsList>
-          </Tabs>
           <div className="library-toolbar">
-            <span aria-live="polite" className="text-sm text-muted-foreground">{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span>
-            <div className="library-toolbar-actions">
+            {/* The count, on larger screens. On phones it is announced as it changes but not shown. */}
+            <span aria-live="polite" className="text-sm text-muted-foreground max-md:sr-only">{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span>
+            {/* Phones have no sidebar, so the reading statuses are buttons here, on the same line as filter and display. */}
+            {/* On the narrowest phones they scroll sideways rather than run into the buttons on the right. */}
+            <nav aria-label="Library views" className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none] md:hidden">
+              {[{ page: 'all', label: 'All' }, ...libraryStatusViews].map(({ page, label }) => {
+                const current = (view?.page ?? 'all') === page
+                return <Button key={page} variant={current ? 'secondary' : 'ghost'} asChild
+                  className={cn('shrink-0 max-[359px]:px-1.5', !current && 'text-muted-foreground')}>
+                  <a href={'#' + page} aria-current={current ? 'page' : undefined}>{label}</a>
+                </Button>
+              })}
+            </nav>
+            <div className="library-toolbar-actions ml-auto">
               <LibraryFilterMenu groups={filterGroups} />
-              <Popover label="Library display settings" tooltip="Display options" trigger={<Settings2 size={19} aria-hidden="true" />}>
-                <div className="library-display-row">
-                  <span id="library-view-label">View</span>
-                  <ToggleGroup type="single" variant="outline" size="sm" aria-labelledby="library-view-label" className="justify-self-end"
-                    value={prefs.preferred_library_view} onValueChange={view => { if (view) void setPreferences({ preferred_library_view: view as 'grid' | 'list' }) }}>
-                    {([['grid', Grid2X2], ['list', List]] as const).map(([view, Icon]) =>
-                      <ToggleGroupItem key={view} value={view} aria-label={view === 'grid' ? 'Grid view' : 'List view'}><Icon /></ToggleGroupItem>)}
-                  </ToggleGroup>
-                </div>
-                <div className="library-display-row"><Label htmlFor="library-group">Group by</Label>
-                  <NativeSelect id="library-group" size="sm" className="justify-self-end" value={grouping} onChange={event => {
-                    const value = event.target.value as LibraryGrouping
-                    localStorage.setItem('folio-library-group', value); setGrouping(value)
-                  }}>
-                    {Object.entries(libraryGroupings).map(([value, title]) => <NativeSelectOption key={value} value={value}>{title}</NativeSelectOption>)}
-                  </NativeSelect>
-                </div>
+              {/* Shows the current view; pressing it switches to the other. */}
+              <WithTooltip text={gridView ? 'Grid view' : 'List view'}>
+                <Button variant="ghost" size="icon" aria-label={gridView ? 'Grid view. Switch to list view' : 'List view. Switch to grid view'}
+                  onClick={() => void setPreferences({ preferred_library_view: gridView ? 'list' : 'grid' })}>
+                  {gridView ? <LayoutGrid /> : <List />}
+                </Button>
+              </WithTooltip>
+              {/* On phones, sorting and grouping are in the menu beside Add. */}
+              <Popover label="Library display settings" tooltip="Display options" triggerClassName="max-md:hidden" trigger={<Settings2 size={19} aria-hidden="true" />}>
                 <div className="library-display-row"><Label htmlFor="library-sort">Sort by</Label>
-                  <NativeSelect id="library-sort" size="sm" className="justify-self-end" value={classSort ?? prefs.preferred_sort_order} onChange={event => {
-                    const value = event.target.value
-                    if (value in classificationSorts || value in weightSorts) setClassSort(value as ClassificationSort | Archetype)
-                    else { setClassSort(undefined); void setPreferences({ preferred_sort_order: value as Sort }) }
-                  }}>
+                  <NativeSelect id="library-sort" size="sm" className="w-40 justify-self-end" value={sortValue} onChange={event => changeSort(event.target.value)}>
                     {Object.entries({ ...sorts, ...classificationSorts, ...weightSorts }).map(([value, title]) =>
                       <NativeSelectOption key={value} value={value}>{title}</NativeSelectOption>)}
+                  </NativeSelect>
+                </div>
+                <div className="library-display-row"><Label htmlFor="library-group">Group by</Label>
+                  <NativeSelect id="library-group" size="sm" className="w-40 justify-self-end" value={grouping} onChange={event => changeGrouping(event.target.value)}>
+                    {Object.entries(libraryGroupings).map(([value, title]) => <NativeSelectOption key={value} value={value}>{title}</NativeSelectOption>)}
                   </NativeSelect>
                 </div>
               </Popover>
@@ -1050,7 +1135,7 @@ function Workspace({ session }: { session: Session | null }) {
           </BlankState> : visibleGroups.length ? <div className="year-groups">{visibleGroups.map(({ key, label, items }) => (
             <section key={key}><h2>{label} <span className="text-base text-muted-foreground tabular-nums">{items.length}</span></h2>{grid(items)}</section>
           ))}</div> : grid(filtered)}
-        </>}
+        </div>}
       {/* The import page stays mounted (hidden) while an import is open, so leaving the page doesn't stop it. */}
       {importing && !loading && <div hidden={!isImport} className="contents">
         <ImportBooks entries={entries} add={add} report={setImportStatus}
@@ -1059,7 +1144,7 @@ function Workspace({ session }: { session: Session | null }) {
           done={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }} />
       </div>}
     </div>
-    {bookSearchOpen && <Suspense fallback={<Modal title="Search library" description="Search book details, notes, and highlights in your library."
+    {bookSearchOpen && <Suspense fallback={<Modal title="Search library" description="Search book details and highlights in your library."
       close={() => setBookSearchOpen(false)}>
       <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner />Loading book search…</div>
     </Modal>}><BookSearch entries={entries} classifications={classes} store={highlightStore} loading={loading} close={() => setBookSearchOpen(false)} openBook={(id, match) => {
@@ -1110,19 +1195,32 @@ function Workspace({ session }: { session: Session | null }) {
     </Modal>}
     {deleting && <ConfirmDelete
       title={deleting === 'library' ? 'Delete your entire library?' : deleting.length === 1 ? 'Remove from library?' : 'Remove ' + deleting.length + ' books from library?'}
-      description={deleting === 'library' ? 'This permanently deletes every book and all reading history, notes, and ratings. This action cannot be undone.' : deleting.length === 1 ? 'Remove ' + deleting[0].book.title + ' and its reading information from your library.' : 'Permanently remove the selected books and their reading information.'}
+      description={deleting === 'library' ? 'This permanently deletes every book and all reading history, highlights, and ratings. This action cannot be undone.' : deleting.length === 1 ? 'Remove ' + deleting[0].book.title + ' and its reading information from your library.' : 'Permanently remove the selected books and their reading information.'}
       action={deleting === 'library' ? 'Delete library' : 'Remove from library'} busyLabel={deleting === 'library' ? 'Deleting…' : 'Removing…'}
       busy={busy} error={modalError} close={() => setDeleting(null)} confirm={() => void remove()}
     />}
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
-    {/* Icons only; each keeps its name for screen readers and as a tooltip. */}
+    {/* Icons only; each keeps its name for screen readers and as a tooltip. The current page's is dark, the rest muted. */}
     {/* Hidden during import, which has its own bar of buttons at the top. */}
+    {phoneSettings && <PhoneSettings name={accountLabel} email={accountEmail} close={closeSettings}
+      avatar={<AccountAvatar label={accountLabel} size="lg" fallbackClassName="text-base" />}
+      account={session && <AccountSettings user={session.user} />}
+      groups={[
+        [{ id: 'appearance', label: 'Appearance', icon: SunMoon, value: themeLabel, content: appearanceSettings },
+          { id: 'usage', label: 'Usage', icon: Gauge, content: <AiSpendingSettings /> },
+          { id: 'data', label: 'Import & export', icon: ArrowDownUp, content: dataSettings },
+          ...activitySettings ? [{ id: 'activity', label: 'Activity', icon: ArrowDownToLine, content: activitySettings }] : []],
+        [{ id: 'delete', label: 'Delete library', icon: Trash2, destructive: true, content: deleteSettings }],
+      ]} />}
     {!isImport && <nav className="mobile-bar" aria-label="Mobile navigation">
-      <Button variant="ghost" asChild><a href="#home" aria-label="Home" title="Home" aria-current={isHome ? 'page' : undefined}><House className="size-5" /></a></Button>
-      <Button variant="ghost" asChild><a href="#all" aria-label="Library" title="Library" aria-current={isLibrary ? 'page' : undefined}><LibraryBig className="size-5" /></a></Button>
-      <Button variant="ghost" asChild><a href="#notebook" aria-label="Notebook" title="Notebook" aria-current={isNotebook ? 'page' : undefined}><Notebook className="size-5" /></a></Button>
-      <Button variant="ghost" aria-label="Search" title="Search" onClick={() => setBookSearchOpen(true)}><Search className="size-5" /></Button>
-      <Button variant="ghost" asChild><a href="#settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings className="size-5" /></a></Button>
+      <Button variant="ghost" className="text-muted-foreground" asChild><a href="#home" aria-label="Home" title="Home" aria-current={isHome ? 'page' : undefined}><House className="size-5" /></a></Button>
+      <Button variant="ghost" className="text-muted-foreground" asChild><a href="#all" aria-label="Library" title="Library" aria-current={isLibrary ? 'page' : undefined}><LibraryBig className="size-5" /></a></Button>
+      <Button variant="ghost" className="text-muted-foreground" asChild><a href="#notebook" aria-label="Notebook" title="Notebook" aria-current={isNotebook ? 'page' : undefined}><Notebook className="size-5" /></a></Button>
+      <Button variant="ghost" className="text-muted-foreground" aria-label="Search" title="Search" onClick={() => setBookSearchOpen(true)}><Search className="size-5" /></Button>
+      {/* Profile, with Insights and the way to Settings. Its avatar is filled dark on those pages, muted elsewhere. */}
+      <Button variant="ghost" asChild><a href="#profile" aria-label="Profile" title="Profile" aria-current={isProfile || route === 'settings' ? 'page' : undefined}>
+        <AccountAvatar label={accountLabel} size="sm" className="after:border-0"
+          fallbackClassName={isProfile || route === 'settings' ? 'bg-primary text-primary-foreground' : 'bg-muted-foreground/15 text-muted-foreground'} /></a></Button>
     </nav>}
     </SidebarInset>
   </SidebarProvider></TooltipProvider></LibraryContext.Provider>

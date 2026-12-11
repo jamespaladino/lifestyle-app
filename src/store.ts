@@ -21,11 +21,12 @@ export interface LibraryStore {
   preferences(preferences: Partial<Preferences>): Promise<void>
 }
 
-type StoredEntry = Omit<Entry, 'status'> & { status: Status | 'dnf' }
+// Older records may still carry book notes, which were removed.
+type StoredEntry = Omit<Entry, 'status'> & { status: Status | 'dnf'; notes?: string }
 
 function readEntry(entry: StoredEntry): Entry {
-  const { status } = entry
-  return { ...entry, status: status === 'dnf' ? 'want' : status }
+  const { status, notes: _, ...rest } = entry
+  return { ...rest, status: status === 'dnf' ? 'want' : status }
 }
 
 function readLocal(): Snapshot {

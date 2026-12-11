@@ -110,12 +110,13 @@ describe('export', () => {
     expect(exportMarkdown(data)).toContain('## Read\n\n### 2025\n\n- Persuasion — Jane Austen')
     expect(exportMarkdown(data)).toContain('### Unknown year\n\n- Mansfield Park')
   })
-  it('retains IDs, metadata and notes in JSON', () => {
-    const items = [{ ...entry('Emma', 'reading'), notes: 'first\nsecond' }]
+  it('retains IDs and metadata in JSON', () => {
+    const items = [{ ...entry('Emma', 'reading'), book: { ...entry('Emma', 'reading').book, description: 'first\nsecond' } }]
     expect(JSON.parse(exportJson(items))).toEqual({ version: 1, library: items })
   })
   it('escapes quotes, preserves newlines, and neutralizes spreadsheet formulas in CSV', () => {
-    const book = { ...entry('Title, "Subtitle"', 'want'), notes: '=1+1\nsecond line' }
+    const base = entry('Title, "Subtitle"', 'want')
+    const book = { ...base, book: { ...base.book, description: '=1+1\nsecond line' } }
     const csv = exportCsv([book])
     expect(csv).toContain('"Title, ""Subtitle"""')
     expect(csv).toContain('"\'=1+1\nsecond line"')

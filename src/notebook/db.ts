@@ -4,7 +4,8 @@
 export const storeNames = ['assets', 'passages', 'entries', 'conversations', 'messages', 'angles', 'usage', 'meta'] as const
 export type StoreName = typeof storeNames[number]
 
-const version = 1
+// 2: notes were removed. Note entries are deleted, and the note fields dropped from highlights and conversations.
+const version = 2
 
 export class StorageFullError extends Error {
   constructor() {
@@ -26,8 +27,9 @@ export function request<T>(req: IDBRequest<T>) {
 export function openDatabase(name: string, factory: IDBFactory = indexedDB) {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const open = factory.open(name, version)
-    open.onupgradeneeded = () => {
+    open.onupgradeneeded = event => {
       const db = open.result
+      if (event.oldVersion >= 1) return removeNotes(open.transaction!)
       db.createObjectStore('assets', { keyPath: 'id' })
       db.createObjectStore('passages', { keyPath: 'id' }).createIndex('bookId', 'bookId')
       db.createObjectStore('entries', { keyPath: 'id' }).createIndex('bookId', 'bookId')
@@ -41,6 +43,22 @@ export function openDatabase(name: string, factory: IDBFactory = indexedDB) {
     open.onerror = () => reject(open.error)
     open.onblocked = () => reject(new Error('Close other Folio tabs to finish updating the Notebook.'))
   })
+}
+
+// Deletes note entries and strips the note text, note page and chapter, and included notes from the rest.
+function removeNotes(tx: IDBTransaction) {
+  const strip = (name: StoreName, fields: string[], drop?: (value: Record<string, unknown>) => boolean) => {
+    tx.objectStore(name).openCursor().onsuccess = event => {
+      const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result
+      if (!cursor) return
+      const value = cursor.value as Record<string, unknown>
+      if (drop?.(value)) cursor.delete()
+      else if (fields.some(field => field in value)) cursor.update(Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key))))
+      cursor.continue()
+    }
+  }
+  strip('entries', ['content', 'pageNumber', 'chapter'], value => value.type === 'note')
+  strip('conversations', ['contextEntryIds'])
 }
 
 // Runs `work` in one transaction and resolves once it commits, so a failed write never half-applies.

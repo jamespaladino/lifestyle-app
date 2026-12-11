@@ -28,10 +28,9 @@ export function contextBlock(book: BookContext, items: ContextItem[], { angle, l
   if (book.description) lines.push('Publisher description: ' + clip(book.description, limits.descriptionChars))
   for (const item of items) {
     const place = [item.chapter && 'chapter ' + item.chapter, item.pageNumber && 'page ' + item.pageNumber].filter(Boolean).join(', ')
-    const label = item.kind === 'passage' ? 'Passage from the book' : "Reader's note"
-    lines.push(`${label}${place ? ` (${place})` : ''}:\n"""\n${item.text}\n"""`)
+    lines.push(`Passage from the book${place ? ` (${place})` : ''}:\n"""\n${item.text}\n"""`)
   }
-  if (!items.some(item => item.kind === 'passage')) lines.push('No passage is attached; answer from general knowledge of the book and say so.')
+  if (!items.length) lines.push('No passage is attached; answer from general knowledge of the book and say so.')
   if (angle?.trim()) lines.push(`Reader's angle for this book:\n"""\n${clip(angle, limits.angleChars)}\n"""`)
   if (library?.length) {
     const books = library.slice(0, limits.libraryBooks).map(item => `- ${clip(item.title, 200)}${item.authors.length ? ' by ' + item.authors.slice(0, 3).join(', ') : ''}`

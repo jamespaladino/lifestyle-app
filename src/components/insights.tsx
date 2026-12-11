@@ -61,7 +61,8 @@ function YearChart({ rows, select }: { rows: ReturnType<typeof readingStatistics
   </ChartContainer>
 }
 
-export function Insights({ entries, profile, drill }: { entries: Entry[]; profile: ProfileData; drill: InsightDrill }) {
+// On the profile page, Insights is a section under the account's name, so its heading is a level down.
+export function Insights({ entries, profile, drill, section = false }: { entries: Entry[]; profile: ProfileData; drill: InsightDrill; section?: boolean }) {
   const year = Number(localToday().slice(0, 4))
   // Insights covers every finished book; the page has no filters.
   const stats = useMemo(() => readingStatistics(entries, profile, { ...defaultFinishedInsightFilters, status: 'finished' }, year), [entries, profile, year])
@@ -69,7 +70,7 @@ export function Insights({ entries, profile, drill }: { entries: Entry[]; profil
   const showYear = (label: string, ids: string[]) => drill('Completed · ' + label, ids, { status: 'finished', year: label === 'Unknown year' ? 'unknown' : label })
 
   return <div className="@container mx-auto grid max-w-6xl gap-8">
-    <header><h1>Insights</h1></header>
+    <header>{section ? <h2>Insights</h2> : <h1>Insights</h1>}</header>
     <section className="grid gap-4" aria-label="Reading overview">
       <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-3">
         <Stat label="Books read" value={stats.finished} />

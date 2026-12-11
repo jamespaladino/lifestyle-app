@@ -112,7 +112,7 @@ export function exportJson(entries: Entry[], profile?: ProfileData) {
 }
 
 export function exportCsv(entries: Entry[]) {
-  const columns = ['title', 'subtitle', 'authors', 'publication_year', 'isbn', 'page_count', 'genres', 'subjects', 'description', 'cover_url', 'status', 'rating', 'notes', 'started_at', 'finished_at', 'finished_year'] as const
+  const columns = ['title', 'subtitle', 'authors', 'publication_year', 'isbn', 'page_count', 'genres', 'subjects', 'description', 'cover_url', 'status', 'rating', 'started_at', 'finished_at', 'finished_year'] as const
   const cell = (value: unknown) => {
     const raw = Array.isArray(value) ? value.join('; ') : String(value ?? '')
     const safe = typeof value === 'string' && /^(?:\s*[=+@-]|[\t\r\n])/.test(raw) ? "'" + raw : raw

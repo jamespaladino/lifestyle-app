@@ -154,11 +154,12 @@
 /* While a Notebook entry form is open as a page (phones), it replaces the page content and the bottom bar. */
 body[data-entry-page] .main-content > :not(#entry-page-root) { display: none !important; }
 body[data-entry-page] .mobile-bar { display: none !important; }
-.library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .35rem; margin-bottom: 1rem; padding-bottom: .25rem; border-bottom: 1px solid var(--border); }
+.library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .35rem; margin-bottom: 1rem; }
 .library-toolbar-actions { display: flex; align-items: center; gap: .15rem; flex: none; }
-.books.grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%, 220px),1fr)); gap: 2rem 1.48rem; }
+.books.grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%, 220px),1fr)); gap: 1.5rem; }
 .book-item { position: relative; min-width: 0; }
-.cover { width: 100%; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 4px; position: relative; background: #405547; color: #f3ebd4; }
+/* Covers are rounded like a card; small thumbnails in lists and search results use a smaller radius. */
+.cover { width: 100%; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--cover-radius, 10px); position: relative; background: #405547; color: #f3ebd4; }
 .cover-1 { background: #8f4b36; color: #fff2d4; }
 .cover-2 { background: #d9bc76; color: #312a2d; }
 .cover-3 { background: #334c54; color: #f2e7cd; }
@@ -168,18 +169,20 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .cover-art span { font: clamp(.88rem, 1.8vw, 1.65rem)/1.12 var(--serif); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .cover-art small { font-size: .67rem; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.book-cover-link { display: block; border-radius: 4px; }
+.book-cover-link { display: block; border-radius: var(--cover-radius, 10px); }
+.list .book-cover-link, .search-result { --cover-radius: 6px; }
 .book-cover-link:hover .cover { filter: brightness(.94); }
 .book-text { min-width: 0; }
-.book-title { display: block; font: 1.13rem/1.21 var(--serif); font-weight: 600; overflow-wrap: anywhere; }
+.book-title { display: block; font: 1.13rem/1.21 var(--serif); font-weight: 400; overflow-wrap: anywhere; }
 .list .book-title::after { content: ""; position: absolute; inset: 0; border-radius: 7px; }
 .book-author { color: var(--muted-foreground); font-size: .81rem; margin-top: .3rem; overflow-wrap: anywhere; }
 
 
 .stars { color: var(--gold); display: inline-flex; gap: .12rem; }
-.books.list .book-item { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; align-items: center; gap: .85rem; border-radius: 7px; min-height: 78px; padding: .45rem 0; }
+.books.list .book-item { display: grid; grid-template-columns: 42px minmax(0,1fr) auto auto; align-items: center; gap: .85rem; border-radius: 7px; min-height: 78px; padding: .45rem .75rem .45rem 2.65rem; }
 .list .book-cover-link { width: 37px; }
 .list .book-cover-link .cover-art, .search-result .cover-art { display: none; }
+.book-status { display: grid; place-items: center; }
 
 .library-selection {
   position: fixed;
@@ -203,8 +206,7 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .main-content:has(.library-selection) { padding-bottom: 7.5rem; }
 .book-selection { position: absolute; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; }
 .grid .book-selection { top: .5rem; left: .5rem; width: 24px; height: 24px; }
-.list .book-selection { left: 0; top: 50%; transform: translateY(-50%); }
-.books.list .book-item { padding-left: 2.15rem; }
+.list .book-selection { left: .3rem; top: 50%; transform: translateY(-50%); }
 .books.list .book-item:focus-within { background: var(--accent); }
 @media (hover: hover) and (pointer: fine) {
   .books.list .book-item:hover { background: var(--accent); }
@@ -213,6 +215,22 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 }
 .year-groups { display: grid; gap: 2rem; }
 .year-groups h2 { margin-bottom: .85rem; }
+/* List rows inset their covers from the left (leaving room for the checkbox) and their status icons from the right.
+   The page's header, toolbar, filters and group headings take the same insets in both views, so they line up with the
+   rows and stay put when the view changes. Ghost icon buttons hold their icon 8px inside, so where one ends a line its
+   inset is 8px less, aligning the icons. */
+.library-page { --row-start: 2.65rem; --row-end: .75rem; }
+.library-page .page-heading { padding-inline: var(--row-start) var(--row-end); }
+.library-page .library-toolbar { padding-inline: var(--row-start) calc(var(--row-end) - .5rem); }
+.library-page .library-filter-chips, .library-page .year-groups h2 { padding-left: var(--row-start); }
+/* Grid cards sit within the same lines: their edges meet the title on the left and Add on the right. */
+.library-page .books.grid { padding-inline: var(--row-start) var(--row-end); }
+/* One gap between the header, the toolbar (and any filter chips) and the books. List covers sit inside
+   their rows' padding, so the list moves up by that much to keep the gap to the first cover the same. */
+.library-page { --library-gap: 1.5rem; }
+.library-page .page-heading, .library-page .library-toolbar { margin-bottom: var(--library-gap); }
+.library-page .library-filter-chips { margin: calc(.65rem - var(--library-gap)) 0 var(--library-gap); }
+.library-page > .books.list { margin-top: -.7rem; }
 .settings-page { max-width: 730px; }
 .settings-page section { padding: clamp(1.75rem, 3vw, 2.25rem) 0; display: grid; gap: .72rem; justify-items: start; }
 .settings-data-rows { width: 100%; }
@@ -224,15 +242,16 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .settings-standalone-row { width: 100%; padding: 0; }
 .settings-provider-url { width: min(15rem, 47vw); }
 .settings-actions { display: flex; flex-wrap: wrap; gap: .54rem; }
-.detail-page { max-width: 1000px; }
+.detail-page { max-width: 1000px; container: detail / inline-size; }
 .back-button { margin: 0 0 1.35rem -.55rem; }
 .detail-layout {
   --detail-section-gap: 2.5rem;
   display: grid;
-  grid-template-columns: minmax(130px, 230px) minmax(0, 1fr);
+  /* Sized by the page's own width, not the window's, so the cover shrinks when the sidebar takes room. */
+  grid-template-columns: clamp(140px, 30cqi, 230px) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas: "sidebar header" "sidebar body";
-  gap: var(--detail-section-gap) clamp(1.2rem, 4vw, 3rem);
+  gap: var(--detail-section-gap) clamp(1.2rem, 5cqi, 3rem);
 }
 .detail-header { grid-area: header; min-width: 0; }
 .detail-sidebar { grid-area: sidebar; min-width: 0; }
@@ -246,13 +265,13 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 
 .book-description { width: 100%; min-width: 0; }
 .book-description-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.book-description .book-description-toggle { min-height: 34px; margin: .15rem 0 0 -.4rem; padding-inline: .4rem; color: var(--primary); }
 .detail-header p { margin-top: .6rem; }
 .detail-header .detail-reading { margin-top: 1.75rem; max-width: 30rem; }
 .detail-metadata { margin-top: 1.15rem; display: grid; gap: 1.15rem; }
 .detail-metadata dl { display: grid; gap: .38rem; font-size: .9rem; overflow-wrap: anywhere; }
-.detail-metadata dl div { display: grid; grid-template-columns: 4.25rem 1fr; gap: .4rem; }
-.detail-metadata dt { color: var(--muted-foreground); }
+.detail-metadata dl div { display: grid; grid-template-columns: 6.25rem 1fr; gap: .4rem; }
+.detail-metadata dt { display: flex; align-items: flex-start; gap: .45rem; color: var(--muted-foreground); }
+.detail-metadata dt svg { flex: none; width: 14px; height: 14px; margin-top: .2rem; }
 .detail-section textarea { margin-top: .85rem; }
 .subtitle { font-family: var(--serif); font-size: 1.25rem; }
 .notes-status { min-height: 2rem; display: flex; gap: .6rem; align-items: center; font-size: .82rem; color: var(--muted-foreground); }
@@ -293,9 +312,11 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .auth-error { position: absolute; inset: 1rem 1rem auto; text-align: center; }
 
 @media (max-width: 1050px) {
-  .books.grid { grid-template-columns: repeat(auto-fill,minmax(min(100%, 180px),1fr)); gap: 1.55rem 1rem; }
+  .books.grid { grid-template-columns: repeat(auto-fill,minmax(min(100%, 180px),1fr)); gap: 1rem; }
 }
-@media (max-width: 767px) {
+/* Too narrow for the cover beside the title (tablets beside the sidebar): stack them. 36rem matches the
+   @xl/detail variant the book page's action tiles use. Phone-sized windows stack too, in the same rules below. */
+@container detail (width < 36rem) {
   .detail-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
@@ -306,14 +327,35 @@ body[data-entry-page] .mobile-bar { display: none !important; }
   /* Centred title, subtitle and author under the cover. */
   .detail-header { text-align: center; }
   .detail-header .detail-reading { margin-inline: auto; }
+}
+@media (max-width: 767px) {
+  .detail-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "cover" "header" "body"; }
+  .detail-sidebar { display: contents; }
+  .detail-sidebar > .cover { grid-area: cover; width: 130px; justify-self: center; }
+  .detail-header { text-align: center; }
+  .detail-header .detail-reading { margin-inline: auto; }
   .mobile-bar { position: fixed; z-index: 8; inset: auto 0 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: .26rem 0 max(.26rem, env(safe-area-inset-bottom)); background: var(--sidebar); border-top: 1px solid var(--border); }
   .mobile-bar a, .mobile-bar button { display: flex; flex-direction: column; justify-content: center; align-items: center; border: 0; border-radius: 6px; gap: .15rem; background: transparent; min-height: 46px; font-size: .75rem; }
   .main-content { margin: 0; padding: max(1.65rem, env(safe-area-inset-top)) 1rem calc(5rem + env(safe-area-inset-bottom)); }
   .page-heading { margin-bottom: 1.35rem; }
   .page-heading p { font-size: .91rem; }
+  /* Rows start .75rem in. The heading ends with the ⋯ ghost button, and the toolbar starts with the ghost
+     All button, whose text sits 10px inside it. */
+  .library-page { --row-start: .75rem; }
+  .library-page .page-heading { padding-right: calc(var(--row-end) - .5rem); }
+  .library-page { --library-gap: 1.25rem; }
+  .library-page > .books.list { margin-top: -.8rem; }
+  .library-page .library-toolbar { padding-left: calc(var(--row-start) - .625rem); }
+  /* Phones show the checkboxes only while selecting, chosen from the Library's menu. They slide in from the left,
+     and in list view the rows make room for them as they come. */
+  .book-selection { transition: opacity .2s ease, translate .2s ease, visibility .2s; }
+  .books:not(.selecting) .book-selection { opacity: 0; translate: -.5rem 0; visibility: hidden; pointer-events: none; }
+  .books.list .book-item { transition: padding-left .2s ease; }
+  .books.list:not(.selecting) .book-item { padding-left: .75rem; }
+  /* About 12px above the bottom bar, which is 46px of buttons, their padding and a border. */
   .library-selection {
     left: 50%;
-    bottom: calc(3.65rem + env(safe-area-inset-bottom));
+    bottom: calc(4.2rem + env(safe-area-inset-bottom));
     max-width: calc(100% - 1.15rem);
   }
   .main-content:has(.library-selection) { padding-bottom: calc(12rem + env(safe-area-inset-bottom)); }
@@ -322,7 +364,7 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 @media (max-width: 460px) {
   .mobile-bar a, .mobile-bar button { padding-inline: 0; font-size: .6875rem; }
   .books.grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .books.list .book-item { grid-template-columns: 36px minmax(0,1fr) auto; gap: .1rem .5rem; min-height: 76px; }
+  .books.list .book-item { grid-template-columns: 36px minmax(0,1fr) auto auto; gap: .1rem .5rem; min-height: 76px; }
   .list .book-cover-link { width: 34px; }
   .list .stars svg { width: 10px; }
   .form-grid { gap: .65rem; }
@@ -406,7 +448,7 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .home-title { font-size: clamp(1.75rem, 3vw, 2.25rem); letter-spacing: -.02em; line-height: 1.1; }
 .home-subtitle { color: var(--muted-foreground); font-size: 1.05rem; }
 .home-shelf { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: clamp(1.5rem, 4vw, 3rem); list-style: none; margin: 0; padding: 0; }
-.home-book { display: block; border-radius: 4px; transition: transform .2s ease; }
+.home-book { display: block; border-radius: var(--cover-radius, 10px); transition: transform .2s ease; }
 .home-book:hover { transform: translateY(-4px); }
 .home-book:focus-visible { outline: 1px solid var(--ring); outline-offset: 6px; }
 .home-cover { width: clamp(7.5rem, 12vw, 11rem); box-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 18px 40px -12px rgb(0 0 0 / .55); }
@@ -414,4 +456,4 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .home-cover::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
   background: linear-gradient(90deg, rgb(0 0 0 / .28), rgb(0 0 0 / .05) 4%, rgb(255 255 255 / .12) 5.5%, transparent 9%, transparent 96%, rgb(0 0 0 / .12)); }
 .home-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
-@media (prefers-reduced-motion: reduce) { .home-book { transition: none; } .home-book:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .home-book { transition: none; } .home-book:hover { transform: none; } .book-selection, .books.list .book-item { transition: none; } }

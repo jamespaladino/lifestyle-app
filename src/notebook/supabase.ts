@@ -2,7 +2,7 @@
 // photos in the private `notebook-assets` storage bucket. Row-level security limits every query to the reader.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  matchesTerm, newestFirst, oldestFirst, patchConversation, patchEntry, patchPassage, searchLimit, validateAngle,
+  matchesTerm, mergeConversations, newestFirst, oldestFirst, patchConversation, patchEntry, patchPassage, searchLimit, validateAngle,
   validateConversation, validateEntry, validatePassage, type NotebookRepository,
 } from './repository'
 import type { Conversation, Message, NotebookEntry, Passage, ReadingAngle, UsageRecord } from './types'
@@ -19,13 +19,12 @@ const clean = <T extends object>(value: T) => Object.fromEntries(Object.entries(
 export const rows = {
   entry: (row: Row): NotebookEntry => clean({
     id: row.id as string, bookId: row.user_book_id as string, type: row.type as NotebookEntry['type'], title: row.title as string,
-    content: row.content as string, passageIds: (row.passage_ids as string[]) ?? [], conversationId: opt(row.conversation_id as string | null),
-    pageNumber: opt(row.page_number as number | null), chapter: opt(row.chapter as string | null),
+    passageIds: (row.passage_ids as string[]) ?? [], conversationId: opt(row.conversation_id as string | null),
     createdAt: row.created_at as string, updatedAt: row.updated_at as string,
   }),
   fromEntry: (entry: NotebookEntry) => ({
-    id: entry.id, user_book_id: entry.bookId, type: entry.type, title: entry.title, content: entry.content, passage_ids: entry.passageIds,
-    conversation_id: entry.conversationId ?? null, page_number: entry.pageNumber ?? null, chapter: entry.chapter ?? null,
+    id: entry.id, user_book_id: entry.bookId, type: entry.type, title: entry.title, passage_ids: entry.passageIds,
+    conversation_id: entry.conversationId ?? null,
     created_at: entry.createdAt, updated_at: entry.updatedAt,
   }),
   passage: (row: Row): Passage => clean({
@@ -42,12 +41,12 @@ export const rows = {
   }),
   conversation: (row: Row): Conversation => ({
     id: row.id as string, bookId: row.user_book_id as string, title: row.title as string, passageIds: (row.passage_ids as string[]) ?? [],
-    contextEntryIds: (row.context_entry_ids as string[]) ?? [], readingAngleEnabled: row.reading_angle_enabled as boolean,
+    readingAngleEnabled: row.reading_angle_enabled as boolean,
     libraryContextEnabled: row.library_context_enabled as boolean, createdAt: row.created_at as string, updatedAt: row.updated_at as string,
   }),
   fromConversation: (conversation: Conversation) => ({
     id: conversation.id, user_book_id: conversation.bookId, title: conversation.title, passage_ids: conversation.passageIds,
-    context_entry_ids: conversation.contextEntryIds, reading_angle_enabled: conversation.readingAngleEnabled,
+    reading_angle_enabled: conversation.readingAngleEnabled,
     library_context_enabled: conversation.libraryContextEnabled, created_at: conversation.createdAt, updated_at: conversation.updatedAt,
   }),
   message: (row: Row): Message => clean({
@@ -161,9 +160,8 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
       const first = input.passageIds?.[0]
       const passage = first ? check(await table('notebook_passages').select('*').eq('id', first).maybeSingle()).data as Row | null : null
       if (first && passage?.user_book_id !== input.bookId) throw new Error('That passage could not be found.')
-      const { bookId, type, title, content, passageIds, pageNumber, chapter } = validateEntry(input, passage?.corrected_text as string | undefined)
       const time = now()
-      const entry: NotebookEntry = clean({ id: newId(), bookId, type, title, content, passageIds, pageNumber, chapter, createdAt: time, updatedAt: time })
+      const entry: NotebookEntry = { ...validateEntry(input, passage?.corrected_text as string | undefined), id: newId(), createdAt: time, updatedAt: time }
       check(await table('notebook_entries').insert({ ...rows.fromEntry(entry), user_id: userId }))
       return entry
     },
@@ -244,9 +242,9 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
     async createConversation(input) {
       const valid = validateConversation(input)
       const time = now()
-      const conversation: Conversation = { ...valid, contextEntryIds: valid.contextEntryIds, id: newId(), createdAt: time, updatedAt: time }
+      const conversation: Conversation = { ...valid, id: newId(), createdAt: time, updatedAt: time }
       const entry: NotebookEntry = { id: newId(), bookId: conversation.bookId, type: 'conversation', title: conversation.title,
-        content: '', passageIds: conversation.passageIds, conversationId: conversation.id, createdAt: time, updatedAt: time }
+        passageIds: conversation.passageIds, conversationId: conversation.id, createdAt: time, updatedAt: time }
       check(await table('notebook_conversations').insert({ ...rows.fromConversation(conversation), user_id: userId }))
       const added = await table('notebook_entries').insert({ ...rows.fromEntry(entry), user_id: userId })
       if (added.error) {
@@ -258,6 +256,21 @@ export function createSupabaseNotebook(client: SupabaseClient, userId: string): 
     async getConversation(id) {
       const row = check(await table('notebook_conversations').select('*').eq('id', id).maybeSingle()).data as Row | null
       return row ? rows.conversation(row) : undefined
+    },
+    async bookConversation(bookId) {
+      const found = (check(await table('notebook_conversations').select('*').eq('user_book_id', bookId)).data as Row[]).map(rows.conversation)
+      const merged = mergeConversations(found)
+      if (!merged?.extras.length) return merged?.conversation
+      const { conversation, extras } = merged
+      const extraIds = extras.map(extra => extra.id)
+      // Each step can be repeated, so a merge cut short finishes the next time the conversation opens.
+      // The extras' Notebook entries are deleted with them (the foreign key cascades); their messages move first.
+      const { id: _id, user_book_id: _book, created_at: _created, ...changes } = rows.fromConversation(conversation)
+      check(await table('notebook_conversations').update(changes).eq('id', conversation.id))
+      check(await table('notebook_entries').update({ passage_ids: conversation.passageIds, updated_at: conversation.updatedAt }).eq('conversation_id', conversation.id))
+      check(await table('notebook_messages').update({ conversation_id: conversation.id }).in('conversation_id', extraIds))
+      check(await table('notebook_conversations').delete().in('id', extraIds))
+      return conversation
     },
     async updateConversation(id, patch) {
       const row = check(await table('notebook_conversations').select('*').eq('id', id).maybeSingle()).data as Row | null

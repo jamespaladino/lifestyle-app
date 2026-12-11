@@ -4,8 +4,8 @@ export type ModelTier = 'standard'
 
 // The reading context for one request. The server turns it into the prompt; nothing else about the reader is sent.
 export type ContextItem = {
-  // A passage is the author's words; a note is the reader's own.
-  kind: 'passage' | 'note'
+  // A passage: the author's words.
+  kind: 'passage'
   text: string
   pageNumber?: number
   chapter?: string

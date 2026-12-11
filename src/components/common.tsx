@@ -54,7 +54,12 @@ export function useVisibleArea(active: boolean) {
 // On phones, a full-screen form shows as a page in the main content rather than a drawer, so typing works as on any
 // page. Returns where to render it (null on larger screens) and the area above the keyboard. While it is open the
 // rest of the page is hidden, and the phone's back gesture closes it instead of leaving the screen underneath.
-export function usePhonePage(close: () => void) {
+// Phone pages can stack, such as adding a note from a conversation: each knows its own history step, and the
+// page underneath stays hidden until the last one closes. A page with its own route, such as Settings, already has a
+// history step, so it passes `ownHistory: false` and Back leaves it through the route instead.
+let nextPage = 0
+let openPages = 0
+export function usePhonePage(close: () => void, { ownHistory = true } = {}) {
   const phone = usePhone()
   const root = phone && typeof document !== 'undefined' ? document.getElementById('entry-page-root') : null
   const visible = useVisibleArea(Boolean(root))
@@ -63,25 +68,28 @@ export function usePhonePage(close: () => void) {
   useEffect(() => {
     if (!root) return
     const scrolled = window.scrollY
+    const page = ++nextPage
+    openPages++
     document.body.dataset.entryPage = ''
     window.scrollTo(0, 0)
     // Again once the page underneath is hidden, so the page starts at its top.
     const frame = requestAnimationFrame(() => window.scrollTo(0, 0))
-    history.pushState({ folioEntryPage: true }, '')
-    const back = () => closeRef.current()
-    window.addEventListener('popstate', back)
+    if (ownHistory) history.pushState({ folioEntryPage: page }, '')
+    // Going back to this page's own step means a page above it closed; anything else closes this one.
+    const back = () => { if (history.state?.folioEntryPage !== page) closeRef.current() }
+    if (ownHistory) window.addEventListener('popstate', back)
     return () => {
       window.removeEventListener('popstate', back)
       cancelAnimationFrame(frame)
-      delete document.body.dataset.entryPage
+      if (!--openPages) delete document.body.dataset.entryPage
       // Back on the page underneath, where the reader left it: after the history step, which may restore scroll itself.
       const restore = () => requestAnimationFrame(() => window.scrollTo(0, scrolled))
-      if (history.state?.folioEntryPage) {
+      if (ownHistory && history.state?.folioEntryPage === page) {
         window.addEventListener('popstate', restore, { once: true })
         history.back()
       } else restore()
     }
-  }, [root])
+  }, [root, ownHistory])
   return { root, visible }
 }
 
@@ -190,19 +198,21 @@ export function FormField({ label, className, children }: { label: ReactNode; cl
 }
 
 // Wraps a trigger in a shadcn Tooltip when `text` is given; icon-only buttons use it to name themselves on hover.
-function WithTooltip({ text, children }: { text?: string; children: ReactNode }) {
+export function WithTooltip({ text, children }: { text?: string; children: ReactNode }) {
   if (!text) return children
   return <Tooltip><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent>{text}</TooltipContent></Tooltip>
 }
 
 // A Popover whose trigger is a Button, for small forms anchored to a control.
-export function Popover({ label, trigger, children, align = 'end', textTrigger = false, pressed, open, onOpenChange, tooltip }: {
+export function Popover({ label, trigger, children, align = 'end', textTrigger = false, pressed, open, onOpenChange, tooltip, triggerClassName, triggerVariant }: {
   label: string; trigger: ReactNode; children: ReactNode; align?: 'start' | 'center' | 'end'
   textTrigger?: boolean; pressed?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; tooltip?: string
+  // For a trigger styled by the caller, such as the book page's action tiles.
+  triggerClassName?: string; triggerVariant?: ComponentProps<typeof Button>['variant']
 }) {
   return <PopoverRoot open={open} onOpenChange={onOpenChange}>
     <WithTooltip text={tooltip}><PopoverTrigger asChild>
-      <Button size={textTrigger ? 'default' : 'icon'} variant={pressed ? 'default' : textTrigger ? 'outline' : 'ghost'}
+      <Button className={triggerClassName} size={textTrigger ? 'default' : 'icon'} variant={triggerVariant ?? (pressed ? 'default' : textTrigger ? 'outline' : 'ghost')}
         aria-label={label} aria-pressed={pressed}>{trigger}</Button>
     </PopoverTrigger></WithTooltip>
     <PopoverContent align={align} collisionPadding={8} aria-label={label} className="w-[min(16rem,calc(100vw-1rem))]">{children}</PopoverContent>
@@ -210,15 +220,17 @@ export function Popover({ label, trigger, children, align = 'end', textTrigger =
 }
 
 // A DropdownMenu whose trigger is a Button.
-export function Menu({ trigger, label, children, disabled, textTrigger = false, primary = false, align = 'end', triggerClassName, contentClassName, tooltip, onFocus }: {
+export function Menu({ trigger, label, children, disabled, textTrigger = false, primary = false, align = 'end', triggerClassName, triggerVariant, contentClassName, tooltip, onFocus }: {
   trigger: ReactNode; label: string; children: ReactNode; disabled?: boolean; textTrigger?: boolean
   // A filled primary trigger, for a menu that is the main action on a page. Implies a text trigger.
   primary?: boolean
+  // For a text trigger in another style, such as a ghost button in a toolbar of icon buttons.
+  triggerVariant?: ComponentProps<typeof Button>['variant']
   align?: 'start' | 'center' | 'end'; triggerClassName?: string; contentClassName?: string; tooltip?: string; onFocus?: FocusEventHandler<HTMLDivElement>
 }) {
   return <DropdownMenu>
     <WithTooltip text={tooltip}><DropdownMenuTrigger asChild disabled={disabled}>
-      <Button className={triggerClassName} size={textTrigger || primary ? 'default' : 'icon'} variant={primary ? 'default' : textTrigger ? 'outline' : 'ghost'} aria-label={label}>{trigger}</Button>
+      <Button className={triggerClassName} size={textTrigger || primary ? 'default' : 'icon'} variant={triggerVariant ?? (primary ? 'default' : textTrigger ? 'outline' : 'ghost')} aria-label={label}>{trigger}</Button>
     </DropdownMenuTrigger></WithTooltip>
     {/* Nova sizes menus to the trigger; Folio opens most menus from icon buttons, so size to the content instead. */}
     <DropdownMenuContent align={align} collisionPadding={8} onFocus={onFocus} className={cn('w-auto min-w-44', contentClassName)}>{children}</DropdownMenuContent>

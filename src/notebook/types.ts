@@ -28,22 +28,16 @@ export type Passage = {
   updatedAt: string
 }
 
-export type EntryType = 'conversation' | 'highlight' | 'note'
-
-// Both show as a highlight: 'highlight' quotes a passage, 'note' is the reader's words alone.
+// A highlight saves a passage; a conversation's entry keeps it with the book's other records but isn't listed.
+export type EntryType = 'conversation' | 'highlight'
 
 export type NotebookEntry = {
   id: string
   bookId: string
   type: EntryType
   title: string
-  // Highlight: the reader's annotation. Note: the note itself. Conversation: unused.
-  content: string
   passageIds: string[]
   conversationId?: string
-  // Notes can point at a page without quoting a passage.
-  pageNumber?: number
-  chapter?: string
   createdAt: string
   updatedAt: string
 }
@@ -55,8 +49,6 @@ export type Conversation = {
   bookId: string
   title: string
   passageIds: string[]
-  // Highlights and notes the reader chose to include as context.
-  contextEntryIds: string[]
   readingAngleEnabled: boolean
   libraryContextEnabled: boolean
   createdAt: string

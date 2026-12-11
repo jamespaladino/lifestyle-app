@@ -1,8 +1,8 @@
-import { BookOpen, Highlighter, NotebookPen } from 'lucide-react'
+import { BookOpen, Highlighter } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { words } from '../insights/classification'
 import type { Entry, Metadata } from '../library'
-import { containsNotebookText, legacyNoteId, type Highlight, type HighlightStore, type NotebookMatch } from '../highlights'
+import { type Highlight, type HighlightStore, type NotebookMatch } from '../highlights'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
 import { Spinner } from '@/components/ui/spinner'
@@ -80,12 +80,12 @@ export default function BookSearch({ entries, classifications, store, loading, o
       }).sort((a, b) => a.rank - b.rank)
   }, [deferredQuery, index])
   const notebook = term && reply?.term === term ? reply.items : []
-  const legacy = term ? entries.filter(entry => containsNotebookText(entry.notes, term)) : []
+  const highlights = notebook.filter(item => booksById.has(item.entry_id))
 
   return <CommandPalette open onOpenChange={open => { if (!open) close() }} title="Search library"
-    description="Search book details, notes, and highlights in your library.">
+    description="Search book details and highlights in your library.">
     <Command label="Search library" shouldFilter={false} loop vimBindings={false}>
-      <CommandInput placeholder="Search books, notes, and highlights…" value={query} onValueChange={setQuery} autoFocus />
+      <CommandInput placeholder="Search books and highlights…" value={query} onValueChange={setQuery} autoFocus />
       <CommandResults label="Library search results">
         {pending ? <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Spinner />Searching…</div> : <>
           {!notebookPending && !reply?.failed && <CommandEmpty>{entries.length ? 'No matches found.' : 'Your library is empty.'}</CommandEmpty>}
@@ -96,34 +96,22 @@ export default function BookSearch({ entries, classifications, store, loading, o
                 {context && <small className="truncate text-xs text-muted-foreground">{context}</small>}</span>
             </CommandRow>)}
           </CommandSection>}
-          {(['note', 'highlight'] as const).map(kind => {
-            const items = notebook.filter(item => (item.kind ?? 'highlight') === kind && booksById.has(item.entry_id))
-            const Icon = kind === 'note' ? NotebookPen : Highlighter
-            if (!items.length && (kind !== 'note' || !legacy.length)) return null
-            return <CommandSection key={kind} heading={kind === 'note' ? 'Notes' : 'Highlights'}>
-              {items.map(item => {
-                const text = containsNotebookText(item.text, term) ? item.text : item.note ?? item.text
-                const book = booksById.get(item.entry_id)!
-                return <CommandRow key={item.id} value={'annotation:' + item.id} onSelect={() => openBook(book.id, { id: item.id, term })}>
-                  <Icon aria-hidden="true" />
-                  <span className="grid min-w-0">
-                    <span className="truncate font-medium">{book.book.title}</span>
-                    <small className="truncate text-xs text-muted-foreground">
-                      {item.page ? 'Page ' + item.page + ' · ' : ''}{excerpt(text, term)}
-                    </small>
-                  </span>
-                </CommandRow>
-              })}
-              {kind === 'note' && legacy.slice(0, 50).map(entry => <CommandRow key={entry.id} value={'legacy:' + entry.id}
-                onSelect={() => openBook(entry.id, { id: legacyNoteId, term })}>
-                <NotebookPen aria-hidden="true" />
-                <span className="grid min-w-0"><span className="truncate font-medium">{entry.book.title}</span>
-                  <small className="truncate text-xs text-muted-foreground">{excerpt(entry.notes, term)}</small></span>
-              </CommandRow>)}
-            </CommandSection>
-          })}
-          {notebookPending && <p role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><Spinner /> Searching notes and highlights…</p>}
-          {term && reply?.term === term && reply.failed && <p role="alert" className="px-3 py-2 text-xs text-destructive">Couldn’t search saved notes and highlights.</p>}
+          {highlights.length > 0 && <CommandSection heading="Highlights">
+            {highlights.map(item => {
+              const book = booksById.get(item.entry_id)!
+              return <CommandRow key={item.id} value={'annotation:' + item.id} onSelect={() => openBook(book.id, { id: item.id, term })}>
+                <Highlighter aria-hidden="true" />
+                <span className="grid min-w-0">
+                  <span className="truncate font-medium">{book.book.title}</span>
+                  <small className="truncate text-xs text-muted-foreground">
+                    {item.page ? 'Page ' + item.page + ' · ' : ''}{excerpt(item.text, term)}
+                  </small>
+                </span>
+              </CommandRow>
+            })}
+          </CommandSection>}
+          {notebookPending && <p role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><Spinner /> Searching highlights…</p>}
+          {term && reply?.term === term && reply.failed && <p role="alert" className="px-3 py-2 text-xs text-destructive">Couldn’t search saved highlights.</p>}
         </>}
       </CommandResults>
     </Command>

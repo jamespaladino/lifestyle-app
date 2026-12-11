@@ -190,10 +190,8 @@ describe('prompt', () => {
     expect(recent.length).toBeLessThan(turns.length)
     expect(recent.at(-1)).toEqual(turns.at(-1))
   })
-  it('separates the author\'s words from the reader\'s notes and says when no passage is attached', () => {
-    const block = contextBlock(request.book, [{ kind: 'note', text: 'My thought', chapter: '2' }])
-    expect(block).toContain("Reader's note (chapter 2)")
-    expect(block).toContain('No passage is attached')
+  it('labels passages and says when no passage is attached', () => {
+    expect(contextBlock(request.book, [])).toContain('No passage is attached')
     expect(contextBlock(request.book, request.context)).toContain('Passage from the book (page 12)')
   })
   it('includes the reading angle and other books only when given', () => {

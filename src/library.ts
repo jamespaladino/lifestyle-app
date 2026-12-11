@@ -26,7 +26,6 @@ export interface Metadata {
 export interface Reading {
   status: Status
   rating: number | null
-  notes: string
   started_at: string | null
   finished_at: string | null
   finished_year: number | null
@@ -39,7 +38,7 @@ export const blankBook: Metadata = {
   description: null, cover_url: null, publication_year: null, isbn: null, page_count: null, genres: [], subjects: [],
 }
 export const blankReading: Reading = {
-  status: 'want', rating: null, notes: '', started_at: null, finished_at: null, finished_year: null,
+  status: 'want', rating: null, started_at: null, finished_at: null, finished_year: null,
 }
 
 export function localToday() {
@@ -54,8 +53,8 @@ export function changeStatus(entry: Reading, status: Status): Reading {
 }
 
 export function readingFields(entry: Reading): Reading {
-  const { status, rating, notes, started_at, finished_at, finished_year } = entry
-  return { status, rating, notes, started_at, finished_at, finished_year }
+  const { status, rating, started_at, finished_at, finished_year } = entry
+  return { status, rating, started_at, finished_at, finished_year }
 }
 
 export function normalize(value: string) {

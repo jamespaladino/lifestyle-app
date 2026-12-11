@@ -24,12 +24,10 @@ describe('external classification', () => {
   })
 
   it('builds a book-only prompt and uses the documented Claude Desktop link', () => {
-    const [entry] = demoEntries()
-    const book = { ...entry, notes: 'Private reading journal entry' }
+    const [book] = demoEntries()
     const prompt = classificationPrompt(book, classification(book, emptyProfile()))
     for (const value of [book.book.title, book.book.authors[0], book.book.genres[0], 'existingClassification', 'uncertain', '"rationale"'])
       expect(prompt).toContain(value)
-    expect(prompt).not.toContain(book.notes)
     const uri = new URL(prefilledUrl('claude', prompt)!)
     expect(uri.protocol).toBe('claude:')
     expect(uri.searchParams.get('q')).toBe(prompt)
