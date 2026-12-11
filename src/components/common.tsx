@@ -1,5 +1,5 @@
 // Folio compositions built from the shadcn/ui components in ./ui.
-import { BookOpen, Star } from 'lucide-react'
+import { BookOpen, Star, XIcon } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ComponentProps, type FocusEventHandler, type ReactNode } from 'react'
 import type { Metadata } from '@/library'
 import { cn } from '@/lib/utils'
@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -112,14 +112,20 @@ export function Modal({ title, description, children, close, wide = false, compa
   const phone = usePhone()
   const asDrawer = drawer === 'always' || (drawer === 'mobile' && phone)
   const visible = useVisibleArea(asDrawer && phone && open)
-  // Drawers close with Cancel, Esc or a tap outside, not by dragging: `handleOnly` with no handle turns dragging off.
+  // Drawers close with the ×, Cancel, Esc or a tap outside, not by dragging: `handleOnly` with no handle turns dragging off.
   // Vaul's own keyboard handling is off too; on phones the drawer is kept within the area above the keyboard instead.
   if (asDrawer) return <Drawer open={open} direction={phone ? 'bottom' : 'right'} handleOnly repositionInputs={false}
     onOpenChange={next => { if (!next) close() }}>
     <DrawerContent {...(!description && { 'aria-describedby': undefined })}
       style={phone && visible ? { bottom: visible.below, maxHeight: Math.min(visible.height - 12, visible.height * 0.92) } : undefined}
       className={cn('[&>div:first-child]:hidden', phone ? 'max-h-[92dvh] pt-2' : 'w-full data-[vaul-drawer-direction=right]:sm:max-w-lg')}>
-      <DrawerHeader className={cn('shrink-0 px-6 text-left', !phone && 'pt-6')}>
+      {/* The same close button as the dialog's. */}
+      {showCloseButton !== false && <DrawerClose asChild>
+        <Button variant="ghost" size="icon-sm" className={cn('absolute right-2 z-10', phone ? 'top-3' : 'top-2')}>
+          <XIcon /><span className="sr-only">Close</span>
+        </Button>
+      </DrawerClose>}
+      <DrawerHeader className={cn('shrink-0 px-6 text-left', !phone && 'pt-6', showCloseButton !== false && 'pr-12')}>
         <DrawerTitle className={compact ? 'text-base font-medium' : headingTitle}>{title}</DrawerTitle>
         {description && <DrawerDescription>{description}</DrawerDescription>}
       </DrawerHeader>
