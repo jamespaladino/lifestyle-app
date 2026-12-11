@@ -192,7 +192,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
   const candidates = unsaved.filter(row => !excluded.has(row.id) && !duplicateIds.has(row.id))
   const issues = new Map(candidates.map(row => [row.id, importIssues(row)]))
   const blocked = candidates.filter(row => issues.get(row.id)!.length > 0)
-  const matchable = candidates.filter(row => row.title.trim() && !review[row.id]?.book && review[row.id]?.message !== 'Keep original')
+  const matchable = candidates.filter(row => row.title.trim() && !review[row.id]?.book)
   const busy = !!progress
   const retryable = matchable.filter(row => retryableMessages.has(review[row.id]?.message))
   const matchedCount = candidates.filter(row => review[row.id]?.book).length
@@ -455,10 +455,10 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
             const entered = importValues(row).book
             const findMatch = () => { setSelection(row); setQuery([row.title, entered.authors[0]].filter(Boolean).join(' ')) }
             const book = outcome?.book
-            // Two states: done (matched, or kept as entered) and needing attention. Books not checked yet show neither.
-            const attention = !book && outcome && outcome.message !== 'Keep original'
+            // Two states: matched, and needing attention. Books not checked yet show neither.
+            const attention = !book && outcome
             const state = attention ? (outcome.message === 'Metadata unavailable' ? "Couldn't check" : outcome.message === 'No match found' ? 'No match found' : 'Needs a match')
-              : book ? 'Matched' : outcome ? 'Kept as entered' : ''
+              : book ? 'Matched' : ''
             const shown = book ?? entered
             return <Item key={row.id} variant="outline" size="sm" className={attention ? 'border-destructive/40' : undefined}>
               <ItemMedia className="w-10 shrink-0 self-start [&_.cover-art]:hidden"><Cover book={shown} index={row.id} /></ItemMedia>
@@ -470,8 +470,6 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
                 {state && <span role="img" aria-label={state} title={state} className="flex size-8 items-center justify-center">
                   {attention ? <CircleAlert className="size-4 text-destructive" /> : <CircleCheck className="size-4 text-success" />}
                 </span>}
-                {!book && outcome?.message !== 'Keep original' && <Button variant="ghost" size="sm" disabled={busy}
-                  onClick={() => setReview(current => ({ ...current, [row.id]: { message: 'Keep original' } }))}>Keep</Button>}
                 <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={(book ? 'Change match for ' : 'Find match for ') + row.title} disabled={busy} onClick={findMatch}><Pen /></Button></TooltipTrigger>
                   <TooltipContent>{book ? 'Change match' : 'Find match'}</TooltipContent></Tooltip>
               </ItemActions>
