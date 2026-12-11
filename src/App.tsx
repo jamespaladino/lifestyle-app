@@ -1,8 +1,7 @@
-import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, RefreshCw, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
+import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
-import { createSyncHistory, needsSyncReview } from './book-sync-history'
 import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
 import { highlightStoreFrom, type NotebookMatch } from './highlights'
@@ -20,8 +19,6 @@ import { archetypes, classification, labels, matchesWeightBand, unclassified, we
 import { createProfileStore } from './insights/store'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
 import { emptyClassFilters, libraryDrillFilters, matchesClassFilters, type InsightDrill } from './insights/library-drill'
-import { EnrichBooks } from './components/enrich'
-import { fillBookMetadata, needsBookMetadata } from './open-library'
 import { ImportBooks } from './components/import'
 import { Progress, type JobStatus } from './components/progress'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -324,9 +321,6 @@ function Workspace({ session }: { session: Session | null }) {
     setProfile(profileStore.update(change))
   }
 
-  const syncHistory = useMemo(() => createSyncHistory(account), [account])
-  const [, setSyncHistoryVersion] = useState(0)
-  const updateSyncHistory = useCallback(() => setSyncHistoryVersion(version => version + 1), [])
   const currentEntries = useRef<Entry[]>([])
   currentEntries.current = entries
   const [prefs, setPrefs] = useState(defaults)
@@ -355,11 +349,8 @@ function Workspace({ session }: { session: Session | null }) {
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
-  const [enriching, setEnriching] = useState<Entry[] | null>(null)
   const [importing, setImporting] = useState(false)
-  const [openJob, setOpenJob] = useState<'import' | 'metadata' | null>(null)
   const [importStatus, setImportStatus] = useState<JobStatus | null>(null)
-  const [metadataStatus, setMetadataStatus] = useState<JobStatus | null>(null)
   const [finish, setFinish] = useState<{ items: Entry[]; reading: Reading; bulk?: boolean } | null>(null)
   const [bulkEdit, setBulkEdit] = useState<{ field: ReadingEdit; items: Entry[]; reading: Reading } | null>(null)
   const [deleting, setDeleting] = useState<Entry[] | 'library' | null>(null)
@@ -385,10 +376,7 @@ function Workspace({ session }: { session: Session | null }) {
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
   const bookHref = (id: string) => '#book/' + id
   const scope = view?.page ?? ''
-  const filterSource = filters.needsReview
-    ? syncHistory.load(entries).filter(item => needsSyncReview(item.result)).map(item => item.entry)
-    : entries
-  const filtered = selectLibrary(filterSource.filter(item => {
+  const filtered = selectLibrary(entries.filter(item => {
     if (chartSelection && !chartSelection.ids.has(item.id) || libraryPeriod && !datesMatch(item, libraryPeriod)) return false
     const current = classes.get(item.id)!
     if (!archetypes.every(name => !weightFilters[name].length ||
@@ -406,7 +394,7 @@ function Workspace({ session }: { session: Session | null }) {
   }
   const [bulkActionsOpen, setBulkActionsOpen] = useState(false)
   const selectedBooks = filtered.filter(item => selected.has(item.id))
-  const hasFilters = Boolean(chartSelection || libraryPeriod) || filters.needsReview || [filters.status, filters.author, filters.year, filters.rating, ...Object.values(classFilters), ...Object.values(weightFilters)].some(values => values.length > 0)
+  const hasFilters = Boolean(chartSelection || libraryPeriod) || [filters.status, filters.author, filters.year, filters.rating, ...Object.values(classFilters), ...Object.values(weightFilters)].some(values => values.length > 0)
   const reloadVersion = useRef(0)
   const reload = useCallback(async () => {
     const version = ++reloadVersion.current
@@ -492,22 +480,6 @@ function Workspace({ session }: { session: Session | null }) {
   function startImport() {
     setImporting(true)
     window.location.hash = 'import'
-  }
-
-  function startMetadata(items: Entry[]) {
-    if (!enriching) setEnriching(items)
-    setOpenJob('metadata')
-  }
-
-  async function saveBookMetadata(item: Entry, found: Metadata) {
-    const current = currentEntries.current.find(entry => entry.id === item.id)
-    if (!current) throw new Error('This book is no longer in your library.')
-    const metadata = fillBookMetadata(current.book, found)
-    await store.updateBook(item.book_id, metadata)
-    reloadVersion.current++
-    setEntries(items => items.map(entry => entry.id === item.id ?
-      { ...entry, book: { ...entry.book, ...metadata, updated_at: new Date().toISOString() } } : entry))
-    return metadata
   }
 
   async function updateReading(item: Entry, reading: Partial<Reading>) {
@@ -727,7 +699,6 @@ function Workspace({ session }: { session: Session | null }) {
     activeFilterGroups.push({ label: 'Matching books', values: ['selection'], options: [['selection', chartSelection.label]],
       change: () => setChartSelection(undefined) })
   }
-  const changeReview = (needsReview: boolean) => setFilters(current => ({ ...current, needsReview }))
 
   // "Automatic" keeps the original behaviour: group the Read view by year when sorted by date.
   const effectiveGrouping = grouping !== 'auto' ? grouping
@@ -778,7 +749,6 @@ function Workspace({ session }: { session: Session | null }) {
 
   const compactJobActivity = <>
     {importStatus && <JobActivity status={importStatus} icon={FileUp} compact open={() => { window.location.hash = 'import' }} />}
-    {metadataStatus && <JobActivity status={metadataStatus} collapsedLabel="Sync" compact open={() => setOpenJob('metadata')} />}
   </>
 
   function setSidebarOpen(open: boolean) {
@@ -852,7 +822,7 @@ function Workspace({ session }: { session: Session | null }) {
         </SidebarGroupContent></SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        {(importStatus || metadataStatus) && <>
+        {importStatus && <>
           <div className="sidebar-jobs">{compactJobActivity}</div>
           <SidebarSeparator className="mx-0" />
         </>}
@@ -952,16 +922,6 @@ function Workspace({ session }: { session: Session | null }) {
                 <div><h3>Reading context</h3><p>Copy a short Markdown summary of titles, authors, and ratings for pasting elsewhere.</p></div>
                 <Button variant="outline" onClick={() => void copyContext()}><Copy size={16} /> Copy context</Button>
               </div>
-              <div className="settings-data-row">
-                <div><h3>Sync book details</h3><p>Fill in missing covers and book information from Open Library.</p></div>
-                {!metadataStatus && <Button variant="outline" disabled={!enriching && !entries.some(item => needsBookMetadata(item.book))}
-                  onClick={() => startMetadata(entries.filter(item => needsBookMetadata(item.book)))}>
-                  <RefreshCw size={16} /> Sync
-                </Button>}
-                {metadataStatus && <div className="settings-data-status">
-                  <JobActivity status={metadataStatus} open={() => setOpenJob('metadata')} />
-                </div>}
-              </div>
             </div>
           </section>
           {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={FileUp} open={() => { window.location.hash = 'import' }} /></section>}
@@ -993,7 +953,7 @@ function Workspace({ session }: { session: Session | null }) {
           <div className="library-toolbar">
             <span aria-live="polite" className="text-sm text-muted-foreground">{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span>
             <div className="library-toolbar-actions">
-              <LibraryFilterMenu groups={filterGroups} needsReview={filters.needsReview} changeReview={changeReview} />
+              <LibraryFilterMenu groups={filterGroups} />
               <Popover label="Library display settings" tooltip="Display options" trigger={<Settings2 size={19} aria-hidden="true" />}>
                 <div className="library-display-row">
                   <span id="library-view-label">View</span>
@@ -1024,8 +984,7 @@ function Workspace({ session }: { session: Session | null }) {
               </Popover>
             </div>
           </div>
-          <ActiveLibraryFilters groups={activeFilterGroups} needsReview={filters.needsReview}
-            clearReview={() => changeReview(false)} clearAll={clearLibraryFilters} />
+          <ActiveLibraryFilters groups={activeFilterGroups} clearAll={clearLibraryFilters} />
           {selectedBooks.length > 0 && <div className="library-selection" role="group" aria-label="Bulk actions for selected books">
               <span role="status" className="muted">{selectedBooks.length} selected</span>
               <Button variant="outline" disabled={busy} aria-haspopup="dialog" onClick={() => setBulkActionsOpen(true)}>
@@ -1101,9 +1060,6 @@ function Workspace({ session }: { session: Session | null }) {
         toast.success('Highlight saved')
       }} />}
     {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); toast.success(book.title, { description: 'Added to your library' }) }} close={() => setDialog(null)} />}
-    {enriching && <EnrichBooks entries={enriching} account={account} save={saveBookMetadata} onHistoryChange={updateSyncHistory} open={openJob === 'metadata'}
-      report={setMetadataStatus} background={() => setOpenJob(null)}
-      close={() => { setOpenJob(null); setMetadataStatus(null); setEnriching(null) }} />}
     {finish && <Modal title="Mark as read"
       description={finish.items.length === 1 ? finish.items[0].book.title : 'Set a completion date or year for ' + finish.items.length + ' books.'}
       close={() => { if (!busy) setFinish(null) }}
