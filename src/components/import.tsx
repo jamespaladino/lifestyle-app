@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from '@/components/ui/input-group'
 import { Label } from '@/components/ui/label'
@@ -389,16 +389,17 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       <span aria-hidden="true" className="col-start-2 font-serif text-lg font-normal leading-tight">Import</span>
       {actions}
     </div>
-    <header className="page-heading">
+    {/* On phones the bar above carries the title. */}
+    <header className="page-heading max-md:sr-only">
       <div><h1>Import library</h1><p>Bring in your reading history, check it, then add it to your library.</p></div>
     </header>
-    <div className="-mt-2 mb-8"><Stepper current={step} /></div>
+    <div className="mb-8 md:-mt-2"><Stepper current={step} /></div>
 
     <div className="flex-1 pb-6">
       {step === 'source' && <div className="grid gap-6">
         <Field>
-          <FieldLabel htmlFor={listId}>Your books</FieldLabel>
-          <FieldDescription>Paste a reading list, one book per line (Title — Author), or add Markdown, text or PDF files.</FieldDescription>
+          {/* The placeholder shows the format; the label stays for screen readers. */}
+          <FieldLabel htmlFor={listId} className="sr-only">Your books</FieldLabel>
           <input ref={attachInput} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Files"
             accept=".md,.markdown,.txt,.pdf,text/markdown,text/plain,application/pdf" onChange={event => void addAttachments([...(event.target.files ?? [])])} />
           <InputGroup>
