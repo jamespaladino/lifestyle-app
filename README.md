@@ -40,7 +40,7 @@ Open **Settings → Import & Export → Import** and upload or paste Markdown. F
 4. **Confirm:** counts of the books to import by status, and the books being skipped.
 5. **Import:** the books are saved. **Keep browsing** leaves the import running in the same tab; its progress shows under Activity in Settings. Leave the tab open until it finishes. Any failures are listed by title.
 
-A year is saved as a completion year only for a book marked Read. An undated completion stays undated. Metadata lookups send your search terms to Open Library. **Previous imports** in Settings shows how many imports you've run; **View** lists each one with its date and how many books were imported, and its status: Complete, or how many books failed.
+A year is saved as a completion year only for a book marked Read. An undated completion stays undated. Metadata lookups send your search terms to Open Library. **Previous imports** in Settings shows how many imports you've run; **View imports** lists each one with its date and how many books were imported, and its status: Complete, or how many books failed.
 
 **Export** in the same section downloads the library as Markdown, full-fidelity versioned JSON, or CSV. **Copy context** copies a concise status-and-year-organized outline with ratings.
 

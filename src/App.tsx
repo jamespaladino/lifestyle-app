@@ -911,7 +911,7 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
               {pastImports.length > 0 && <div className="settings-data-row">
                 <div><h3>Previous imports</h3><p>{pastImports.length === 1 ? '1 import' : pastImports.length + ' imports'}</p></div>
-                <Button variant="outline" onClick={() => setViewingImports(true)}>View</Button>
+                <Button variant="outline" onClick={() => setViewingImports(true)}>View imports</Button>
               </div>}
               <div className="settings-data-row">
                 <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
