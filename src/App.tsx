@@ -1,4 +1,4 @@
-import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
+import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, RefreshCw, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -11,14 +11,12 @@ import { NotebookView } from './components/notebook'
 import { EntryDialog } from './components/capture'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
 import { statusIcons } from './components/status-icons'
-import { BulkClassify, type AppliedClassification } from './components/bulk-classification'
 import { Home } from './components/home'
 import { BookDetail } from './components/detail'
 import { LibraryContext } from './library-context'
 import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './components/library-filters'
-import { ExternalClassificationSettings } from './components/external-classification'
 import { AiSpendingSettings } from './components/ai-usage'
-import { archetypes, classification, createAssessment, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
+import { archetypes, classification, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
 import { createProfileStore } from './insights/store'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
 import { emptyClassFilters, libraryDrillFilters, matchesClassFilters, type InsightDrill } from './insights/library-drill'
@@ -324,26 +322,6 @@ function Workspace({ session }: { session: Session | null }) {
   const classes = useMemo(() => new Map(entries.map(entry => [entry.id, classification(entry, profile)])), [entries, profile])
   function updateProfile(change: (latest: ProfileData) => ProfileData) {
     setProfile(profileStore.update(change))
-  }
-  // Save a separate AI classification for each book (bulk AI classification, and later onboarding).
-  // Never overwrites a book that gained a classification since the prompt was made (detail page, another tab).
-  function classifyEach(results: AppliedClassification[]) {
-    const unprocessed = results.filter(({ entry }) => !classification(entry, profile).classified)
-    const skipped = results.length - unprocessed.length
-    if (unprocessed.length) updateProfile(latest => {
-      const books = { ...latest.books }
-      const classificationUpdatedAt = new Date().toISOString()
-      for (const { entry, weights, rationale, provider } of unprocessed) {
-        if (classification(entry, latest).classified) continue
-        books[entry.id] = { ...books[entry.id],
-          assessment: { ...createAssessment(weights, 'external-ai', rationale, classificationUpdatedAt), provider } }
-      }
-      return { ...latest, books }
-    })
-    const saved = unprocessed.length + (unprocessed.length === 1 ? ' book classified.' : ' books classified.')
-    if (skipped) toast.success(saved, { description: skipped + (skipped === 1 ? ' book was' : ' books were') + ' already classified and left unchanged.' })
-    else toast.success(saved)
-    return unprocessed.length
   }
 
   const syncHistory = useMemo(() => createSyncHistory(account), [account])
@@ -704,7 +682,6 @@ function Workspace({ session }: { session: Session | null }) {
   }
 
   const [copyText, setCopyText] = useState('')
-  const [bulkClassifyOpen, setBulkClassifyOpen] = useState(false)
   async function copyContext() {
     const context = exportMarkdown(entries, true)
     try { await navigator.clipboard.writeText(context); toast.success('Reading context copied.') }
@@ -955,16 +932,6 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
-          <section>
-            <h2>AI</h2>
-            <div className="settings-data-rows">
-              <ExternalClassificationSettings preferences={profile.external} save={external => updateProfile(latest => ({ ...latest, external }))} />
-              <div className="settings-data-row">
-                <div><h3>Classify books</h3><p>Get a prompt for your AI provider that classifies your books in batches, then paste the replies back to save them.</p></div>
-                <Button variant="outline" disabled={!entries.length} onClick={() => setBulkClassifyOpen(true)}><Sparkles /> Classify books</Button>
-              </div>
-            </div>
-          </section>
           <AiSpendingSettings />
           <section>
             <h2>Reading data</h2>
@@ -1180,10 +1147,6 @@ function Workspace({ session }: { session: Session | null }) {
       action={deleting === 'library' ? 'Delete library' : 'Remove from library'} busyLabel={deleting === 'library' ? 'Deleting…' : 'Removing…'}
       busy={busy} error={modalError} close={() => setDeleting(null)} confirm={() => void remove()}
     />}
-    {bulkClassifyOpen && <Modal wide title="Classify books with AI"
-      description="Send each batch to your AI provider, then paste the reply to save it and continue." close={() => setBulkClassifyOpen(false)}>
-      <BulkClassify entries={entries} profile={profile} apply={classifyEach} />
-    </Modal>}
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
     {/* Icons only; each keeps its name for screen readers and as a tooltip. */}
     <nav className="mobile-bar" aria-label="Mobile navigation">

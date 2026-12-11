@@ -90,7 +90,7 @@ Restart `npm run dev` (or `npm run build && npm run preview`) after changing the
 
 Open **Insights** to explore books completed by year, recorded subjects and genres, authors and perspectives, and Artist, Warrior, and Philosopher exposure. Insights covers books marked Read. Chart rows open the contributing books in Library with the Read filter applied. Custom ranges include year-only completion records when the entire year falls within the range.
 
-Use **Classify** on a book’s detail page or **Classify books** in Settings to process books with AI. The Library filter and sort menus let you explore each archetype’s weight. The 0% filter selects classified books with zero weight for that archetype. **Unclassified** selects books awaiting AI classification. Insights averages the weights across classified books and reports coverage separately.
+Use **Classify** on a book’s detail page to process a book with AI. The Library filter and sort menus let you explore each archetype’s weight. The 0% filter selects classified books with zero weight for that archetype. **Unclassified** selects books awaiting AI classification. Insights averages the weights across classified books and reports coverage separately.
 
 Author perspectives use previously saved author metadata where available. Missing values appear as Unknown. Author counts use a linked identifier when known and otherwise group by normalized credited name. Nationality, book setting, and cultural perspective remain separate in saved profiles.
 
@@ -102,6 +102,6 @@ Profile exports include the AI weights, source, rationale, and update date. Foli
 
 ### External AI classification
 
-Choose a provider in **Settings → Default AI provider**. Choose **Classify** on a book’s detail page to open the prompt and provider options in a side panel. **Copy & open** opens the provider. [Claude Desktop’s documented deep link](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link) opens a prefilled draft. The app also offers a Claude web fallback. ChatGPT, Gemini, and custom URLs open in a new tab with the prompt copied for pasting. If clipboard access is unavailable, expand **Classification prompt** to copy it manually.
+Choose **Classify** on a book’s detail page to open the prompt and provider options in a side panel. **Copy & open** opens the provider. [Claude Desktop’s documented deep link](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link) opens a prefilled draft. The app also offers a Claude web fallback. ChatGPT, Gemini, and custom URLs open in a new tab with the prompt copied for pasting. If clipboard access is unavailable, expand **Classification prompt** to copy it manually.
 
 After generating a response in the external app, paste its JSON into Folio and select **Preview response**. Review the three percentages and rationale, then select **Save classification**. The stored classification and exports record the provider, date, rationale, and external AI source. Folio uses a local clipboard and URL handoff throughout.
