@@ -934,11 +934,23 @@ function Workspace({ session }: { session: Session | null }) {
           </section>
           <AiSpendingSettings />
           <section>
-            <h2>Reading data</h2>
+            <h2>Import & Export</h2>
             <div className="settings-data-rows">
               <div className="settings-data-row">
                 <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
-                <Button variant="outline" onClick={startImport}><FileUp size={16} /> {importing ? 'Open import' : 'Import library'}</Button>
+                <Button variant="outline" onClick={startImport}><FileUp size={16} /> {importing ? 'Open import' : 'Import'}</Button>
+              </div>
+              <div className="settings-data-row">
+                <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
+                <Menu trigger={<><Download size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
+                  <DropdownMenuItem onSelect={() => download('md')}>Markdown</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => download('json')}>JSON</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => download('csv')}>CSV</DropdownMenuItem>
+                </Menu>
+              </div>
+              <div className="settings-data-row">
+                <div><h3>Reading context</h3><p>Copy a short Markdown summary of titles, authors, and ratings for pasting elsewhere.</p></div>
+                <Button variant="outline" onClick={() => void copyContext()}><Copy size={16} /> Copy context</Button>
               </div>
               <div className="settings-data-row">
                 <div><h3>Sync book details</h3><p>Fill in missing covers and book information from Open Library.</p></div>
@@ -953,23 +965,6 @@ function Workspace({ session }: { session: Session | null }) {
             </div>
           </section>
           {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={FileUp} open={() => { window.location.hash = 'import' }} /></section>}
-          <section>
-            <h2>Export library</h2>
-            <div className="settings-data-rows">
-              <div className="settings-data-row">
-                <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
-                <Menu trigger={<><Download size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
-                  <DropdownMenuItem onSelect={() => download('md')}>Markdown</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => download('json')}>JSON</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => download('csv')}>CSV</DropdownMenuItem>
-                </Menu>
-              </div>
-              <div className="settings-data-row">
-                <div><h3>Reading context</h3><p>Copy a short Markdown summary of titles, authors, and ratings for pasting elsewhere.</p></div>
-                <Button variant="outline" onClick={() => void copyContext()}><Copy size={16} /> Copy context</Button>
-              </div>
-            </div>
-          </section>
           <section>
             <div className="settings-data-row settings-standalone-row">
               <div><h2>Delete library</h2><p>Permanently remove all books, notes, ratings, and reading history. Your account and preferences stay intact.</p></div>

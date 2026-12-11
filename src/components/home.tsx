@@ -20,7 +20,7 @@ export function Home({ entries, addBook, importLibrary }: { entries: Entry[]; ad
       <Button variant="outline" asChild><a href="#insights"><ChartNoAxesColumn /> See insights</a></Button>
     </> : <>
       <Button onClick={addBook}><Plus /> Add a book</Button>
-      <Button variant="outline" onClick={importLibrary}><FileUp /> Import library</Button>
+      <Button variant="outline" onClick={importLibrary}><FileUp /> Import</Button>
     </>}
   </BlankState>
 
