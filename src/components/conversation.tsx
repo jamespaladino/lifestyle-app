@@ -439,7 +439,7 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   </div>
 
   if (pageRoot) return createPortal(<section aria-label={title} className="fixed inset-x-0 z-20 flex flex-col bg-background"
-    style={{ top: visible ? window.innerHeight - visible.height - visible.below : 0, height: visible?.height ?? '100dvh' }}>
+    style={{ top: visible?.top ?? 0, height: visible?.height ?? '100dvh' }}>
     <div className="grid shrink-0 grid-cols-[3rem_minmax(0,1fr)_3rem] items-center gap-2 border-b px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
       <Button variant="ghost" size="icon" className="-ml-2" aria-label="Close" onClick={close}><XIcon /></Button>
       <h1 className="truncate text-center font-serif text-lg font-normal leading-tight">{title}</h1>
