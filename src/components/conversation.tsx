@@ -27,9 +27,9 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
+import { BlankState, FormField, Modal, useHeight, usePhone, usePhonePage } from './common'
 import { PhotoInput, type PhotoSource } from './capture'
-import { Conversation, ConversationContent, ConversationEmptyState, ConversationScrollButton } from './ai-elements/conversation'
+import { Conversation, ConversationContent, ConversationScrollButton } from './ai-elements/conversation'
 import { Message, MessageAction, MessageActions, MessageContent, MessageResponse } from './ai-elements/message'
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from './ai-elements/prompt-input'
 import { Shimmer } from './ai-elements/shimmer'
@@ -343,13 +343,13 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   // The page's colour on phones, the drawer's on larger screens.
   const surface = pageRoot ? 'bg-background' : 'bg-popover'
   const thread = <Conversation className="min-h-0">
-    <ConversationContent className={cn('gap-6', pageRoot ? 'px-[18px] pt-4' : 'px-[26px] pt-2')} style={{ paddingBottom: composerHeight + space }}>
+    <ConversationContent className={cn('min-h-full gap-6', pageRoot ? 'px-[18px] pt-4' : 'px-[26px] pt-2')} style={{ paddingBottom: composerHeight + space }}>
       {notes.filter(note => note.content.trim()).map(note => <Message key={note.id} from="user">
         <MessageContent><span className="text-xs text-muted-foreground">Your note</span><p className="preserve-lines">{note.content}</p></MessageContent>
       </Message>)}
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
       {!loaded && !loadError && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Opening…</p>}
-      {loaded && !shown.length && !answering && !passages.length && !notes.length && <ConversationEmptyState icon={<MessageCircle className="size-8" />}
+      {loaded && !shown.length && !answering && !passages.length && !notes.length && <BlankState className="flex-1" icon={<MessageCircle />}
         title={'Ask about ' + book.book.title} description="Without a passage, answers come from the model's general knowledge of the book." />}
       {listed.map(message => message.role === 'user'
         ? <Fragment key={message.id}>
