@@ -1,6 +1,6 @@
 // Import library: a full-page flow in four steps (add books, review, confirm, import).
 // The page stays mounted while an import runs, so leaving it doesn't stop the job.
-import { Check, CircleAlert, FileText, ArrowDownToLine, Library, Paperclip, Pen, RotateCw, Search, X } from 'lucide-react'
+import { Check, CircleAlert, CircleCheck, FileText, ArrowDownToLine, Library, Paperclip, Pen, RotateCw, Search, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { duplicate, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
 import { importIssues, importValues, parseMarkdown, type ImportRow } from '../markdown'
@@ -468,7 +468,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
               </ItemContent>
               <ItemActions className="flex-wrap justify-end">
                 {state && <span role="img" aria-label={state} title={state} className="flex size-8 items-center justify-center">
-                  {attention ? <CircleAlert className="size-4 text-destructive" /> : <Check className="size-4 text-muted-foreground" />}
+                  {attention ? <CircleAlert className="size-4 text-destructive" /> : <CircleCheck className="size-4 text-muted-foreground" />}
                 </span>}
                 {!book && outcome?.message !== 'Keep original' && <Button variant="ghost" size="sm" disabled={busy}
                   onClick={() => setReview(current => ({ ...current, [row.id]: { message: 'Keep original' } }))}>Keep</Button>}
