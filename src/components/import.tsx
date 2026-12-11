@@ -25,7 +25,7 @@ import { useJobPause } from './use-job-pause'
 import { newId } from '../lib/id'
 
 type Review = { book?: Metadata; message: string }
-type ImportProgress = { label: string; title: string; done: number; total: number; canStop?: boolean; canPause?: boolean }
+type ImportProgress = { label: string; title: string; done: number; total: number; canPause?: boolean }
 type Step = 'source' | 'match' | 'review' | 'confirm' | 'import'
 type Attachment = {
   id: string; name: string; status: 'reading' | 'done' | 'error'; message?: string; text: string; count: number
@@ -277,7 +277,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       await waitUntilResumed()
       if (abort.signal.aborted) break
       const updateProgress = (label: string) => setProgress({
-        label, title: row.title, done: checked, total: pending.length, canStop: true, canPause: true,
+        label, title: row.title, done: checked, total: pending.length, canPause: true,
       })
       updateProgress('Searching Open Library')
       const book = importValues(row).book
@@ -360,13 +360,13 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     <Button variant="ghost" onClick={close}>Cancel</Button>
     <Button disabled={reading || (!source.trim() && !attachments.some(item => item.status === 'done'))} onClick={startReview}>Continue</Button>
   </> : step === 'match' ? <>
-    <Button variant="outline" disabled={busy} onClick={() => { setStep('source'); setMatchSummary('') }}>Back</Button>
-    <div className="flex flex-wrap items-center gap-2">
-      {progress?.canPause && <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>}
-      {progress?.canStop ? <Button variant="outline" onClick={() => { controller.current?.abort(); resume() }}>Stop matching</Button>
-        : retryable.length > 0 && <Button variant="outline" onClick={() => void matchAll()}><RotateCw /> Try again for {plural(retryable.length, 'book')}</Button>}
-      <Button disabled={busy} onClick={() => setStep('review')}>Continue</Button>
-    </div>
+    {/* Going back stops matching; what was found so far is kept. */}
+    <Button variant="outline" onClick={() => { controller.current?.abort(); resume(); setStep('source'); setMatchSummary('') }}>Back</Button>
+    {progress?.canPause ? <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>
+      : <div className="flex flex-wrap items-center gap-2">
+        {retryable.length > 0 && <Button variant="outline" onClick={() => void matchAll()}><RotateCw /> Try again for {plural(retryable.length, 'book')}</Button>}
+        <Button disabled={busy} onClick={() => setStep('review')}>Continue</Button>
+      </div>}
   </> : step === 'review' ? <>
     <Button variant="outline" disabled={busy} onClick={() => setStep('match')}>Back</Button>
     <Button disabled={busy || !!reviewReason} onClick={() => setStep('confirm')}>Continue</Button>
