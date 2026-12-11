@@ -32,17 +32,27 @@ Check the project's email delivery settings if confirmation messages do not arri
 
 ## Import and export
 
-Open **Settings → Import library** and upload or paste Markdown. Folio reads numbered or bulleted entries under status and year headings. Use `Title — First Author; Second Author` for predictable parsing. The preview lets you assign a status to each ambiguous section and edit individual records. A year is saved as a completion year only for a book marked Read. An undated completion stays undated.
+Open **Settings → Import & Export → Import** and upload or paste Markdown. Folio reads numbered or bulleted entries under status and year headings. Use `Title — First Author; Second Author` for predictable parsing. The import is a page of five steps:
 
-Import automatically checks Open Library for covers and book details. Use **Match metadata** to review matches before importing. Unmatched entries retain their original information. The preview flags possible duplicates before import. Imports can be retried, and any failures are reported by title. Metadata lookups send your search terms to Open Library. Use **Run in background** during import to keep browsing Folio in the same tab. Open the status in the sidebar or Settings to return to the job. Leave the tab open until it finishes.
+1. **Add books:** paste or upload the list.
+2. **Match:** Folio looks up each book on Open Library for its cover and details, then lists them with a tick for a match and a warning for one that needs review. **Edit match** picks a different match. Books Open Library couldn't check can be retried. Books already in your library are skipped.
+3. **Review:** choose a status for each book or section, and a completion year for books marked Read. Select several books (on a phone, **Select books** first) to set a status or year for all of them.
+4. **Confirm:** counts of the books to import by status, and the books being skipped.
+5. **Import:** the books are saved. **Keep browsing** leaves the import running in the same tab; its progress shows under Activity in Settings. Leave the tab open until it finishes. Any failures are listed by title.
 
-Settings also offers Markdown, full-fidelity versioned JSON, and CSV downloads. **Copy reading context** copies a concise status-and-year-organized outline with ratings. The JSON format is available for future restoration or migration.
+A year is saved as a completion year only for a book marked Read. An undated completion stays undated. Metadata lookups send your search terms to Open Library. Settings lists the last few imports.
 
-The test fixture at [tests/fixtures/reading-list.md](tests/fixtures/reading-list.md) is the example from the brief. Supply your full reading list through Settings to import the complete history.
+**Export** in the same section downloads the library as Markdown, full-fidelity versioned JSON, or CSV. **Copy context** copies a concise status-and-year-organized outline with ratings.
 
-## Notebook capture and text reading
+The test fixture at [tests/fixtures/reading-list.md](tests/fixtures/reading-list.md) is the example from the brief.
 
-Adding and editing highlights use one form: a page of its own on phones (the back gesture closes it), and a drawer from the right on larger screens. The passage can be typed, pasted, or read from a photo: **Scan text** opens the system photo picker (on a phone: the camera, the photo library or files; on a computer: a file chooser), and on a computer photos can also be dropped or pasted into the form. A progress bar shows while the text is read, then the text is added to the end of the passage for correcting. The photo itself is not kept. Highlights saved earlier with a note keep it, and it can still be edited.
+## Notebook
+
+Each book's page has a Notebook tab, and **Notebook** in the navigation shows every book's entries, newest first. An entry is either a **highlight** (a passage, with an optional page, chapter and note) or a **conversation** with the reading companion. Notes written before highlights and notes were combined still appear, and can still be edited.
+
+**Add** opens the highlight form: a page of its own on phones (the back gesture or **×** closes it), and a drawer from the right on larger screens. The passage can be typed or pasted, or read from a photo with **Scan text**, which opens the system photo picker (on a phone: the camera, the photo library or files; on a computer: a file chooser). On a computer, photos can also be dropped or pasted into the form. A progress bar shows while the text is read, then the text is added to the passage for correcting. The photo itself is not kept. **Page** and **Chapter** are optional.
+
+A highlight's **⋯** menu has **Ask about this**, **Edit**, **Copy** (the passage, its reference and note) and **Delete**. Selecting a conversation's title reopens it.
 
 Text is read on the device with [Tesseract.js](https://github.com/naptha/tesseract.js); photos are never sent anywhere to be read. On first use the browser downloads the recognition engine and the English model (about 10 MB) from the jsDelivr CDN and caches them. One reader is shared across captures and shuts down after three idle minutes to free memory. Before reading, the photo is converted to grey, its contrast is stretched only when the page is dim or washed out, and small photos are enlarged so the text reaches a readable size. Paragraph breaks are kept, words hyphenated across lines are rejoined, and stray marks from the page edge or gutter are left out. The recognized text is stored with the passage, so it is never read twice.
 
@@ -52,7 +62,7 @@ To open the dev server on a phone, run `npm run dev -- --host` and open the prin
 
 ## Reading companion
 
-Ask questions about a book, or about a highlight or note in its Notebook, and keep the conversation in the Notebook. **Ask** on a book's page starts a conversation about the book; **Ask about this** in a highlight's or note's menu starts one with that passage or note attached; **Continue** reopens a saved conversation.
+Ask questions about a book, or about a highlight in its Notebook, and keep the conversation in the Notebook. **Ask** on a book's page starts a conversation about the book; **Ask about this** in a highlight's menu starts one with that passage attached; the **+** in the question box scans a photo's text into the question. Selecting a conversation in the Notebook reopens it. After a passage is sent on its own, **Explain**, **Simplify**, **Define** and **Challenge** suggest a next question. A reply's **⋯** menu has **Retry** and its cost.
 
 **Setup.** Copy `.env.example` to `.env.local` and set:
 
@@ -88,20 +98,12 @@ Restart `npm run dev` (or `npm run build && npm run preview`) after changing the
 
 ## Reading Insights
 
-Open **Insights** to explore books completed by year, recorded subjects and genres, authors and perspectives, and Artist, Warrior, and Philosopher exposure. Insights covers books marked Read. Chart rows open the contributing books in Library with the Read filter applied. Custom ranges include year-only completion records when the entire year falls within the range.
+Open **Insights** for the books you've marked Read: counts of books read, read this year and authors; a bar chart of books read by year; genres; authors; and reading evolution by year. Selecting a year, genre or author opens those books in Library with the Read filter applied.
 
-Use **Classify** on a book’s detail page to process a book with AI. The Library filter and sort menus let you explore each archetype’s weight. The 0% filter selects classified books with zero weight for that archetype. **Unclassified** selects books awaiting AI classification. Insights averages the weights across classified books and reports coverage separately.
+Profile data (genres, subjects, author metadata and any saved archetype weights) is stored in a versioned, workspace-scoped local storage record named `folio-reading-profile-v1:<workspace>`, joined to library records by their IDs. The Library's filter and sort menus can still use saved archetype weights. Markdown and JSON exports include the profile. `src/insights/classification.ts`, `statistics.ts` and `export.ts` hold the calculations; `src/insights/store.ts` defines the replaceable storage interface. Insights runs without API credentials or inference.
 
-Author perspectives use previously saved author metadata where available. Missing values appear as Unknown. Author counts use a linked identifier when known and otherwise group by normalized credited name. Nationality, book setting, and cultural perspective remain separate in saved profiles.
+## Not included in V1
 
-Export the profile as Markdown or JSON through the Settings export menu. JSON v2 retains the library records and adds a `profile` object with per-entry classifications, author metadata, and statistics for all books marked Read. The Markdown profile follows the reading list so titles and completion history remain compatible with the Markdown importer.
-
-Phase 3 stores profile data in a versioned, workspace-scoped local storage record named `folio-reading-profile-v1:<workspace>`. The existing library records are unchanged. Profile classifications join on stable reading-entry IDs. `src/insights/classification.ts`, `statistics.ts`, and `export.ts` expose structured calculations and data suitable for a future external integration. `src/insights/store.ts` defines the replaceable storage interface. Insights runs without API credentials or inference.
-
-Profile exports include the AI weights, source, rationale, and update date. Folio reads older profiles and retains saved AI assessments and other profile metadata.
-
-### External AI classification
-
-Choose **Classify** on a book’s detail page to open the prompt and provider options in a side panel. **Copy & open** opens the provider. [Claude Desktop’s documented deep link](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link) opens a prefilled draft. The app also offers a Claude web fallback. ChatGPT, Gemini, and custom URLs open in a new tab with the prompt copied for pasting. If clipboard access is unavailable, expand **Classification prompt** to copy it manually.
-
-After generating a response in the external app, paste its JSON into Folio and select **Preview response**. Review the three percentages and rationale, then select **Save classification**. The stored classification and exports record the provider, date, rationale, and external AI source. Folio uses a local clipboard and URL handoff throughout.
+- **Notebook export and backup** (Markdown per book or conversation, and a JSON backup with photos) was built and then removed as not needed. The Notebook syncs through Supabase when signed in; the demo Notebook lives only in that browser's IndexedDB, which is lost if the browser's data is cleared.
+- **Deep mode**, **AI image reading**, conversation suggestions beyond the four above, and highlight colours were tried and removed to keep the companion simple.
+- **Keeping photos:** photos are read on the device and discarded. Photos kept with older highlights stay in storage but aren't shown.
