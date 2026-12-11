@@ -35,7 +35,7 @@ function Ranking({ rows, drill, empty, limit = 8 }: { rows: Distribution[]; dril
       <Item asChild size="xs"><button type="button" className="w-full gap-y-1.5 text-left hover:bg-muted" onClick={() => drill(row.label, row.ids)}>
         <ItemContent><ItemTitle className="font-normal wrap-anywhere">{row.label}</ItemTitle></ItemContent>
         <ItemActions className="font-medium tabular-nums">{row.count}</ItemActions>
-        <Progress aria-hidden="true" className="basis-full" value={row.count / maximum * 100} />
+        <Progress aria-hidden="true" className="basis-full *:data-[slot=progress-indicator]:bg-chart" value={row.count / maximum * 100} />
       </button></Item>
     </div>)}</ItemGroup>
     {rows.length > limit && <Button variant="ghost" size="sm" className="justify-self-start" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer' : 'Show all ' + rows.length}</Button>}
@@ -44,7 +44,7 @@ function Ranking({ rows, drill, empty, limit = 8 }: { rows: Distribution[]; dril
 
 
 // shadcn's bar chart: one bar per year with a dated completion, oldest first. Selecting a bar opens that year's books.
-const yearChartConfig = { count: { label: 'Books read', color: 'var(--primary)' } } satisfies ChartConfig
+const yearChartConfig = { count: { label: 'Books read', color: 'var(--chart)' } } satisfies ChartConfig
 
 function YearChart({ rows, select }: { rows: ReturnType<typeof readingStatistics>['evolution']; select: (label: string, ids: string[]) => void }) {
   const data = rows.filter(row => row.year !== null).map(row => ({ year: String(row.year), count: row.count, ids: row.ids }))
@@ -114,7 +114,7 @@ export function Insights({ entries, profile, drill }: { entries: Entry[]; profil
                 <span className="font-medium">{row.year ?? 'Unknown year'}</span>
                 <span className="text-muted-foreground">{row.count} {row.count === 1 ? 'book read' : 'books read'}</span>
                 <ChevronDown className="text-muted-foreground group-data-[state=open]:rotate-180" aria-hidden="true" />
-                <Progress aria-hidden="true" className="col-span-full" value={row.count / largestYear * 100} />
+                <Progress aria-hidden="true" className="col-span-full *:data-[slot=progress-indicator]:bg-chart" value={row.count / largestYear * 100} />
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent>
