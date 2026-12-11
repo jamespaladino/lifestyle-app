@@ -77,7 +77,8 @@
   --muted: var(--accent);
   --accent-foreground: var(--foreground);
   --input: var(--border);
-  --ring: var(--primary);
+  /* A soft grey, so a focused field's border doesn't turn black. */
+  --ring: #a8a29e;
   --radius: .625rem;
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
@@ -109,6 +110,7 @@
   --success: #6fc28a;
   --gold: #e0b45c;
   --chart-1: #3f8ef7;
+  --ring: #78716c;
 }
 /* Folio element defaults. Kept in the base layer so shadcn utilities win. */
 @layer base {
