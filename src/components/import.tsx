@@ -13,7 +13,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { statusIcons } from './status-icons'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from '@/components/ui/input-group'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -93,9 +94,6 @@ function Stepper({ current }: { current: Step }) {
     </Fragment>)}
   </ol>
 }
-
-// Each book's status, in the order the review offers them.
-const rowStatuses: Status[] = ['finished', 'reading', 'want']
 
 export function ImportBooks({ entries, add, close, report, done, finished }: {
   entries: Entry[]; add: (book: Metadata, reading: Reading) => Promise<unknown>
@@ -540,14 +538,19 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
                     </ItemContent>
                     <ItemActions className="flex-wrap justify-end">
                       {dupe || skipped ? <Badge variant="outline">{skipped ? 'Excluded' : 'Already in your library'}</Badge> : <>
-                        {/* The year sits to the left of the status buttons, so the buttons don't move when it appears. */}
+                        {/* The year sits to the left of the status, so the status doesn't move when it appears. */}
                         {row.status === 'finished' && <Input className="h-7 w-20" aria-label={'Completion year for ' + name} placeholder="Year"
                           aria-invalid={rowIssues.includes('Enter a completion year from 1 to 9999.')} type="number" min="1" max="9999" value={row.year} disabled={busy}
                           onChange={e => patch(row.id, { year: e.target.value, date: '' })} />}
-                        <ToggleGroup type="single" variant="outline" size="sm" spacing={0} aria-label={'Status for ' + name} value={row.status} disabled={busy}
-                          onValueChange={value => patch(row.id, { status: value as Status | '' })}>
-                          {rowStatuses.map(status => <ToggleGroupItem key={status} value={status}>{statuses[status]}</ToggleGroupItem>)}
-                        </ToggleGroup>
+                        <Select value={row.status || undefined} disabled={busy} onValueChange={value => patch(row.id, { status: value as Status })}>
+                          <SelectTrigger size="sm" aria-label={'Status for ' + name} className="w-32"><SelectValue placeholder="Choose status" /></SelectTrigger>
+                          <SelectContent>
+                            {(Object.keys(statuses) as Status[]).map(status => {
+                              const Icon = statusIcons[status]
+                              return <SelectItem key={status} value={status}><Icon />{statuses[status]}</SelectItem>
+                            })}
+                          </SelectContent>
+                        </Select>
                       </>}
                     </ItemActions>
                   </Item>
