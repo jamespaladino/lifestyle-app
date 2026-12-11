@@ -1,6 +1,6 @@
 // A conversation with the reading companion about one book, optionally starting from passages or notes.
 // The whole thread is saved in the Notebook; only the recent part is sent with each question.
-import { Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, SlidersHorizontal, XIcon } from 'lucide-react'
+import { Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, Settings2, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 // Streamdown's keyframes for words fading in as an answer streams.
@@ -412,13 +412,15 @@ export function ConversationView({ notebook, book, conversationId, start, close,
       <PromptInputFooter>
         <PromptInputTools>
           <PromptInputButton aria-label="Add a photo" onClick={() => pickerRef.current?.click()}><Plus /></PromptInputButton>
-          <PromptInputButton variant={contextCount ? 'secondary' : 'ghost'} onClick={() => setContextOpen(true)}>
-            <SlidersHorizontal /> Context{contextCount ? ' · ' + contextCount : ''}
-          </PromptInputButton>
         </PromptInputTools>
-        {/* aria-disabled rather than disabled: a disabled control would fade the whole input group. */}
-        <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} status={answering ? 'streaming' : sending ? 'submitted' : undefined}
-          aria-disabled={!answering && !canSend} className="aria-disabled:pointer-events-none aria-disabled:opacity-50" />
+        <div className="flex items-center gap-1">
+          {/* Filled while a reading angle or library context is in use. */}
+          <PromptInputButton aria-label={contextCount ? `Context (${contextCount} on)` : 'Context'} variant={contextCount ? 'secondary' : 'ghost'}
+            onClick={() => setContextOpen(true)}><Settings2 /></PromptInputButton>
+          {/* aria-disabled rather than disabled: a disabled control would fade the whole input group. */}
+          <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} status={answering ? 'streaming' : sending ? 'submitted' : undefined}
+            aria-disabled={!answering && !canSend} className="aria-disabled:pointer-events-none aria-disabled:opacity-50" />
+        </div>
       </PromptInputFooter>
     </PromptInput></div>}
   </div>
