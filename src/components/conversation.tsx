@@ -426,11 +426,11 @@ export function ConversationView({ notebook, book, conversationId, start, close,
   </div>
 
   // The bottom space sits outside the scrolling area, so no text shows below the box. It matches the side padding:
-  // 16px on phones (or the home bar's inset), 24px in the drawer, whose body padding the negative margins replace.
+  // 16px on phones, 24px in the drawer, whose body padding the negative margins replace.
   const contextSheet = contextOpen && <ContextSheet close={() => setContextOpen(false)} apply={applyContext}
     initial={{ angleText: angle?.text ?? '', libraryOn }} />
   const body = <div className={cn('flex min-h-0 flex-1 flex-col', !pageRoot && '-mx-6 -mb-6 pb-6')}
-    style={pageRoot ? { paddingBottom: visible?.below ? 16 : 'max(16px, env(safe-area-inset-bottom))' } : undefined}>
+    style={pageRoot ? { paddingBottom: 16 } : undefined}>
     <div className="relative flex min-h-0 flex-1 flex-col">
       {thread}
       <div ref={composerRef} className={cn('pointer-events-none absolute inset-x-0 bottom-0 *:pointer-events-auto', pageRoot ? 'px-4' : 'px-6')}>{composer}</div>
