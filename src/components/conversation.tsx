@@ -1,6 +1,6 @@
 // A conversation with the reading companion about one book, optionally starting from passages or notes.
 // The whole thread is saved in the Notebook; only the recent part is sent with each question.
-import { Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, Settings2, XIcon } from 'lucide-react'
+import { ArrowUp, Copy, KeyRound, MessageCircle, MoreHorizontal, Plus, RotateCcw, Settings2, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 // Streamdown's keyframes for words fading in as an answer streams.
@@ -419,7 +419,10 @@ export function ConversationView({ notebook, book, conversationId, start, close,
             onClick={() => setContextOpen(true)}><Settings2 /></PromptInputButton>
           {/* aria-disabled rather than disabled: a disabled control would fade the whole input group. */}
           <PromptInputSubmit aria-label={answering ? 'Stop' : 'Send'} status={answering ? 'streaming' : sending ? 'submitted' : undefined}
-            aria-disabled={!answering && !canSend} className="aria-disabled:pointer-events-none aria-disabled:opacity-50" />
+            aria-disabled={!answering && !canSend} className="aria-disabled:pointer-events-none aria-disabled:opacity-50">
+            {/* An up arrow to send; while sending or answering the component shows its spinner or stop icon. */}
+            {!answering && !sending ? <ArrowUp className="size-4" /> : undefined}
+          </PromptInputSubmit>
         </div>
       </PromptInputFooter>
     </PromptInput></div>}
