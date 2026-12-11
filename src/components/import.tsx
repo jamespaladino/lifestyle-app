@@ -608,7 +608,8 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       </div>}
     </div>
 
-    <div className="import-actions sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur">
+    {/* On phones the buttons are fixed to the bottom of the screen, in place of the hidden navigation bar. */}
+    <div className="import-actions fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur md:sticky md:inset-x-auto md:-mx-1 md:px-1 md:pb-3">
       {actions}
     </div>
 

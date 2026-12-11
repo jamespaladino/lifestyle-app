@@ -1111,13 +1111,14 @@ function Workspace({ session }: { session: Session | null }) {
     />}
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
     {/* Icons only; each keeps its name for screen readers and as a tooltip. */}
-    <nav className="mobile-bar" aria-label="Mobile navigation">
+    {/* Hidden during import, which has its own buttons fixed to the bottom. */}
+    {!isImport && <nav className="mobile-bar" aria-label="Mobile navigation">
       <Button variant="ghost" asChild><a href="#home" aria-label="Home" title="Home" aria-current={isHome ? 'page' : undefined}><House className="size-5" /></a></Button>
       <Button variant="ghost" asChild><a href="#all" aria-label="Library" title="Library" aria-current={isLibrary ? 'page' : undefined}><LibraryBig className="size-5" /></a></Button>
       <Button variant="ghost" asChild><a href="#notebook" aria-label="Notebook" title="Notebook" aria-current={isNotebook ? 'page' : undefined}><Notebook className="size-5" /></a></Button>
       <Button variant="ghost" aria-label="Search" title="Search" onClick={() => setBookSearchOpen(true)}><Search className="size-5" /></Button>
       <Button variant="ghost" asChild><a href="#settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings className="size-5" /></a></Button>
-    </nav>
+    </nav>}
     </SidebarInset>
   </SidebarProvider></TooltipProvider></LibraryContext.Provider>
 }
