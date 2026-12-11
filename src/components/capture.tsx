@@ -152,7 +152,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
       }
       close()
     } catch (cause) {
-      setError(errorText(cause, 'Could not save the highlight.'))
+      setError(errorText(cause, 'Could not save the note.'))
       setBusy(false)
     }
   }
@@ -162,7 +162,7 @@ export function EntryDialog({ notebook, entries, chooseBook = false, initialBook
     : ''
   const canSave = Boolean(bookId) && !reading && Boolean(text.trim())
   // Adding is headed by the book alone; editing says what is being edited, with the book below.
-  const title = editing ? 'Edit highlight' : book?.book.title ?? 'Choose a book'
+  const title = editing ? 'Edit note' : book?.book.title ?? 'Choose a book'
   const description = editing ? book?.book.title : undefined
   const cancel = () => { if (!busy) close() }
   const save = <Button type="submit" form={formId} disabled={locked || !canSave} aria-busy={busy}>{busy ? <Spinner /> : null} Save</Button>

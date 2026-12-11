@@ -1,6 +1,5 @@
-// The Notebook: a book's highlights and notes, newest first. A book's AI conversation opens from Ask instead.
-// The author's words are set in serif with a rule; the reader's own words in the body face.
-import { BookOpen, Copy, Highlighter, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+// The Notebook: a book's notes, newest first, set in the body face. A book's AI conversation opens from Ask instead.
+import { BookOpen, Copy, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { Entry } from '@/library'
@@ -8,17 +7,13 @@ import type { NotebookMatch } from '@/highlights'
 import type { NotebookRepository } from '@/notebook'
 import { type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { EntryDialog, isDerivedTitle } from './capture'
 import { BlankState, ConfirmDelete, Menu } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
-const entryLabels: Record<EntryType, { label: string; Icon: typeof Highlighter }> = {
-  conversation: { label: 'Conversation', Icon: MessageCircle },
-  highlight: { label: 'Highlight', Icon: Highlighter },
-}
+const entryLabels: Record<EntryType, string> = { conversation: 'Conversation', highlight: 'Note' }
 
 function NotebookText({ text, term }: { text: string; term?: string }) {
   if (!term) return text
@@ -90,18 +85,18 @@ export function NotebookView({ notebook, entry, library, match, revision = 0 }: 
   }
 
   const visible = items?.filter(item => !library || books.has(item.bookId))
-  const deletingLabel = deleting ? entryLabels[deleting.type].label.toLowerCase() : ''
+  const deletingLabel = deleting ? entryLabels[deleting.type].toLowerCase() : ''
 
   return <div ref={panel} className="flex flex-1 flex-col gap-4">
     {loadError ? <BlankState role="alert" title="Couldn't load the Notebook" description={loadError}>
       <Button variant="outline" onClick={() => void load()}>Retry</Button>
     </BlankState> : !visible ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading Notebook…</p>
-    : visible.length ? <ul className="grid gap-3" aria-label={entry ? 'Notebook for ' + entry.book.title : 'Notebook entries'}>
+    : visible.length ? <ul className="grid gap-10" aria-label={entry ? 'Notebook for ' + entry.book.title : 'Notebook entries'}>
       {visible.map(item => <EntryCard key={item.id} item={item} passages={passages} bookTitle={books.get(item.bookId)}
         term={match?.id === item.id ? match.term : undefined}
         edit={() => setEditing(item)} remove={() => { setDeleteError(''); setDeleting(item) }} />)}
     </ul> : <BlankState icon={<BookOpen />} title="Nothing in the Notebook yet"
-      description="Save passages and your thoughts as highlights." />}
+      description="Save passages and your thoughts as notes." />}
 
     {editing && <EntryDialog notebook={notebook} entries={library ?? (entry ? [entry] : [])} editing={editing}
       passage={editing.passageIds[0] ? passages.get(editing.passageIds[0]) : undefined}
@@ -112,28 +107,19 @@ export function NotebookView({ notebook, entry, library, match, revision = 0 }: 
   </div>
 }
 
-// Notebook cards sit on the page with an outline; their sides are a little wider on larger screens.
-const cardClass = 'bg-transparent sm:[--card-spacing:--spacing(5)]'
 
-// The line under an entry's text: its type, the book (on pages that show more than one), the date, and any actions.
-function EntryMeta({ type, bookId, bookTitle, createdAt, children }: {
-  type: EntryType; bookId: string; bookTitle?: string; createdAt?: string; children?: ReactNode
+// The line at the top of an entry: the book (on pages that show more than one), the date, and any actions.
+function EntryMeta({ bookId, bookTitle, createdAt, children }: {
+  bookId: string; bookTitle?: string; createdAt?: string; children?: ReactNode
 }) {
   const date = createdAt && new Date(createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-  return <div className="mt-1.5 flex h-5 items-center gap-2 text-xs text-muted-foreground">
-    <EntryLabel type={type} />
+  return <div className="flex h-5 items-center gap-2 text-xs text-muted-foreground">
     {bookTitle && <a className="min-w-0 truncate hover:underline" href={'#book/' + bookId}>{bookTitle}</a>}
     {bookTitle && date && <span aria-hidden="true">·</span>}
     {date && <time dateTime={createdAt} className="shrink-0">{date}</time>}
     {/* The icon button keeps its size but doesn't make the line taller, and its icon lines up with the text's right edge. */}
     {children && <div className="-my-1.5 -mr-2 ml-auto shrink-0">{children}</div>}
   </div>
-}
-
-function EntryLabel({ type, children }: { type: EntryType; children?: ReactNode }) {
-  const { label, Icon } = entryLabels[type]
-  // The icon alone says the type; screen readers still hear its name.
-  return <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Icon className="size-3.5" aria-hidden="true" /><span className="sr-only">{label}</span>{children}</span>
 }
 
 function EntryCard({ item, passages, bookTitle, term, edit, remove }: {
@@ -149,21 +135,20 @@ function EntryCard({ item, passages, bookTitle, term, edit, remove }: {
     catch { toast.error('Could not copy to the clipboard.') }
   }
 
-  return <li><Card className={cardClass}>
-    <CardContent className="grid gap-2">
-      {showTitle && <h3 className="font-serif text-lg leading-snug wrap-anywhere"><NotebookText text={item.title} term={term} /></h3>}
-      {passage && <blockquote className="preserve-lines min-w-0 font-serif text-[1.05rem] leading-relaxed">
-        <NotebookText text={passage.correctedText} term={term} />
-      </blockquote>}
-      <EntryMeta type={item.type} bookId={item.bookId} bookTitle={bookTitle} createdAt={item.createdAt}>
-        <Menu label={entryLabels[item.type].label + ' actions'} trigger={<MoreHorizontal />}>
+  // Entries sit straight on the page, separated only by space.
+  return <li className="grid gap-2">
+      <EntryMeta bookId={item.bookId} bookTitle={bookTitle} createdAt={item.createdAt}>
+        <Menu label={entryLabels[item.type] + ' actions'} trigger={<MoreHorizontal />}>
           <DropdownMenuItem onSelect={edit}><Pencil /> Edit</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void copy()}><Copy /> Copy</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete</DropdownMenuItem>
         </Menu>
       </EntryMeta>
-    </CardContent>
-  </Card></li>
+      {showTitle && <h3 className="font-serif text-lg leading-snug wrap-anywhere"><NotebookText text={item.title} term={term} /></h3>}
+      {passage && <blockquote className="preserve-lines min-w-0 text-base leading-relaxed">
+        <NotebookText text={passage.correctedText} term={term} />
+      </blockquote>}
+  </li>
 }
 

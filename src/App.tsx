@@ -1,4 +1,4 @@
-import { ArrowDownUp, BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, Gauge, SunMoon, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Eye, File, ArrowDownToLine, LayoutGrid, MoreHorizontal, Rows3, SquareCheck, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
+import { ArrowDownUp, Palette, BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, Gauge, SunMoon, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Eye, File, ArrowDownToLine, LayoutGrid, MoreHorizontal, Rows3, SquareCheck, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, PenLine, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -49,6 +49,7 @@ import { PhoneSettings } from './components/settings-page'
 
 const BookSearch = lazy(() => import('./components/book-search'))
 const Insights = lazy(() => import('./components/insights').then(module => ({ default: module.Insights })))
+const StylesPage = lazy(() => import('./components/styles-page').then(module => ({ default: module.StylesPage })))
 
 const libraryStatusViews = [
   { page: 'finished', label: statuses.finished },
@@ -393,7 +394,7 @@ function Workspace({ session }: { session: Session | null }) {
     lastRoute.current = route
   }, [route])
   const closeSettings = () => { if (settingsHasBack.current) history.back(); else window.location.hash = 'profile' }
-  const isLibrary = route !== 'settings' && !isProfile && !isInsights && !isHome && !isNotebook && !isImport
+  const isLibrary = route !== 'settings' && !isProfile && !isInsights && !isHome && !isNotebook && !isImport && route !== 'styles'
   const view = libraryStatusViews.find(item => item.page === route)
   const previousRoute = useRef(route)
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
@@ -859,9 +860,9 @@ function Workspace({ session }: { session: Session | null }) {
   }
   const accountEmail = session?.user.email !== accountLabel ? session?.user.email : undefined
 
-  // The Add menu in the sidebar and on the Library page: a highlight or note for any book, or a new book.
+  // The Add menu in the sidebar and on the Library page: a note for any book, or a new book.
   const addMenuItems = <>
-    <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('highlight')}><Highlighter /> Highlight</DropdownMenuItem>
+    <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('highlight')}><PenLine /> Note</DropdownMenuItem>
     <DropdownMenuItem onSelect={() => setDialog('add')}><BookPlus /> Book</DropdownMenuItem>
   </>
   const libraryMenuItems = <>
@@ -920,6 +921,10 @@ function Workspace({ session }: { session: Session | null }) {
                 </SidebarMenuButton>
               </SidebarMenuItem>
             })}
+          </SidebarMenu><SidebarMenu className="gap-px">
+            <SidebarMenuItem><SidebarMenuButton asChild tooltip="Styles" isActive={route === 'styles'}>
+              <a href="#styles" aria-current={route === 'styles' ? 'page' : undefined}><Palette /><span>Styles</span></a>
+            </SidebarMenuButton></SidebarMenuItem>
           </SidebarMenu></nav>
         </SidebarGroupContent></SidebarGroup>
       </SidebarContent>
@@ -1001,6 +1006,7 @@ function Workspace({ session }: { session: Session | null }) {
             <Insights entries={entries} profile={profile} drill={openInsightBooks} section />
           </Suspense></div>
         </div> :
+        route === 'styles' ? <Suspense fallback={<p role="status" className="muted">Loading…</p>}><StylesPage book={entries.find(item => item.book.cover_url)?.book} /></Suspense> :
         route === 'settings' ? <div className="settings-page">
           <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
           {session && <AccountSettings user={session.user} />}
@@ -1158,7 +1164,7 @@ function Workspace({ session }: { session: Session | null }) {
       notebook={notebook} close={() => setDialog(null)}
       saved={item => {
         setNotebookRevision(value => value + 1)
-        toast.success('Highlight saved')
+        toast.success('Note saved')
       }} />}
     {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); toast.success(book.title, { description: 'Added to your library' }) }} close={() => setDialog(null)} />}
     {finish && <Modal title="Mark as read"

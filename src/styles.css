@@ -125,8 +125,8 @@
   :focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
   h1, h2, h3, p { margin: 0; }
   h1, h2, h3 { font-family: var(--serif); font-weight: 400; }
-  h1 { font-size: clamp(2rem, 4vw, 2.75rem); line-height: 1.04; letter-spacing: -.06em; overflow-wrap: anywhere; }
-  h2 { font-size: 1.65rem; line-height: 1.2; letter-spacing: -.025em; }
+  h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); line-height: 1.1; letter-spacing: -.015em; overflow-wrap: anywhere; }
+  h2 { font-size: 1.65rem; line-height: 1.2; letter-spacing: -.01em; }
   h3 { font-size: 1.17rem; }
   svg { flex: none; }
   .muted, .page-heading p { color: var(--muted-foreground); }
@@ -343,7 +343,7 @@ body[data-entry-page] .mobile-bar { display: none !important; }
      All button, whose text sits 10px inside it. */
   .library-page { --row-start: .75rem; }
   .library-page .page-heading { padding-right: calc(var(--row-end) - .5rem); }
-  .library-page { --library-gap: 1.25rem; }
+  .library-page { --library-gap: 2rem; }
   .library-page > .books.list { margin-top: -.8rem; }
   .library-page .library-toolbar { padding-left: calc(var(--row-start) - .625rem); }
   /* Phones show the checkboxes only while selecting, chosen from the Library's menu. They slide in from the left,
@@ -445,7 +445,6 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 /* Home */
 .home { min-height: calc(100dvh - 7.5rem); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3.5rem; text-align: center; padding-block: 2rem; }
 .home-header { display: grid; gap: .9rem; }
-.home-title { font-size: clamp(1.75rem, 3vw, 2.25rem); letter-spacing: -.02em; line-height: 1.1; }
 .home-subtitle { color: var(--muted-foreground); font-size: 1.05rem; }
 .home-shelf { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: clamp(1.5rem, 4vw, 3rem); list-style: none; margin: 0; padding: 0; }
 .home-book { display: block; border-radius: var(--cover-radius, 10px); transition: transform .2s ease; }

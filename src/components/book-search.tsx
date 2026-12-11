@@ -1,4 +1,4 @@
-import { BookOpen, Highlighter } from 'lucide-react'
+import { BookOpen, PenLine } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { words } from '../insights/classification'
 import type { Entry, Metadata } from '../library'
@@ -85,7 +85,7 @@ export default function BookSearch({ entries, classifications, store, loading, o
   return <CommandPalette open onOpenChange={open => { if (!open) close() }} title="Search library"
     description="Search book details and highlights in your library.">
     <Command label="Search library" shouldFilter={false} loop vimBindings={false}>
-      <CommandInput placeholder="Search books and highlights…" value={query} onValueChange={setQuery} autoFocus />
+      <CommandInput placeholder="Search books and notes…" value={query} onValueChange={setQuery} autoFocus />
       <CommandResults label="Library search results">
         {pending ? <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Spinner />Searching…</div> : <>
           {!notebookPending && !reply?.failed && <CommandEmpty>{entries.length ? 'No matches found.' : 'Your library is empty.'}</CommandEmpty>}
@@ -96,11 +96,11 @@ export default function BookSearch({ entries, classifications, store, loading, o
                 {context && <small className="truncate text-xs text-muted-foreground">{context}</small>}</span>
             </CommandRow>)}
           </CommandSection>}
-          {highlights.length > 0 && <CommandSection heading="Highlights">
+          {highlights.length > 0 && <CommandSection heading="Notes">
             {highlights.map(item => {
               const book = booksById.get(item.entry_id)!
               return <CommandRow key={item.id} value={'annotation:' + item.id} onSelect={() => openBook(book.id, { id: item.id, term })}>
-                <Highlighter aria-hidden="true" />
+                <PenLine aria-hidden="true" />
                 <span className="grid min-w-0">
                   <span className="truncate font-medium">{book.book.title}</span>
                   <small className="truncate text-xs text-muted-foreground">
@@ -110,8 +110,8 @@ export default function BookSearch({ entries, classifications, store, loading, o
               </CommandRow>
             })}
           </CommandSection>}
-          {notebookPending && <p role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><Spinner /> Searching highlights…</p>}
-          {term && reply?.term === term && reply.failed && <p role="alert" className="px-3 py-2 text-xs text-destructive">Couldn’t search saved highlights.</p>}
+          {notebookPending && <p role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"><Spinner /> Searching notes…</p>}
+          {term && reply?.term === term && reply.failed && <p role="alert" className="px-3 py-2 text-xs text-destructive">Couldn’t search saved notes.</p>}
         </>}
       </CommandResults>
     </Command>

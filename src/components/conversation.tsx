@@ -39,7 +39,7 @@ import { reference } from './notebook'
 
 // Answers read as plain sans-serif text at the conversation's size. Headings, quotes and code follow shadcn's typography,
 // scaled to the 14px body: semibold and tight headings in the same sans-serif, so a heading never turns into Folio's serif page titles.
-const answerType = cn('font-sans text-sm leading-6',
+export const answerType = cn('font-sans text-sm leading-6',
   '[&_:is(h1,h2,h3,h4,h5,h6)]:mt-5 [&_:is(h1,h2,h3,h4,h5,h6)]:mb-2 [&_:is(h1,h2,h3,h4,h5,h6)]:font-sans [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:tracking-tight',
   '[&_h1]:text-xl [&_h1]:font-bold [&_h2]:text-lg [&_h3]:text-base [&_:is(h4,h5,h6)]:text-sm',
   '[&_blockquote]:border-s-0 [&_blockquote]:ps-0',

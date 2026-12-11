@@ -29,7 +29,7 @@ export function Home({ entries, addBook, importLibrary }: { entries: Entry[]; ad
 
   return <section className="home" aria-labelledby="home-title">
     <header className="home-header">
-      <h1 id="home-title" className="home-title">Welcome back!</h1>
+      <h1 id="home-title">Welcome back!</h1>
       <p className="home-subtitle">{subtitle}</p>
     </header>
 
