@@ -481,7 +481,10 @@ function Workspace({ session }: { session: Session | null }) {
 
   useEffect(() => { if (isImport && !importing) setImporting(true) }, [isImport, importing])
 
+  // Cancelling an import returns to the page it was started from (Settings, or Home when the library is empty).
+  const importReturn = useRef('settings')
   function startImport() {
+    if (route !== 'import') importReturn.current = route || 'settings'
     setImporting(true)
     window.location.hash = 'import'
   }
@@ -1050,7 +1053,7 @@ function Workspace({ session }: { session: Session | null }) {
       {importing && !loading && <div hidden={!isImport} className="contents">
         <ImportBooks entries={entries} add={add} report={setImportStatus}
           finished={(imported, failed) => setPastImports(importHistory.add({ at: new Date().toISOString(), imported, failed }))}
-          close={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }}
+          close={() => { setImportStatus(null); setImporting(false); window.location.hash = importReturn.current }}
           done={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }} />
       </div>}
     </div>
