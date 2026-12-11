@@ -470,8 +470,8 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
                 {state && <span role="img" aria-label={state} title={state} className="flex size-8 items-center justify-center">
                   {attention ? <CircleAlert className="size-4 text-destructive" /> : <CircleCheck className="size-4 text-success" />}
                 </span>}
-                <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={(book ? 'Change match for ' : 'Find match for ') + row.title} disabled={busy} onClick={findMatch}><Pen /></Button></TooltipTrigger>
-                  <TooltipContent>{book ? 'Change match' : 'Find match'}</TooltipContent></Tooltip>
+                <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={'Edit match for ' + row.title} disabled={busy} onClick={findMatch}><Pen /></Button></TooltipTrigger>
+                  <TooltipContent>Edit match</TooltipContent></Tooltip>
               </ItemActions>
             </Item>
           })}
