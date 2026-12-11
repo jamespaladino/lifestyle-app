@@ -437,13 +437,11 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
             <Progress label="Matching progress" value={progress.done} max={progress.total} />
             <p className="text-sm text-muted-foreground tabular-nums">{progress.done} of {progress.total} checked</p>
           </CardContent>
-        </Card> : <p className="text-sm text-muted-foreground" role="status">
-          {matchedCount} of {plural(candidates.length, 'book')} matched with Open Library.
-          {candidates.length - matchedCount > 0 && ' Find a match for the rest, or keep them as entered.'}
-          {duplicateIds.size > 0 && ' ' + plural(duplicateIds.size, 'book') + ' already in your library will be skipped.'}
+        </Card> : duplicateIds.size > 0 && <p className="text-sm text-muted-foreground" role="status">
+          {plural(duplicateIds.size, 'book') + ' already in your library will be skipped.'}
         </p>}
         {!busy && retryable.length > 0 && autoMatched.current && <Alert><CircleAlert /><AlertDescription>
-          {plural(retryable.length, 'book')} {retryable.length === 1 ? "wasn't" : "weren't"} checked{matchSummary.startsWith('Open Library is unavailable') ? ' because Open Library didn’t respond' : ''}. Choose Try again, or continue and sync them later.
+          {plural(retryable.length, 'book')} {retryable.length === 1 ? "wasn't" : "weren't"} checked{matchSummary.startsWith('Open Library is unavailable') ? ' because Open Library didn’t respond' : ''}. Choose Try again, or continue without matching them.
         </AlertDescription></Alert>}
         <ItemGroup className="gap-2 has-data-[size=sm]:gap-2">
           {candidates.map(row => {
