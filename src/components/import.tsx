@@ -468,7 +468,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
               </ItemContent>
               <ItemActions className="flex-wrap justify-end">
                 {state && <span role="img" aria-label={state} title={state} className="flex size-8 items-center justify-center">
-                  {attention ? <CircleAlert className="size-4 text-destructive" /> : <CircleCheck className="size-4 text-muted-foreground" />}
+                  {attention ? <CircleAlert className="size-4 text-destructive" /> : <CircleCheck className="size-4 text-success" />}
                 </span>}
                 {!book && outcome?.message !== 'Keep original' && <Button variant="ghost" size="sm" disabled={busy}
                   onClick={() => setReview(current => ({ ...current, [row.id]: { message: 'Keep original' } }))}>Keep</Button>}
