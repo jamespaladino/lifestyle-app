@@ -111,6 +111,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
     <div className="detail-top-bar">
       <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Library</Button>
       <div className="detail-title-actions">
+        {readingSave && !readingSave.startsWith('Could') && <p className="text-sm text-muted-foreground" role="status">{readingSave}</p>}
         <Button variant="outline" onClick={() => setAsking(true)}><MessageCircle /> Ask</Button>
         <Button onClick={() => setAdding(true)}><Plus /> Add</Button>
         <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
@@ -162,9 +163,9 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
               </Popover>
             })}
           </div>
-          {readingSave.startsWith('Could') ? <div className="notes-status">
+          {readingSave.startsWith('Could') && <div className="notes-status">
             <p className="error" role="alert">{readingSave}</p><Button variant="outline" onClick={() => void saveReading()}>Retry</Button>
-          </div> : readingSave && <p className="muted detail-save-status" role="status">{readingSave}</p>}
+          </div>}
         </section>
       </header>
       <div className="detail-sidebar">

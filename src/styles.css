@@ -390,7 +390,6 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .detail-status-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
 .detail-status-fields.form-fields { gap: .65rem; margin: 0; }
 .detail-status-fields .form-grid { grid-template-columns: 1fr; gap: .65rem; }
-.detail-save-status { margin-top: .45rem; font-size: .82rem; }
 /* Full-width rule under the detail tabs, aligned with the active underline like the library toolbar. */
 .detail-tab-list { position: relative; width: 100%; justify-content: flex-start; }
 .detail-tab-list::before { content: ""; position: absolute; inset: auto 0 -2px; height: 1px; background: var(--border); }
