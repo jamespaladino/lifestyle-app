@@ -1,0 +1,10 @@
+{
+  "note": "Estimated prices in USD per million tokens, from Anthropic's published rates (checked 2026-11-03). Haiku 5.5 rates apply to prompts up to 100K tokens; Folio's requests stay far below that. Update this file when prices change.",
+  "provider": "anthropic",
+  "tiers": {
+    "standard": { "model": "claude-haiku-5-5", "maxOutputTokens": 1500, "effort": "low" }
+  },
+  "models": {
+    "claude-haiku-5-5": { "input": 0.1, "output": 0.5, "cacheWrite": 0.125, "cacheRead": 0.01 }
+  }
+}

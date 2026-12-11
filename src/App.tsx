@@ -1,25 +1,25 @@
-import { BookOpen, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Download, Eye, FileUp, Grid2X2, House, LibraryBig, List, LogOut, NotebookPen, Pause, Pen, PenLine, Play, Plus, RefreshCw, Search, Settings, Settings2, Sparkles, Star, Trash2, X } from 'lucide-react'
+import { BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Eye, File, ArrowDownToLine, Grid2X2, Highlighter, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
-import { createSyncHistory, needsSyncReview } from './book-sync-history'
 import { exportCsv, exportJson, exportMarkdown } from './markdown'
 import { createStore, supabase } from './store'
-import { createHighlightStore, type NotebookMatch } from './highlights'
-import { AddAnnotation, NotebookPanel } from './components/highlights'
+import { highlightStoreFrom, type NotebookMatch } from './highlights'
+import { createNotebook } from './notebook'
+import { NotebookView } from './components/notebook'
+import { EntryDialog } from './components/capture'
 import { AddBook, Completion, errorMessage } from './components/book-forms'
 import { statusIcons } from './components/status-icons'
-import { BulkClassify, type AppliedClassification } from './components/bulk-classification'
 import { Home } from './components/home'
 import { BookDetail } from './components/detail'
+import { LibraryContext } from './library-context'
 import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './components/library-filters'
-import { ExternalClassificationSettings } from './components/external-classification'
-import { archetypes, classification, createAssessment, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
+import { AiSpendingSettings } from './components/ai-usage'
+import { archetypes, classification, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
 import { createProfileStore } from './insights/store'
+import { createImportHistory } from './import-history'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
 import { emptyClassFilters, libraryDrillFilters, matchesClassFilters, type InsightDrill } from './insights/library-drill'
-import { EnrichBooks } from './components/enrich'
-import { fillBookMetadata, needsBookMetadata } from './open-library'
 import { ImportBooks } from './components/import'
 import { Progress, type JobStatus } from './components/progress'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -28,6 +28,7 @@ import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -43,6 +44,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal, Popover, SelectionCheckbox, Stars } from './components/common'
 
 const BookSearch = lazy(() => import('./components/book-search'))
@@ -156,23 +158,22 @@ function Brand() {
   return <a className="brand" href="#home" aria-label="Folio home"><span className="brand-icon"><Diameter size={20} strokeWidth={1.7} aria-hidden="true" /></span></a>
 }
 
-function JobActivity({ status, icon: Icon, collapsedLabel, open, compact = false }: {
-  status: JobStatus; icon?: typeof FileUp; collapsedLabel?: string; open: () => void; compact?: boolean
+function JobActivity({ status, icon: Icon, open }: {
+  status: JobStatus; icon?: typeof ArrowDownToLine; open: () => void
 }) {
+  const showProgress = status.running || status.total > 0 && status.done < status.total
   const content = <>
     {Icon && <Icon size={16} aria-hidden />}
-    {collapsedLabel && <span className="job-activity-collapsed-label" aria-hidden="true">{collapsedLabel}</span>}
     <span className="job-activity-text">
-      <strong>{status.label}</strong>
-      {(status.running || status.total > 0 && status.done < status.total) && <>
-        <Progress label={status.label} value={status.done} max={status.total} />
-        <small>{status.done} of {status.total}{!compact && status.currentTitle && ' · ' + status.currentTitle}</small>
-      </>}
-      {!compact && status.message && <small>{status.message}</small>}
+      <span className="flex min-w-0 items-baseline justify-between gap-2">
+        <strong>{status.label}</strong>
+        {showProgress && <small className="shrink-0 whitespace-nowrap tabular-nums">{status.done} of {status.total}</small>}
+      </span>
+      {showProgress && <Progress label={status.label} value={status.done} max={status.total} />}
+      {showProgress && status.currentTitle && <small>{status.currentTitle}</small>}
+      {status.message && <small>{status.message}</small>}
     </span>
   </>
-  if (compact) return <Button variant="ghost" className="job-activity compact h-auto whitespace-normal" onClick={open}
-    aria-label={status.label + ' · View details'} title={status.label}>{content}</Button>
   return <div className="job-activity">
     {content}
     {status.togglePause && <Button size="icon" variant="ghost" onClick={status.togglePause}
@@ -296,12 +297,16 @@ function Workspace({ session }: { session: Session | null }) {
   const finishFormId = useId()
   const readingEditFormId = useId()
   const store = useMemo(() => createStore(session?.user.id), [session?.user.id])
-  const highlightStore = useMemo(() => createHighlightStore(session?.user.id), [session?.user.id])
+  const notebook = useMemo(() => createNotebook(session?.user.id), [session?.user.id])
+  const highlightStore = useMemo(() => highlightStoreFrom(notebook), [notebook])
   const account = session?.user.id ?? 'demo'
   const [entries, setEntries] = useState<Entry[]>([])
   const profileStore = useMemo(() => createProfileStore(account), [account])
   const [profile, setProfile] = useState(() => profileStore.load())
-  const [insightFilters, setInsightFilters] = useState(defaultFinishedInsightFilters)
+  const importHistory = useMemo(() => createImportHistory(account), [account])
+  const [pastImports, setPastImports] = useState(() => importHistory.load())
+  const [viewingImports, setViewingImports] = useState(false)
+  useEffect(() => setPastImports(importHistory.load()), [importHistory])
   const [classFilters, setClassFilters] = useState(emptyClassFilters)
   const [classSort, setClassSort] = useState<ClassificationSort | Archetype>()
   const [weightFilters, setWeightFilters] = useState(emptyWeightFilters)
@@ -319,37 +324,14 @@ function Workspace({ session }: { session: Session | null }) {
   function updateProfile(change: (latest: ProfileData) => ProfileData) {
     setProfile(profileStore.update(change))
   }
-  // Save a separate AI classification for each book (bulk AI classification, and later onboarding).
-  // Never overwrites a book that gained a classification since the prompt was made (detail page, another tab).
-  function classifyEach(results: AppliedClassification[]) {
-    const unprocessed = results.filter(({ entry }) => !classification(entry, profile).classified)
-    const skipped = results.length - unprocessed.length
-    if (unprocessed.length) updateProfile(latest => {
-      const books = { ...latest.books }
-      const classificationUpdatedAt = new Date().toISOString()
-      for (const { entry, weights, rationale, provider } of unprocessed) {
-        if (classification(entry, latest).classified) continue
-        books[entry.id] = { ...books[entry.id],
-          assessment: { ...createAssessment(weights, 'external-ai', rationale, classificationUpdatedAt), provider } }
-      }
-      return { ...latest, books }
-    })
-    const saved = unprocessed.length + (unprocessed.length === 1 ? ' book classified.' : ' books classified.')
-    if (skipped) toast.success(saved, { description: skipped + (skipped === 1 ? ' book was' : ' books were') + ' already classified and left unchanged.' })
-    else toast.success(saved)
-    return unprocessed.length
-  }
 
-  const syncHistory = useMemo(() => createSyncHistory(account), [account])
-  const [, setSyncHistoryVersion] = useState(0)
-  const updateSyncHistory = useCallback(() => setSyncHistoryVersion(version => version + 1), [])
   const currentEntries = useRef<Entry[]>([])
   currentEntries.current = entries
   const [prefs, setPrefs] = useState(defaults)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'add' | 'annotation' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'highlight' | null>(null)
   const [notebookRevision, setNotebookRevision] = useState(0)
   const [bookSearchOpen, setBookSearchOpen] = useState(false)
   const [notebookSearch, setNotebookSearch] = useState<{ entryId: string; match: NotebookMatch }>()
@@ -371,11 +353,8 @@ function Workspace({ session }: { session: Session | null }) {
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
-  const [enriching, setEnriching] = useState<Entry[] | null>(null)
   const [importing, setImporting] = useState(false)
-  const [openJob, setOpenJob] = useState<'import' | 'metadata' | null>(null)
   const [importStatus, setImportStatus] = useState<JobStatus | null>(null)
-  const [metadataStatus, setMetadataStatus] = useState<JobStatus | null>(null)
   const [finish, setFinish] = useState<{ items: Entry[]; reading: Reading; bulk?: boolean } | null>(null)
   const [bulkEdit, setBulkEdit] = useState<{ field: ReadingEdit; items: Entry[]; reading: Reading } | null>(null)
   const [deleting, setDeleting] = useState<Entry[] | 'library' | null>(null)
@@ -401,10 +380,7 @@ function Workspace({ session }: { session: Session | null }) {
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
   const bookHref = (id: string) => '#book/' + id
   const scope = view?.page ?? ''
-  const filterSource = filters.needsReview
-    ? syncHistory.load(entries).filter(item => needsSyncReview(item.result)).map(item => item.entry)
-    : entries
-  const filtered = selectLibrary(filterSource.filter(item => {
+  const filtered = selectLibrary(entries.filter(item => {
     if (chartSelection && !chartSelection.ids.has(item.id) || libraryPeriod && !datesMatch(item, libraryPeriod)) return false
     const current = classes.get(item.id)!
     if (!archetypes.every(name => !weightFilters[name].length ||
@@ -422,7 +398,7 @@ function Workspace({ session }: { session: Session | null }) {
   }
   const [bulkActionsOpen, setBulkActionsOpen] = useState(false)
   const selectedBooks = filtered.filter(item => selected.has(item.id))
-  const hasFilters = Boolean(chartSelection || libraryPeriod) || filters.needsReview || [filters.status, filters.author, filters.year, filters.rating, ...Object.values(classFilters), ...Object.values(weightFilters)].some(values => values.length > 0)
+  const hasFilters = Boolean(chartSelection || libraryPeriod) || [filters.status, filters.author, filters.year, filters.rating, ...Object.values(classFilters), ...Object.values(weightFilters)].some(values => values.length > 0)
   const reloadVersion = useRef(0)
   const reload = useCallback(async () => {
     const version = ++reloadVersion.current
@@ -464,7 +440,7 @@ function Workspace({ session }: { session: Session | null }) {
   }
 
   const openInsightBooks: InsightDrill = (label, ids, facets) => {
-    const result = libraryDrillFilters(entries, classes, { ...insightFilters, status: 'finished' }, label, ids, facets)
+    const result = libraryDrillFilters(entries, classes, { ...defaultFinishedInsightFilters, status: 'finished' }, label, ids, facets)
     applyingDrill.current = true
     setFilters(result.basic)
     setClassFilters(result.classification)
@@ -505,25 +481,12 @@ function Workspace({ session }: { session: Session | null }) {
 
   useEffect(() => { if (isImport && !importing) setImporting(true) }, [isImport, importing])
 
+  // Cancelling an import returns to the page it was started from (Settings, or Home when the library is empty).
+  const importReturn = useRef('settings')
   function startImport() {
+    if (route !== 'import') importReturn.current = route || 'settings'
     setImporting(true)
     window.location.hash = 'import'
-  }
-
-  function startMetadata(items: Entry[]) {
-    if (!enriching) setEnriching(items)
-    setOpenJob('metadata')
-  }
-
-  async function saveBookMetadata(item: Entry, found: Metadata) {
-    const current = currentEntries.current.find(entry => entry.id === item.id)
-    if (!current) throw new Error('This book is no longer in your library.')
-    const metadata = fillBookMetadata(current.book, found)
-    await store.updateBook(item.book_id, metadata)
-    reloadVersion.current++
-    setEntries(items => items.map(entry => entry.id === item.id ?
-      { ...entry, book: { ...entry.book, ...metadata, updated_at: new Date().toISOString() } } : entry))
-    return metadata
   }
 
   async function updateReading(item: Entry, reading: Partial<Reading>) {
@@ -647,9 +610,12 @@ function Workspace({ session }: { session: Session | null }) {
     setBusy(true)
     setModalError('')
     try {
-      if (deleting === 'library') await store.clear()
-      else if (deleting.length === 1) await store.remove(deleting[0])
-      else await store.removeMany(deleting)
+      const removedIds = (deleting === 'library' ? currentEntries.current : deleting).map(item => item.id)
+      await notebook.deleteBooks(removedIds, async () => {
+        if (deleting === 'library') await store.clear()
+        else if (deleting.length === 1) await store.remove(deleting[0])
+        else await store.removeMany(deleting)
+      })
       reloadVersion.current++
       const ids = new Set((deleting === 'library' ? currentEntries.current : deleting).map(item => item.id))
       const remaining = deleting === 'library' ? [] : currentEntries.current.filter(item => !ids.has(item.id))
@@ -695,7 +661,6 @@ function Workspace({ session }: { session: Session | null }) {
   }
 
   const [copyText, setCopyText] = useState('')
-  const [bulkClassifyOpen, setBulkClassifyOpen] = useState(false)
   async function copyContext() {
     const context = exportMarkdown(entries, true)
     try { await navigator.clipboard.writeText(context); toast.success('Reading context copied.') }
@@ -741,7 +706,6 @@ function Workspace({ session }: { session: Session | null }) {
     activeFilterGroups.push({ label: 'Matching books', values: ['selection'], options: [['selection', chartSelection.label]],
       change: () => setChartSelection(undefined) })
   }
-  const changeReview = (needsReview: boolean) => setFilters(current => ({ ...current, needsReview }))
 
   // "Automatic" keeps the original behaviour: group the Read view by year when sorted by date.
   const effectiveGrouping = grouping !== 'auto' ? grouping
@@ -790,17 +754,17 @@ function Workspace({ session }: { session: Session | null }) {
     </article>
   })}</div>
 
-  const compactJobActivity = <>
-    {importStatus && <JobActivity status={importStatus} icon={FileUp} compact open={() => { window.location.hash = 'import' }} />}
-    {metadataStatus && <JobActivity status={metadataStatus} collapsedLabel="Sync" compact open={() => setOpenJob('metadata')} />}
-  </>
-
   function setSidebarOpen(open: boolean) {
     localStorage.setItem('folio-sidebar', open ? 'expanded' : 'collapsed')
     setCollapsed(!open)
   }
 
   const accountLabel = session ? accountName(session.user) ?? session.user.email ?? 'Account' : 'Demo account'
+  // The Add menu in the sidebar and on the Library page: a highlight or note for any book, or a new book.
+  const addMenuItems = <>
+    <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('highlight')}><Highlighter /> Highlight</DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => setDialog('add')}><BookPlus /> Book</DropdownMenuItem>
+  </>
   const libraryMenuItems = <>
     <DropdownMenuItem asChild><a href="#all" aria-current={route === 'all' ? 'page' : undefined}>All books</a></DropdownMenuItem>
     <DropdownMenuSeparator />
@@ -811,7 +775,7 @@ function Workspace({ session }: { session: Session | null }) {
       </DropdownMenuItem>
     })}
   </>
-  return <TooltipProvider><SidebarProvider className="workspace" open={!collapsed} onOpenChange={setSidebarOpen}>
+  return <LibraryContext.Provider value={entries}><TooltipProvider><SidebarProvider className="workspace" open={!collapsed} onOpenChange={setSidebarOpen}>
     <Theme value={theme} />
     <Sidebar collapsible="icon">
       <SidebarHeader className="flex-row items-center justify-between gap-2 pt-5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:pt-3">
@@ -820,8 +784,8 @@ function Workspace({ session }: { session: Session | null }) {
           <Button variant="ghost" size="icon" aria-label="Search library" title="Search library"
             className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent"
             onClick={() => setBookSearchOpen(true)}><Search /></Button>
-          <Button variant="outline" size="icon" aria-label="Add to notebook" title="Add to notebook"
-            disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /></Button>
+          <Menu label="Add" tooltip="Add" trigger={<Plus />} align="start"
+            triggerClassName="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent">{addMenuItems}</Menu>
         </div>
       </SidebarHeader>
       <SidebarContent>
@@ -831,7 +795,7 @@ function Workspace({ session }: { session: Session | null }) {
               <a href="#home" aria-current={isHome ? 'page' : undefined}><House /><span>Home</span></a>
             </SidebarMenuButton></SidebarMenuItem>
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Notebook" isActive={isNotebook}>
-              <a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen /><span>Notebook</span></a>
+              <a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><Notebook /><span>Notebook</span></a>
             </SidebarMenuButton></SidebarMenuItem>
             <SidebarMenuItem><SidebarMenuButton asChild tooltip="Insights" isActive={isInsights}>
               <a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn /><span>Insights</span></a>
@@ -861,10 +825,6 @@ function Workspace({ session }: { session: Session | null }) {
         </SidebarGroupContent></SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        {(importStatus || metadataStatus) && <>
-          <div className="sidebar-jobs">{compactJobActivity}</div>
-          <SidebarSeparator className="mx-0" />
-        </>}
         <SidebarMenu><SidebarMenuItem>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -908,14 +868,9 @@ function Workspace({ session }: { session: Session | null }) {
       />
     </Sidebar>
     <SidebarInset>
-    <header className="mobile-header"><Brand />
-      <div className="mobile-header-actions">
-        {(importStatus || metadataStatus) && <div className="mobile-jobs">{compactJobActivity}</div>}
-        <Button variant="outline" size="icon" aria-label="Add to notebook" disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /></Button>
-        <Button variant="ghost" size="icon" aria-label="Search library" onClick={() => setBookSearchOpen(true)}><Search size={19} /></Button>
-      </div>
-    </header>
     <div className="main-content">
+      {/* On phones, the Add to notebook form opens here as a page, in place of the current page. */}
+      <div id="entry-page-root" />
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription>
         <AlertAction><Button variant="ghost" size="sm" onClick={() => setError('')}>Dismiss</Button></AlertAction></Alert>}
       {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <BlankState role="alert" title="Couldn't load your library" description={loadError}>
@@ -926,11 +881,11 @@ function Workspace({ session }: { session: Session | null }) {
         isNotebook ? <div className="notebook-page mx-auto flex w-full max-w-4xl flex-1 flex-col">
           <header className="page-heading flex-wrap">
             <h1>Notebook</h1>
-            <Button variant="outline" disabled={!entries.length} onClick={() => setDialog('annotation')}><PenLine /> Add to notebook</Button>
+            <Button disabled={!entries.length} onClick={() => setDialog('highlight')}><Plus /> Add</Button>
           </header>
-          <NotebookPanel key={notebookRevision} library={entries} store={highlightStore} />
+          <NotebookView revision={notebookRevision} library={entries} notebook={notebook} />
         </div> :
-        isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile} filters={insightFilters} setFilters={setInsightFilters}
+        isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile}
           drill={openInsightBooks} /></Suspense> :
         route === 'settings' ? <div className="settings-page">
           <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
@@ -946,42 +901,21 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
+          <AiSpendingSettings />
           <section>
-            <h2>AI</h2>
-            <div className="settings-data-rows">
-              <ExternalClassificationSettings preferences={profile.external} save={external => updateProfile(latest => ({ ...latest, external }))} />
-              <div className="settings-data-row">
-                <div><h3>Classify books</h3><p>Get a prompt for your AI provider that classifies your books in batches, then paste the replies back to save them.</p></div>
-                <Button variant="outline" disabled={!entries.length} onClick={() => setBulkClassifyOpen(true)}><Sparkles /> Classify books</Button>
-              </div>
-            </div>
-          </section>
-          <section>
-            <h2>Reading data</h2>
+            <h2>Import & Export</h2>
             <div className="settings-data-rows">
               <div className="settings-data-row">
                 <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
-                <Button variant="outline" onClick={startImport}><FileUp size={16} /> {importing ? 'Open import' : 'Import library'}</Button>
+                <Button variant="outline" onClick={startImport}><ArrowDownToLine size={16} /> Import</Button>
               </div>
-              <div className="settings-data-row">
-                <div><h3>Sync book details</h3><p>Fill in missing covers and book information from Open Library.</p></div>
-                {!metadataStatus && <Button variant="outline" disabled={!enriching && !entries.some(item => needsBookMetadata(item.book))}
-                  onClick={() => startMetadata(entries.filter(item => needsBookMetadata(item.book)))}>
-                  <RefreshCw size={16} /> Sync
-                </Button>}
-                {metadataStatus && <div className="settings-data-status">
-                  <JobActivity status={metadataStatus} open={() => setOpenJob('metadata')} />
-                </div>}
-              </div>
-            </div>
-          </section>
-          {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={FileUp} open={() => { window.location.hash = 'import' }} /></section>}
-          <section>
-            <h2>Export library</h2>
-            <div className="settings-data-rows">
+              {pastImports.length > 0 && <div className="settings-data-row">
+                <div><h3>Previous imports</h3><p>{pastImports.length === 1 ? '1 import' : pastImports.length + ' imports'}</p></div>
+                <Button variant="outline" onClick={() => setViewingImports(true)}>View imports</Button>
+              </div>}
               <div className="settings-data-row">
                 <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
-                <Menu trigger={<><Download size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
+                <Menu trigger={<><File size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
                   <DropdownMenuItem onSelect={() => download('md')}>Markdown</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => download('json')}>JSON</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => download('csv')}>CSV</DropdownMenuItem>
@@ -993,13 +927,26 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
+          {viewingImports && <Modal title="Previous imports" close={() => setViewingImports(false)}>
+            <Table>
+              <TableHeader><TableRow><TableHead>Date</TableHead><TableHead className="text-right">Imported</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {pastImports.map(record => <TableRow key={record.at}>
+                  <TableCell>{new Date(record.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</TableCell>
+                  <TableCell className="text-right tabular-nums">{record.imported}</TableCell>
+                  <TableCell>{record.failed ? record.failed + ' failed' : 'Complete'}</TableCell>
+                </TableRow>)}
+              </TableBody>
+            </Table>
+          </Modal>}
+          {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={ArrowDownToLine} open={() => { window.location.hash = 'import' }} /></section>}
           <section>
             <div className="settings-data-row settings-standalone-row">
               <div><h2>Delete library</h2><p>Permanently remove all books, notes, ratings, and reading history. Your account and preferences stay intact.</p></div>
               <Button variant="destructive" disabled={!entries.length} onClick={() => { setModalError(''); setDeleting('library') }}><Trash2 size={16} /> Delete library</Button>
             </div>
           </section>
-        </div> : entry ? <BookDetail key={entry.id} entry={entry} highlights={highlightStore} notebookRevision={notebookRevision}
+        </div> : entry ? <BookDetail key={entry.id} entry={entry} notebook={notebook} notebookRevision={notebookRevision}
           notebookMatch={notebookSearch?.entryId === entry.id ? notebookSearch.match : undefined}
           back={() => { window.location.hash = 'all' }} classifiedMetadata={classes.get(entry.id)}
           remove={() => askDelete([entry])} updateReading={reading => updateReading(entry, reading)} /> :
@@ -1009,12 +956,19 @@ function Workspace({ session }: { session: Session | null }) {
         <>
           <header className="page-heading flex-wrap">
             <h1>{view?.label ?? 'Library'}</h1>
-            <Button onClick={() => setDialog('add')}><Plus /> Add book</Button>
+            <Menu label="Add" primary trigger={<><Plus /> Add</>}>{addMenuItems}</Menu>
           </header>
+          {/* Phones have no sidebar, so the reading statuses are tabs here instead. */}
+          <Tabs value={view?.page ?? 'all'} className="mb-4 md:hidden" onValueChange={value => { window.location.hash = value }}>
+            <TabsList aria-label="Library views" className="w-full">
+              <TabsTrigger value="all">All</TabsTrigger>
+              {libraryStatusViews.map(({ page, label }) => <TabsTrigger key={page} value={page}>{label}</TabsTrigger>)}
+            </TabsList>
+          </Tabs>
           <div className="library-toolbar">
             <span aria-live="polite" className="text-sm text-muted-foreground">{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span>
             <div className="library-toolbar-actions">
-              <LibraryFilterMenu groups={filterGroups} needsReview={filters.needsReview} changeReview={changeReview} />
+              <LibraryFilterMenu groups={filterGroups} />
               <Popover label="Library display settings" tooltip="Display options" trigger={<Settings2 size={19} aria-hidden="true" />}>
                 <div className="library-display-row">
                   <span id="library-view-label">View</span>
@@ -1045,10 +999,9 @@ function Workspace({ session }: { session: Session | null }) {
               </Popover>
             </div>
           </div>
-          <ActiveLibraryFilters groups={activeFilterGroups} needsReview={filters.needsReview}
-            clearReview={() => changeReview(false)} clearAll={clearLibraryFilters} />
+          <ActiveLibraryFilters groups={activeFilterGroups} clearAll={clearLibraryFilters} />
           {selectedBooks.length > 0 && <div className="library-selection" role="group" aria-label="Bulk actions for selected books">
-              <span role="status" className="muted">{selectedBooks.length} selected</span>
+              <span role="status" className="muted mr-2">{selectedBooks.length} selected</span>
               <Button variant="outline" disabled={busy} aria-haspopup="dialog" onClick={() => setBulkActionsOpen(true)}>
                 <CommandIcon /> Actions
               </Button>
@@ -1101,7 +1054,8 @@ function Workspace({ session }: { session: Session | null }) {
       {/* The import page stays mounted (hidden) while an import is open, so leaving the page doesn't stop it. */}
       {importing && !loading && <div hidden={!isImport} className="contents">
         <ImportBooks entries={entries} add={add} report={setImportStatus}
-          close={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }}
+          finished={(imported, failed) => setPastImports(importHistory.add({ at: new Date().toISOString(), imported, failed }))}
+          close={() => { setImportStatus(null); setImporting(false); window.location.hash = importReturn.current }}
           done={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }} />
       </div>}
     </div>
@@ -1115,16 +1069,13 @@ function Workspace({ session }: { session: Session | null }) {
     }} /></Suspense>}
     <Toaster theme={theme} position="bottom-right" duration={3500}
       mobileOffset={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    {dialog === 'annotation' && <AddAnnotation entries={entries} chooseBook initialEntryId={entry?.id}
-      store={highlightStore} close={() => setDialog(null)}
-      added={item => {
+    {dialog === 'highlight' && <EntryDialog entries={entries} chooseBook initialBookId={entry?.id}
+      notebook={notebook} close={() => setDialog(null)}
+      saved={item => {
         setNotebookRevision(value => value + 1)
-        toast.success(item.kind === 'note' ? 'Note saved' : 'Highlight saved')
+        toast.success('Highlight saved')
       }} />}
     {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); toast.success(book.title, { description: 'Added to your library' }) }} close={() => setDialog(null)} />}
-    {enriching && <EnrichBooks entries={enriching} account={account} save={saveBookMetadata} onHistoryChange={updateSyncHistory} open={openJob === 'metadata'}
-      report={setMetadataStatus} background={() => setOpenJob(null)}
-      close={() => { setOpenJob(null); setMetadataStatus(null); setEnriching(null) }} />}
     {finish && <Modal title="Mark as read"
       description={finish.items.length === 1 ? finish.items[0].book.title : 'Set a completion date or year for ' + finish.items.length + ' books.'}
       close={() => { if (!busy) setFinish(null) }}
@@ -1163,24 +1114,16 @@ function Workspace({ session }: { session: Session | null }) {
       action={deleting === 'library' ? 'Delete library' : 'Remove from library'} busyLabel={deleting === 'library' ? 'Deleting…' : 'Removing…'}
       busy={busy} error={modalError} close={() => setDeleting(null)} confirm={() => void remove()}
     />}
-    {bulkClassifyOpen && <Modal wide title="Classify books with AI"
-      description="Send each batch to your AI provider, then paste the reply to save it and continue." close={() => setBulkClassifyOpen(false)}>
-      <BulkClassify entries={entries} profile={profile} apply={classifyEach} />
-    </Modal>}
     {copyText && <Modal title="Reading context" description="Select the text below to copy your reading context." close={() => setCopyText('')}><Textarea className="copy-text" aria-label="Reading context" rows={10} readOnly value={copyText} onFocus={e => e.target.select()} /></Modal>}
-    <nav className="mobile-bar" aria-label="Mobile navigation">
-      <Button variant="ghost" asChild><a href="#home" aria-current={isHome ? 'page' : undefined}><House />Home</a></Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" data-active={isLibrary} className="data-[active=true]:font-semibold data-[active=true]:text-primary"><LibraryBig />Library</Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start">{libraryMenuItems}</DropdownMenuContent>
-      </DropdownMenu>
-      <Button variant="ghost" asChild><a href="#notebook" aria-current={isNotebook ? 'page' : undefined}><NotebookPen />Notebook</a></Button>
-      <Button variant="ghost" asChild><a href="#insights" aria-current={isInsights ? 'page' : undefined}><ChartNoAxesColumn />Insights</a></Button>
-      <Button variant="ghost" onClick={() => setDialog('add')}><Plus />Add book</Button>
-      <Button variant="ghost" asChild><a href="#settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings />Settings</a></Button>
-    </nav>
+    {/* Icons only; each keeps its name for screen readers and as a tooltip. */}
+    {/* Hidden during import, which has its own bar of buttons at the top. */}
+    {!isImport && <nav className="mobile-bar" aria-label="Mobile navigation">
+      <Button variant="ghost" asChild><a href="#home" aria-label="Home" title="Home" aria-current={isHome ? 'page' : undefined}><House className="size-5" /></a></Button>
+      <Button variant="ghost" asChild><a href="#all" aria-label="Library" title="Library" aria-current={isLibrary ? 'page' : undefined}><LibraryBig className="size-5" /></a></Button>
+      <Button variant="ghost" asChild><a href="#notebook" aria-label="Notebook" title="Notebook" aria-current={isNotebook ? 'page' : undefined}><Notebook className="size-5" /></a></Button>
+      <Button variant="ghost" aria-label="Search" title="Search" onClick={() => setBookSearchOpen(true)}><Search className="size-5" /></Button>
+      <Button variant="ghost" asChild><a href="#settings" aria-label="Settings" title="Settings" aria-current={route === 'settings' ? 'page' : undefined}><Settings className="size-5" /></a></Button>
+    </nav>}
     </SidebarInset>
-  </SidebarProvider></TooltipProvider>
+  </SidebarProvider></TooltipProvider></LibraryContext.Provider>
 }

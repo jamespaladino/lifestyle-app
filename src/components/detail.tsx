@@ -1,5 +1,6 @@
-import { ArrowLeft, MoreHorizontal, PenLine, Star, Trash2 } from 'lucide-react'
+import { ArrowLeft, MessageCircle, MoreHorizontal, Plus, Star, Trash2 } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { changeStatus, readingFields, statuses, type Entry, type Reading, type Status } from '../library'
 import { zeroWeights, type classification } from '../insights/classification'
 import { ArchetypeWeightRows } from './archetype-weights'
@@ -10,19 +11,26 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
-import { legacyNoteId, type HighlightStore, type NotebookMatch } from '@/highlights'
-import { AddAnnotation, NotebookPanel, NotebookText } from './highlights'
+import { legacyNoteId, type NotebookMatch } from '@/highlights'
+import type { NotebookRepository } from '@/notebook'
+import { NotebookText, NotebookView } from './notebook'
+import { ConversationView } from './conversation-loader'
+import { EntryDialog } from './capture'
 import { statusIcons } from './status-icons'
 import { Cover, FormField, Menu, MenuSub, Popover } from './common'
 
 const ratings = [1, 2, 3, 4, 5] as const
 
-export function BookDetail({ entry, back, remove, updateReading, classifiedMetadata, highlights, notebookRevision, notebookMatch }: {
-  classifiedMetadata?: Pick<ReturnType<typeof classification>, 'genres' | 'subjects' | 'weights'>; entry: Entry; highlights: HighlightStore; notebookRevision: number; notebookMatch?: NotebookMatch; back: () => void; remove: () => void; updateReading: (reading: Partial<Reading>) => Promise<void>
+// The Artist, Warrior and Philosopher percentages on a book's page are hidden for now; set to true to show them again.
+const showArchetypeWeights = false
+
+export function BookDetail({ entry, back, remove, updateReading, classifiedMetadata, notebook, notebookRevision, notebookMatch }: {
+  classifiedMetadata?: Pick<ReturnType<typeof classification>, 'genres' | 'subjects' | 'weights'>; entry: Entry; notebook: NotebookRepository; notebookRevision: number; notebookMatch?: NotebookMatch; back: () => void; remove: () => void; updateReading: (reading: Partial<Reading>) => Promise<void>
 }) {
   const [tab, setTab] = useState('notebook')
   useEffect(() => { if (notebookMatch) setTab('notebook') }, [notebookMatch])
   const [adding, setAdding] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [notebookVersion, setNotebookVersion] = useState(0)
   const [readingDraft, setReadingDraft] = useState<Partial<Reading>>({})
   const [readingSave, setReadingSave] = useState('')
@@ -100,41 +108,37 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
     changeReading({ status, finished_at, finished_year })
   }
   return <div className="detail-page">
-    <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Back to library</Button>
+    <div className="detail-top-bar">
+      <Button variant="ghost" className="back-button" onClick={back}><ArrowLeft size={17} /> Library</Button>
+      <div className="detail-title-actions">
+        <Button variant="outline" onClick={() => setAsking(true)}><MessageCircle /> Ask</Button>
+        <Button onClick={() => setAdding(true)}><Plus /> Add</Button>
+        <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
+          <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
+            <DropdownMenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
+              {ratings.map(rating => <DropdownMenuRadioItem key={rating} value={String(rating)}
+                aria-label={rating + ' out of 5 stars'}>
+                <span className="detail-rating-stars" aria-hidden="true">
+                  {ratings.map(star => <Star key={star} size={14} fill={star <= rating ? 'currentColor' : 'none'} />)}
+                </span>
+                <span>{rating}</span>
+              </DropdownMenuRadioItem>)}
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioItem value="0">Clear rating</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </MenuSub>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Remove from library</DropdownMenuItem>
+        </Menu>
+      </div>
+    </div>
     <div className="detail-layout">
       <header className="detail-header">
-        <div className="detail-title-row">
-          <h1>{info.title}</h1>
-          <div className="detail-title-actions">
-            <Button variant="ghost" size="icon" aria-label="Add note or highlight" title="Add note or highlight" onClick={() => setAdding(true)}>
-              <PenLine />
-            </Button>
-            <Menu trigger={<MoreHorizontal size={20} />} label="Book actions">
-              <MenuSub icon={<Star />} label={reading.rating ? `Rating · ${reading.rating}/5` : 'Rating'}>
-                <DropdownMenuRadioGroup value={String(reading.rating ?? 0)} onValueChange={value => changeReading({ rating: Number(value) || null })}>
-                  {ratings.map(rating => <DropdownMenuRadioItem key={rating} value={String(rating)}
-                    aria-label={rating + ' out of 5 stars'}>
-                    <span className="detail-rating-stars" aria-hidden="true">
-                      {ratings.map(star => <Star key={star} size={14} fill={star <= rating ? 'currentColor' : 'none'} />)}
-                    </span>
-                    <span>{rating}</span>
-                  </DropdownMenuRadioItem>)}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuRadioItem value="0">Clear rating</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </MenuSub>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Remove from library</DropdownMenuItem>
-            </Menu>
-          </div>
-        </div>
+        <h1>{info.title}</h1>
         {info.subtitle && <p className="subtitle">{info.subtitle}</p>}
         <p className="muted">{[info.authors.join(', '), info.publication_year ? (info.publication_year < 0 ? Math.abs(info.publication_year) + ' BCE' : info.publication_year) : null].filter(Boolean).join(' · ')}</p>
-      </header>
-      <div className="detail-sidebar">
-        <Cover book={info} />
         <section className="detail-section detail-reading" aria-label="Reading details">
-          <div className="grid gap-2 *:w-full" role="group" aria-label="Reading status">
+          <div className="grid grid-cols-3 gap-2 *:h-auto *:w-full *:flex-col *:gap-1 *:py-2.5" role="group" aria-label="Reading status">
             {(Object.entries(statuses) as [Status, string][]).map(([status, label]) => {
               const Icon = statusIcons[status]
               const current = reading.status === status
@@ -162,13 +166,16 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
             <p className="error" role="alert">{readingSave}</p><Button variant="outline" onClick={() => void saveReading()}>Retry</Button>
           </div> : readingSave && <p className="muted detail-save-status" role="status">{readingSave}</p>}
         </section>
+      </header>
+      <div className="detail-sidebar">
+        <Cover book={info} />
       </div>
       <div className="detail-body">
-        <section className="detail-section" aria-label="Archetype classification">
+        {showArchetypeWeights && <section className="detail-section" aria-label="Archetype classification">
           <div className="classification-summary">
             <ArchetypeWeightRows weights={classifiedMetadata?.weights ?? zeroWeights()} />
           </div>
-        </section>
+        </section>}
         <Tabs value={tab} className="detail-tabs" onValueChange={value => {
           setTab(value)
           if (value !== 'notebook' && notes !== persisted.current) void saveNotes(notes, true)
@@ -178,7 +185,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
             <TabsTrigger value="info">Book info</TabsTrigger>
           </TabsList>
           <TabsContent value="notebook">
-            <NotebookPanel key={notebookRevision + notebookVersion} entry={entry} store={highlights} match={notebookMatch}>
+            <NotebookView revision={notebookRevision + notebookVersion} entry={entry} notebook={notebook} match={notebookMatch}>
               {hasLegacyNotes.current && <Card>
                 <CardContent>
                   {notebookMatch?.id === legacyNoteId
@@ -188,7 +195,7 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
                   <div className="notes-status" role="status">{notesState}{notesState.startsWith('Could') && <Button variant="outline" onClick={() => void saveNotes(notes, true)}>Retry</Button>}</div>
                 </CardContent>
               </Card>}
-            </NotebookPanel>
+            </NotebookView>
           </TabsContent>
           <TabsContent value="info">
             <div className="detail-metadata">
@@ -204,11 +211,14 @@ export function BookDetail({ entry, back, remove, updateReading, classifiedMetad
         </Tabs>
       </div>
     </div>
-    {adding && <AddAnnotation entries={[entry]} store={highlights} close={() => setAdding(false)}
-      added={() => {
+    {adding && <EntryDialog notebook={notebook} entries={[entry]} close={() => setAdding(false)}
+      saved={item => {
         setNotebookVersion(version => version + 1)
         setTab('notebook')
+        toast.success('Highlight saved')
       }} />}
+    {asking && <ConversationView notebook={notebook} book={entry} close={() => setAsking(false)}
+      changed={() => setNotebookVersion(version => version + 1)} />}
   </div>
 }
 

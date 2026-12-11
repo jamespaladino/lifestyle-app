@@ -32,19 +32,12 @@ export function FilterDropdown({ group }: { group: FilterGroup }) {
   </Menu>
 }
 
-export function LibraryFilterMenu({ groups, needsReview, changeReview }: {
-  groups: FilterGroup[]
-  needsReview?: boolean
-  changeReview?: (checked: boolean) => void
-}) {
+export function LibraryFilterMenu({ groups }: { groups: FilterGroup[] }) {
   return <Menu label="Filters" tooltip="Filters" align="start" contentClassName={scrollingMenu} trigger={<ListFilter size={19} aria-hidden="true" />}>
     {groups.map(group => <MenuSub label={group.label} key={group.label} disabled={!group.searchPlaceholder && !group.options.length && !group.values.length}
       onFocus={group.searchPlaceholder ? focusFilterSearch : undefined}>
       <FilterOptions group={group} />
     </MenuSub>)}
-    {changeReview && <MenuCheckboxItem checked={needsReview} onCheckedChange={changeReview} onSelect={event => event.preventDefault()}>
-      Needs review
-    </MenuCheckboxItem>}
   </Menu>
 }
 
@@ -88,15 +81,13 @@ function FilterOptions({ group, selectedFirst = false }: { group: FilterGroup; s
   </>
 }
 
-export function ActiveLibraryFilters({ groups, needsReview, clearReview, clearAll, label = 'Active library filters' }: {
+export function ActiveLibraryFilters({ groups, clearAll, label = 'Active library filters' }: {
   groups: FilterGroup[]
-  needsReview?: boolean
-  clearReview?: () => void
   clearAll?: () => void
   label?: string
 }) {
   const active = groups.filter(group => group.values.length > 0)
-  if (!active.length && !needsReview) return null
+  if (!active.length) return null
   return <ul className="library-filter-chips" aria-label={label}>
     {active.map(group => {
       const [value] = group.values
@@ -120,7 +111,6 @@ export function ActiveLibraryFilters({ groups, needsReview, clearReview, clearAl
         </Button>
       </li>
     })}
-    {needsReview && clearReview && <li><FilterChip label="Needs review" remove={clearReview} /></li>}
     {clearAll && <li><Button variant="ghost" className="library-filter-clear-all" aria-label="Clear filters" onClick={clearAll}>Clear</Button></li>}
   </ul>
 }

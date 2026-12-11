@@ -1,5 +1,6 @@
-// Highlights: saved passages from a book. Stored in Supabase when signed in, otherwise in this browser.
-import { supabase } from './store'
+// Highlights and notes as the original Notebook UI sees them, backed by the Notebook repository.
+import type { NotebookEntry } from './notebook/types'
+import type { NotebookRepository } from './notebook/repository'
 
 export type AnnotationKind = 'highlight' | 'note'
 
@@ -44,79 +45,41 @@ export function validateHighlight({ text, page, kind, note }: NewHighlight): New
   return { text: trimmed, page, ...(kind && { kind }), ...(comment && { note: comment }) }
 }
 
-const newestFirst = (a: Highlight, b: Highlight) => b.created_at.localeCompare(a.created_at)
-
-function localStore(account: string, storage: Pick<Storage, 'getItem' | 'setItem'>): HighlightStore {
-  const key = 'folio-highlights-v1:' + account
-  const read = (): Highlight[] => JSON.parse(storage.getItem(key) ?? '[]')
-  const write = (items: Highlight[]) => storage.setItem(key, JSON.stringify(items))
-  return {
-    async search(term, signal) {
-      signal.throwIfAborted()
-      if (!term.trim()) return []
-      return read().filter(item => containsNotebookText(item.text, term) || containsNotebookText(item.note ?? '', term))
-        .sort(newestFirst).slice(0, searchLimit)
-    },
-    async listAll() { return read().sort(newestFirst) },
-    async list(entryId, kind = 'highlight') {
-      return read().filter(item => item.entry_id === entryId && (kind === 'all' || (item.kind ?? 'highlight') === kind)).sort(newestFirst)
-    },
-    async add(entryId, highlight) {
-      const item: Highlight = { ...validateHighlight(highlight), id: crypto.randomUUID(), entry_id: entryId, created_at: new Date().toISOString() }
-      write([...read(), item])
-      return item
-    },
-    async remove(id) { write(read().filter(item => item.id !== id)) },
+// Presents the Notebook's highlights and notes in the shape the current Notebook UI expects.
+// Replaced by the Notebook views in src/components/notebook.tsx as they land.
+export function highlightStoreFrom(notebook: NotebookRepository): HighlightStore {
+  async function toHighlights(entries: NotebookEntry[]) {
+    const marginalia = entries.filter(entry => entry.type !== 'conversation')
+    const passages = new Map((await notebook.getPassages(marginalia.flatMap(entry => entry.passageIds))).map(passage => [passage.id, passage]))
+    return marginalia.flatMap((entry): Highlight[] => {
+      const base = { id: entry.id, entry_id: entry.bookId, created_at: entry.createdAt }
+      if (entry.type === 'note') return [{ ...base, kind: 'note', text: entry.content, page: entry.pageNumber ?? null }]
+      const passage = passages.get(entry.passageIds[0])
+      if (!passage) return []
+      return [{ ...base, kind: 'highlight', text: passage.correctedText, page: passage.pageNumber ?? null, ...(entry.content && { note: entry.content }) }]
+    })
   }
-}
-
-type Row = Omit<Highlight, 'entry_id' | 'note'> & { user_book_id: string; note: string | null }
-const fromRow = ({ user_book_id, note, ...row }: Row): Highlight => ({ ...row, entry_id: user_book_id, note: note ?? undefined })
-
-export function createHighlightStore(userId?: string, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): HighlightStore {
-  const client = supabase
-  if (!client || !userId) return localStore(userId ?? 'demo', storage)
-  const columns = 'id,user_book_id,text,page,created_at,kind,note'
   return {
     async search(term, signal) {
       if (!term.trim()) return []
-      const pattern = '%' + term.replace(/[\\%_]/g, character => '\\' + character) + '%'
-      const searchColumn = (column: 'text' | 'note') => client.from('highlights').select(columns)
-        .eq('user_id', userId).ilike(column, pattern).order('created_at', { ascending: false })
-        .limit(searchLimit).abortSignal(signal)
-      const matches = new Map<string, Highlight>()
-      for (const result of await Promise.all([searchColumn('text'), searchColumn('note')])) {
-        if (result.error) throw new Error(result.error.message)
-        for (const row of result.data as Row[]) matches.set(row.id, fromRow(row))
-      }
-      return [...matches.values()].sort(newestFirst).slice(0, searchLimit)
+      return (await toHighlights(await notebook.searchEntries(term, signal))).slice(0, searchLimit)
     },
-    async listAll() {
-      const entries: Highlight[] = []
-      const pageSize = 500
-      for (let offset = 0; ; offset += pageSize) {
-        const result = await client.from('highlights').select(columns).eq('user_id', userId)
-          .order('created_at', { ascending: false }).order('id').range(offset, offset + pageSize - 1)
-        if (result.error) throw new Error(result.error.message)
-        const page = (result.data as Row[]).map(fromRow)
-        entries.push(...page)
-        if (page.length < pageSize) return entries
-      }
-    },
+    async listAll() { return toHighlights(await notebook.listAllEntries()) },
     async list(entryId, kind = 'highlight') {
-      const query = client.from('highlights').select(columns).eq('user_id', userId).eq('user_book_id', entryId)
-      const result = await (kind === 'all' ? query : query.eq('kind', kind)).order('created_at', { ascending: false })
-      if (result.error) throw new Error(result.error.message)
-      return (result.data as Row[]).map(fromRow)
+      const items = await toHighlights(await notebook.listEntries(entryId))
+      return kind === 'all' ? items : items.filter(item => (item.kind ?? 'highlight') === kind)
     },
     async add(entryId, highlight) {
-      const result = await client.from('highlights').insert({ ...validateHighlight(highlight), user_book_id: entryId }).select(columns).single()
-      if (result.error) throw new Error(result.error.message)
-      return fromRow(result.data as Row)
+      const { text, page, kind = 'highlight', note } = validateHighlight(highlight)
+      const pageNumber = page ?? undefined
+      if (kind === 'note') {
+        const entry = await notebook.createEntry({ bookId: entryId, type: 'note', content: text, pageNumber })
+        return { id: entry.id, entry_id: entryId, text, page, kind, created_at: entry.createdAt }
+      }
+      const passage = await notebook.createPassage({ bookId: entryId, correctedText: text, captureMethod: 'manual', pageNumber })
+      const entry = await notebook.createEntry({ bookId: entryId, type: 'highlight', content: note ?? '', passageIds: [passage.id] })
+      return { id: entry.id, entry_id: entryId, text, page, kind, ...(note && { note }), created_at: entry.createdAt }
     },
-    async remove(id) {
-      const result = await client.from('highlights').delete().eq('id', id).eq('user_id', userId).select('id').single()
-      if (result.error) throw new Error(result.error.message)
-    },
+    remove: id => notebook.deleteEntry(id),
   }
 }

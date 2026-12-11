@@ -198,7 +198,7 @@ const workAuthors = new Map<string, string[]>()
 
 export async function lookupBookAuthor(book: Metadata, name: string) {
   if (book.external_source !== 'open_library' || !book.external_id)
-    throw new Error('Link this book to Open Library using Sync book details first.')
+    throw new Error('Link this book to Open Library from its edit form first.')
   const work = book.external_id
   let ids = workAuthors.get(work)
   if (!ids) {

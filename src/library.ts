@@ -95,9 +95,8 @@ export interface Filters {
   genre: string
   year: string
   rating: string
-  needsReview: boolean
 }
-export const emptyFilters: Filters = { query: '', status: '', author: '', genre: '', year: '', rating: '', needsReview: false }
+export const emptyFilters: Filters = { query: '', status: '', author: '', genre: '', year: '', rating: '' }
 
 type Facets = Pick<Filters, 'status' | 'author' | 'genre' | 'year' | 'rating'>
 export type LibraryFilters = Omit<Filters, keyof Facets> & {
