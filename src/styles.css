@@ -26,6 +26,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-success: var(--success);
+  --color-chart-1: var(--chart-1);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -54,24 +55,26 @@
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 16px;
   color-scheme: light;
-  --background: #faf9f6;
-  --sidebar: #f3f1ec;
-  --card: #fffdfa;
-  --foreground: #252621;
-  --muted-foreground: #66685e;
-  --border: #e3e0d8;
-  --accent: #ebe8df;
-  --primary: #334638;
-  --primary-foreground: #fffefa;
-  --secondary: #e4e8dd;
-  --secondary-foreground: #304334;
-  --destructive: #9b3c36;
-  --success: #3f7a4a;
-  --gold: #916a30;
+  /* Warm grey palette: a light page, white cards, and soft grey fills and borders. */
+  --background: #f6f5f4;
+  --sidebar: #ffffff;
+  --card: #ffffff;
+  --foreground: #1c1917;
+  --muted-foreground: #5c5752;
+  --border: #e7e5e4;
+  --accent: #eeedec;
+  --primary: #1c1917;
+  --primary-foreground: #fafaf9;
+  --secondary: #eeedec;
+  --secondary-foreground: #1c1917;
+  --destructive: #b42318;
+  --success: #2f7d4a;
+  --gold: #a16207;
+  --chart-1: #3f8ef7;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --muted: var(--sidebar);
+  --muted: var(--accent);
   --accent-foreground: var(--foreground);
   --input: var(--border);
   --ring: var(--primary);
@@ -89,22 +92,23 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #201f1c;
-  --sidebar: #272621;
-  --card: #2d2b26;
-  --foreground: #eeeae1;
-  --muted-foreground: #b7b2a5;
-  --border: #413e36;
-  --accent: #37352e;
+  --background: #1a1817;
+  --sidebar: #242221;
+  --card: #242221;
+  --foreground: #f5f5f4;
+  --muted-foreground: #a6a4a2;
+  --border: #363433;
+  --accent: #312f2e;
   /* Above the card and popover surfaces, as in shadcn's dark theme, so hovers and fills read lighter on every surface. */
   --muted: var(--accent);
-  --primary: #bfcdb7;
-  --primary-foreground: #273729;
-  --secondary: #3a493a;
-  --secondary-foreground: #e1ebda;
-  --destructive: #f1a69e;
-  --success: #8fc79a;
-  --gold: #e1b873;
+  --primary: #f5f5f4;
+  --primary-foreground: #1c1917;
+  --secondary: #312f2e;
+  --secondary-foreground: #f5f5f4;
+  --destructive: #f2867c;
+  --success: #6fc28a;
+  --gold: #e0b45c;
+  --chart-1: #3f8ef7;
 }
 /* Folio element defaults. Kept in the base layer so shadcn utilities win. */
 @layer base {

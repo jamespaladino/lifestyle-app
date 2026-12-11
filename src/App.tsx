@@ -92,7 +92,7 @@ function Theme({ value }: { value: Preferences['theme'] }) {
     const apply = () => {
       const dark = value === 'dark' || (value === 'system' && scheme.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#201f1c' : '#faf9f6')
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1a1817' : '#f6f5f4')
     }
     apply()
     scheme.addEventListener('change', apply)
