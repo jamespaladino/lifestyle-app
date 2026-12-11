@@ -44,6 +44,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { BlankState, ConfirmDelete, Cover, FormField, Menu, Modal, Popover, SelectionCheckbox, Stars } from './components/common'
 
 const BookSearch = lazy(() => import('./components/book-search'))
@@ -304,6 +305,7 @@ function Workspace({ session }: { session: Session | null }) {
   const [profile, setProfile] = useState(() => profileStore.load())
   const importHistory = useMemo(() => createImportHistory(account), [account])
   const [pastImports, setPastImports] = useState(() => importHistory.load())
+  const [viewingImports, setViewingImports] = useState(false)
   useEffect(() => setPastImports(importHistory.load()), [importHistory])
   const [classFilters, setClassFilters] = useState(emptyClassFilters)
   const [classSort, setClassSort] = useState<ClassificationSort | Archetype>()
@@ -906,13 +908,11 @@ function Workspace({ session }: { session: Session | null }) {
               <div className="settings-data-row">
                 <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
                 <Button variant="outline" onClick={startImport}><ArrowDownToLine size={16} /> Import</Button>
-                {pastImports.length > 0 && <ul className="settings-data-status grid gap-1 text-sm text-muted-foreground" aria-label="Previous imports">
-                  {pastImports.slice(0, 5).map(record => <li key={record.at}>
-                    {new Date(record.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}: {record.imported} {record.imported === 1 ? 'book' : 'books'} imported
-                    {record.failed > 0 && `, ${record.failed} failed`}
-                  </li>)}
-                </ul>}
               </div>
+              {pastImports.length > 0 && <div className="settings-data-row">
+                <div><h3>Previous imports</h3><p>{pastImports.length === 1 ? '1 import' : pastImports.length + ' imports'}</p></div>
+                <Button variant="outline" onClick={() => setViewingImports(true)}>View</Button>
+              </div>}
               <div className="settings-data-row">
                 <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
                 <Menu trigger={<><File size={15} /> Export <ChevronDown size={14} /></>} label="Export library" textTrigger>
@@ -927,6 +927,18 @@ function Workspace({ session }: { session: Session | null }) {
               </div>
             </div>
           </section>
+          {viewingImports && <Modal title="Previous imports" close={() => setViewingImports(false)}>
+            <Table>
+              <TableHeader><TableRow><TableHead>Date</TableHead><TableHead className="text-right">Imported</TableHead><TableHead className="text-right">Failed</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {pastImports.map(record => <TableRow key={record.at}>
+                  <TableCell>{new Date(record.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</TableCell>
+                  <TableCell className="text-right tabular-nums">{record.imported}</TableCell>
+                  <TableCell className="text-right tabular-nums">{record.failed}</TableCell>
+                </TableRow>)}
+              </TableBody>
+            </Table>
+          </Modal>}
           {importStatus && <section><h2>Activity</h2><JobActivity status={importStatus} icon={ArrowDownToLine} open={() => { window.location.hash = 'import' }} /></section>}
           <section>
             <div className="settings-data-row settings-standalone-row">
