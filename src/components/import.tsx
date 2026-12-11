@@ -93,9 +93,11 @@ function Stepper({ current }: { current: Step }) {
   </ol>
 }
 
-export function ImportBooks({ entries, add, close, report, done }: {
+export function ImportBooks({ entries, add, close, report, done, finished }: {
   entries: Entry[]; add: (book: Metadata, reading: Reading) => Promise<unknown>
   close: () => void; report: (status: JobStatus | null) => void; done: () => void
+  // Called once an import has run, with how many books were added and how many failed.
+  finished: (imported: number, failed: number) => void
 }) {
   const [step, setStep] = useState<Step>('source')
   const [source, setSource] = useState('')
@@ -342,6 +344,7 @@ export function ImportBooks({ entries, add, close, report, done }: {
     setProgress(null)
     setResult(plural(count, 'book') + ' imported.')
     setFailures(failed)
+    finished(count, failed.length)
   }
 
   function restart() {

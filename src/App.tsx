@@ -17,6 +17,7 @@ import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './com
 import { AiSpendingSettings } from './components/ai-usage'
 import { archetypes, classification, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
 import { createProfileStore } from './insights/store'
+import { createImportHistory } from './import-history'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
 import { emptyClassFilters, libraryDrillFilters, matchesClassFilters, type InsightDrill } from './insights/library-drill'
 import { ImportBooks } from './components/import'
@@ -302,6 +303,9 @@ function Workspace({ session }: { session: Session | null }) {
   const [entries, setEntries] = useState<Entry[]>([])
   const profileStore = useMemo(() => createProfileStore(account), [account])
   const [profile, setProfile] = useState(() => profileStore.load())
+  const importHistory = useMemo(() => createImportHistory(account), [account])
+  const [pastImports, setPastImports] = useState(() => importHistory.load())
+  useEffect(() => setPastImports(importHistory.load()), [importHistory])
   const [insightFilters, setInsightFilters] = useState(defaultFinishedInsightFilters)
   const [classFilters, setClassFilters] = useState(emptyClassFilters)
   const [classSort, setClassSort] = useState<ClassificationSort | Archetype>()
@@ -908,7 +912,13 @@ function Workspace({ session }: { session: Session | null }) {
             <div className="settings-data-rows">
               <div className="settings-data-row">
                 <div><h3>Import</h3><p>Bring books and reading history in from a Markdown list.</p></div>
-                <Button variant="outline" onClick={startImport}><FileUp size={16} /> {importing ? 'Open import' : 'Import'}</Button>
+                <Button variant="outline" onClick={startImport}><FileUp size={16} /> Import</Button>
+                {pastImports.length > 0 && <ul className="settings-data-status grid gap-1 text-sm text-muted-foreground" aria-label="Previous imports">
+                  {pastImports.slice(0, 5).map(record => <li key={record.at}>
+                    {new Date(record.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}: {record.imported} {record.imported === 1 ? 'book' : 'books'} imported
+                    {record.failed > 0 && `, ${record.failed} failed`}
+                  </li>)}
+                </ul>}
               </div>
               <div className="settings-data-row">
                 <div><h3>Export</h3><p>Save your books and reading history. Markdown and JSON also include your reading profile.</p></div>
@@ -1039,6 +1049,7 @@ function Workspace({ session }: { session: Session | null }) {
       {/* The import page stays mounted (hidden) while an import is open, so leaving the page doesn't stop it. */}
       {importing && !loading && <div hidden={!isImport} className="contents">
         <ImportBooks entries={entries} add={add} report={setImportStatus}
+          finished={(imported, failed) => setPastImports(importHistory.add({ at: new Date().toISOString(), imported, failed }))}
           close={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }}
           done={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }} />
       </div>}
