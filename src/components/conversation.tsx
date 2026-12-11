@@ -484,7 +484,7 @@ function Reply({ message, last, busy, retry }: { message: ChatMessage; last: boo
           <TooltipContent>More</TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="start" collisionPadding={8} className="w-auto min-w-44">
-        {last && <DropdownMenuItem disabled={busy} onSelect={retry}><RotateCcw /> Answer again</DropdownMenuItem>}
+        {last && <DropdownMenuItem disabled={busy} onSelect={retry}><RotateCcw /> Retry</DropdownMenuItem>}
         {last && message.model && <DropdownMenuSeparator />}
         {message.model && <DropdownMenuLabel className="grid gap-0.5 font-normal text-muted-foreground">
           <span className="text-foreground">{tierLabels[message.modelTier ?? 'standard']} · {message.model}</span>
