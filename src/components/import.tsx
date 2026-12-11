@@ -418,7 +418,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
                 </li>)}
               </ul>
             </InputGroupAddon>}
-            <InputGroupTextarea id={listId} className="min-h-40 font-mono text-base md:text-sm" value={source} onChange={event => setSource(event.target.value)}
+            <InputGroupTextarea id={listId} className="min-h-40 font-mono text-sm" value={source} onChange={event => setSource(event.target.value)}
               placeholder={'## Read 2026\n- The Left Hand of Darkness — Ursula K. Le Guin\n\n## To read\n- Walden — Henry David Thoreau'} />
             <InputGroupAddon align="block-end" className="border-t">
               <InputGroupButton variant="outline" size="sm" onClick={() => attachInput.current?.click()}><Paperclip /> Add files</InputGroupButton>
