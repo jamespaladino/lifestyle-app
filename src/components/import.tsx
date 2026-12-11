@@ -6,7 +6,7 @@ import { duplicate, statuses, type Entry, type Metadata, type Reading, type Stat
 import { importIssues, importValues, parseMarkdown, type ImportRow } from '../markdown'
 import { bookDetails, matchBookMetadata, type Result } from '../open-library'
 import { errorMessage, SearchResults } from './book-forms'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -363,10 +363,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     {/* Going back stops matching; what was found so far is kept. */}
     <Button variant="outline" onClick={() => { controller.current?.abort(); resume(); setStep('source'); setMatchSummary('') }}>Back</Button>
     {progress?.canPause ? <Button variant="outline" onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</Button>
-      : <div className="flex flex-wrap items-center gap-2">
-        {retryable.length > 0 && <Button variant="outline" onClick={() => void matchAll()}><RotateCw /> Try again for {plural(retryable.length, 'book')}</Button>}
-        <Button disabled={busy} onClick={() => setStep('review')}>Continue</Button>
-      </div>}
+      : <Button onClick={() => setStep('review')}>Continue</Button>}
   </> : step === 'review' ? <>
     <Button variant="outline" disabled={busy} onClick={() => setStep('match')}>Back</Button>
     <Button disabled={busy || !!reviewReason} onClick={() => setStep('confirm')}>Continue</Button>
@@ -449,8 +446,9 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
           {plural(duplicateIds.size, 'book') + ' already in your library will be skipped.'}
         </p>}
         {!busy && retryable.length > 0 && autoMatched.current && <Alert><CircleAlert /><AlertDescription>
-          {plural(retryable.length, 'book')} {retryable.length === 1 ? "wasn't" : "weren't"} checked{matchSummary.startsWith('Open Library is unavailable') ? ' because Open Library didn’t respond' : ''}. Choose Try again, or continue without matching them.
-        </AlertDescription></Alert>}
+          {plural(retryable.length, 'book')} {retryable.length === 1 ? "wasn't" : "weren't"} checked{matchSummary.startsWith('Open Library is unavailable') ? ' because Open Library didn’t respond' : ''}. Retry, or continue and they'll be added as entered.
+        </AlertDescription>
+          <AlertAction><Button variant="outline" size="sm" onClick={() => void matchAll()}><RotateCw /> Retry</Button></AlertAction></Alert>}
         <ItemGroup className="gap-2 has-data-[size=sm]:gap-2">
           {candidates.map(row => {
             const outcome = review[row.id]
