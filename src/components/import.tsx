@@ -1,6 +1,6 @@
 // Import library: a full-page flow in four steps (add books, review, confirm, import).
 // The page stays mounted while an import runs, so leaving it doesn't stop the job.
-import { BookOpen, Check, CircleAlert, CircleHelp, FileText, ArrowDownToLine, Library, Paperclip, Pen, RotateCw, Search, SearchX, X } from 'lucide-react'
+import { Check, CircleAlert, FileText, ArrowDownToLine, Library, Paperclip, Pen, RotateCw, Search, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { duplicate, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
 import { importIssues, importValues, parseMarkdown, type ImportRow } from '../markdown'
@@ -455,13 +455,10 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
             const entered = importValues(row).book
             const findMatch = () => { setSelection(row); setQuery([row.title, entered.authors[0]].filter(Boolean).join(' ')) }
             const book = outcome?.book
-            const checking = busy && progress?.title === row.title && !outcome
-            const state = book ? (outcome.message === 'Selected' ? 'Chosen by you' : 'Matched')
-              : outcome?.message === 'Keep original' ? 'Kept'
-                : outcome?.message === 'Review suggested' ? 'Needs a match'
-                  : outcome?.message === 'No match found' ? 'No match found'
-                    : outcome?.message === 'Metadata unavailable' ? "Couldn't check" : checking ? 'Matching…' : 'Waiting'
+            // Two states: done (matched, or kept as entered) and needing attention. Books not checked yet show neither.
             const attention = !book && outcome && outcome.message !== 'Keep original'
+            const state = attention ? (outcome.message === 'Metadata unavailable' ? "Couldn't check" : outcome.message === 'No match found' ? 'No match found' : 'Needs a match')
+              : book ? 'Matched' : outcome ? 'Kept as entered' : ''
             const shown = book ?? entered
             return <Item key={row.id} variant="outline" size="sm" className={attention ? 'border-destructive/40' : undefined}>
               <ItemMedia className="w-10 shrink-0 self-start [&_.cover-art]:hidden"><Cover book={shown} index={row.id} /></ItemMedia>
@@ -470,11 +467,9 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
                 <ItemDescription>{[shown.authors.join(', '), shown.publication_year].filter(Boolean).join(' · ') || 'No author'}</ItemDescription>
               </ItemContent>
               <ItemActions className="flex-wrap justify-end">
-                <Badge variant={book ? 'secondary' : attention ? 'destructive' : 'outline'} className="gap-1">
-                  {checking ? <Spinner className="size-3" /> : book ? <Check /> : outcome?.message === 'Review suggested' ? <CircleHelp />
-                    : outcome?.message === 'No match found' ? <SearchX /> : outcome?.message === 'Keep original' ? <BookOpen /> : null}
-                  {state}
-                </Badge>
+                {state && <span role="img" aria-label={state} title={state} className="flex size-8 items-center justify-center">
+                  {attention ? <CircleAlert className="size-4 text-destructive" /> : <Check className="size-4 text-muted-foreground" />}
+                </span>}
                 {!book && outcome?.message !== 'Keep original' && <Button variant="ghost" size="sm" disabled={busy}
                   onClick={() => setReview(current => ({ ...current, [row.id]: { message: 'Keep original' } }))}>Keep</Button>}
                 <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={(book ? 'Change match for ' : 'Find match for ') + row.title} disabled={busy} onClick={findMatch}><Pen /></Button></TooltipTrigger>
