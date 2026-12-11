@@ -262,7 +262,6 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .group-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .45rem 0; }
 .import-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; border-block: 1px solid var(--border); padding: .6rem 0; margin-top: .85rem; font-size: .875rem; }
 .import-bulk-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
-.import-bulk-actions > p { flex-basis: 100%; }
 .import-bulk-year { display: flex; flex-wrap: wrap; gap: .45rem; }
 .import-select-all, .import-group-title { display: flex; align-items: center; gap: .55rem; }
 .progress { display: grid; font-size: .84rem; gap: .15rem; }

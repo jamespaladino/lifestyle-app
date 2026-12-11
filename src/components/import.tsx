@@ -13,8 +13,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { statusIcons } from './status-icons'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from '@/components/ui/input-group'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -46,7 +44,7 @@ const retryableMessages = new Set<string | undefined>([undefined, 'Metadata pend
 const plural = (count: number, word: string) => count + ' ' + word + (count === 1 ? '' : 's')
 
 // Text with no Markdown list in it (a PDF, a plain text file, a pasted column of titles) is read one book
-// per line. Paragraphs and page numbers are skipped; anything else extra can be excluded in Review.
+// per line. Paragraphs and page numbers are skipped.
 function asList(text: string) {
   if (parseMarkdown(text).length) return text
   return text.split(/\r?\n/).map(line => line.trim()).filter(line => /\p{L}/u.test(line) && line.length <= 160 && !/^#/.test(line))
@@ -119,7 +117,6 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
   const [result, setResult] = useState('')
   const [saved, setSaved] = useState<number[]>([])
   const [selected, setSelected] = useState(() => new Set<number>())
-  const [excluded, setExcluded] = useState(() => new Set<number>())
   const [bulkYear, setBulkYear] = useState('')
   const top = useRef<HTMLDivElement>(null)
   const controller = useRef<AbortController | null>(null)
@@ -181,17 +178,17 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     const seen: Metadata[] = entries.map(entry => entry.book)
     const duplicateIds = new Set<number>()
     for (const row of rows) {
-      if (saved.includes(row.id) || excluded.has(row.id)) continue
+      if (saved.includes(row.id)) continue
       const book = books.get(row.id)!
       if (seen.some(existing => duplicate(existing, book))) duplicateIds.add(row.id)
       else seen.push(book)
     }
     return duplicateIds
-  }, [rows, books, entries, saved, excluded])
+  }, [rows, books, entries, saved])
   const unsaved = rows.filter(row => !saved.includes(row.id))
   const selectedRows = unsaved.filter(row => selected.has(row.id))
   const selectedFinished = selectedRows.filter(row => row.status === 'finished')
-  const candidates = unsaved.filter(row => !excluded.has(row.id) && !duplicateIds.has(row.id))
+  const candidates = unsaved.filter(row => !duplicateIds.has(row.id))
   const issues = new Map(candidates.map(row => [row.id, importIssues(row)]))
   const blocked = candidates.filter(row => issues.get(row.id)!.length > 0)
   const matchable = candidates.filter(row => row.title.trim() && !review[row.id]?.book)
@@ -209,7 +206,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
   const reviewReason = missingStatus
     ? 'Choose a status for ' + plural(missingStatus, 'book') + ' to continue. A section status sets a whole group at once.'
     : blocked.length ? 'Fix the completion year for ' + plural(blocked.length, 'book') + ' to continue.'
-    : candidates.length === 0 ? 'Nothing is eligible to import. Check excluded rows and duplicates.' : ''
+    : candidates.length === 0 ? 'Nothing is eligible to import: every book is already in your library.' : ''
 
   function toggleSelection(ids: number[]) {
     setSelected(current => {
@@ -228,17 +225,6 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     setRows(current => current.map(row => ids.has(row.id) ? { ...row, ...update } : row))
   }
 
-  function setSelectedExcluded(value: boolean) {
-    setExcluded(current => {
-      const next = new Set(current)
-      for (const { id } of selectedRows) {
-        if (value) next.add(id)
-        else next.delete(id)
-      }
-      return next
-    })
-  }
-
   function startReview() {
     const parsed = parseMarkdown(combinedSource())
     if (!parsed.length) { setError('No books found. Use a numbered or bulleted list, one book per line.'); return }
@@ -247,7 +233,6 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
     setReview({})
     setSaved([])
     setSelected(new Set())
-    setExcluded(new Set())
     setBulkYear('')
     setResult('')
     setFailures([])
@@ -498,12 +483,7 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
             }}>
               <Input className="w-24" aria-label="Completion year for selected books marked Read" type="number" min="1" max="9999" placeholder="Year" value={bulkYear} onChange={e => setBulkYear(e.target.value)} disabled={busy || !selectedFinished.length} required />
               <Button variant="outline" type="submit" disabled={busy || !selectedFinished.length || !bulkYear}>Set year</Button>
-              <Button variant="outline" disabled={busy || !selectedFinished.some(row => row.year || row.date)} onClick={() => updateSelected({ year: '', date: '' }, selectedFinished)}>Clear year</Button>
             </form>
-            <Button variant="outline" disabled={busy || selectedRows.every(row => excluded.has(row.id))} onClick={() => setSelectedExcluded(true)}>Exclude</Button>
-            <Button variant="outline" disabled={busy || selectedRows.every(row => !excluded.has(row.id))} onClick={() => setSelectedExcluded(false)}>Restore</Button>
-            <Button variant="ghost" disabled={busy} onClick={() => setSelected(new Set())}>Clear selection</Button>
-            <p className="muted">Year actions apply to selected books marked Read.</p>
           </div>}
         </div>
         {progress && <div className="progress" role="status">
@@ -525,11 +505,10 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
               <ItemGroup className="gap-2 has-data-[size=sm]:gap-2">
                 {group.map(row => {
                   const dupe = duplicateIds.has(row.id)
-                  const skipped = excluded.has(row.id)
                   const rowIssues = issues.get(row.id) ?? []
                   const shown = review[row.id]?.book ?? importValues(row).book
                   const name = row.title || 'untitled book'
-                  return <Item key={row.id} variant="outline" size="sm" className={dupe || skipped ? 'opacity-60' : undefined}>
+                  return <Item key={row.id} variant="outline" size="sm" className={dupe ? 'opacity-60' : undefined}>
                     <SelectionCheckbox label={'Select ' + name} ids={[row.id]} selected={selected} disabled={busy} toggle={toggleSelection} />
                     <ItemMedia className="w-10 shrink-0 self-start [&_.cover-art]:hidden"><Cover book={shown} index={row.id} /></ItemMedia>
                     <ItemContent className="min-w-0">
@@ -537,20 +516,16 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
                       <ItemDescription>{[shown.authors.join(', '), shown.publication_year].filter(Boolean).join(' · ') || 'No author'}</ItemDescription>
                     </ItemContent>
                     <ItemActions className="flex-wrap justify-end">
-                      {dupe || skipped ? <Badge variant="outline">{skipped ? 'Excluded' : 'Already in your library'}</Badge> : <>
+                      {dupe ? <Badge variant="outline">Already in your library</Badge> : <>
                         {/* The year sits to the left of the status, so the status doesn't move when it appears. */}
                         {row.status === 'finished' && <Input className="h-7 w-20" aria-label={'Completion year for ' + name} placeholder="Year"
                           aria-invalid={rowIssues.includes('Enter a completion year from 1 to 9999.')} type="number" min="1" max="9999" value={row.year} disabled={busy}
                           onChange={e => patch(row.id, { year: e.target.value, date: '' })} />}
-                        <Select value={row.status || undefined} disabled={busy} onValueChange={value => patch(row.id, { status: value as Status })}>
-                          <SelectTrigger size="sm" aria-label={'Status for ' + name} className="w-32"><SelectValue placeholder="Choose status" /></SelectTrigger>
-                          <SelectContent>
-                            {(Object.keys(statuses) as Status[]).map(status => {
-                              const Icon = statusIcons[status]
-                              return <SelectItem key={status} value={status}><Icon />{statuses[status]}</SelectItem>
-                            })}
-                          </SelectContent>
-                        </Select>
+                        <NativeSelect size="sm" aria-label={'Status for ' + name} value={row.status} disabled={busy}
+                          onChange={e => patch(row.id, { status: e.target.value as Status | '' })}>
+                          <NativeSelectOption value="">Choose status</NativeSelectOption>
+                          {Object.entries(statuses).map(([key, label]) => <NativeSelectOption value={key} key={key}>{label}</NativeSelectOption>)}
+                        </NativeSelect>
                       </>}
                     </ItemActions>
                   </Item>
@@ -562,17 +537,15 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       </div>}
 
       {step === 'confirm' && <div className="grid gap-6">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Card><CardHeader><CardDescription>Books to import</CardDescription>
             <CardTitle className="font-serif text-4xl font-normal tabular-nums">{candidates.length}</CardTitle></CardHeader></Card>
           <Card><CardHeader><CardDescription>Already in your library</CardDescription>
             <CardTitle className="font-serif text-4xl font-normal tabular-nums">{duplicateIds.size}</CardTitle></CardHeader></Card>
-          <Card><CardHeader><CardDescription>Excluded</CardDescription>
-            <CardTitle className="font-serif text-4xl font-normal tabular-nums">{excluded.size}</CardTitle></CardHeader></Card>
         </div>
         <Card>
           <CardHeader><CardTitle>By reading status</CardTitle>
-            <CardDescription>Duplicates and excluded books are skipped. Nothing is saved until you choose Import.</CardDescription></CardHeader>
+            <CardDescription>Books already in your library are skipped. Nothing is saved until you choose Import.</CardDescription></CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             {byStatus.map(({ status, count }) => <Badge key={status} variant="secondary" className="h-7 px-3 text-sm">{statuses[status]} · {count}</Badge>)}
           </CardContent>
