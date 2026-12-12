@@ -986,13 +986,13 @@ function Workspace({ session }: { session: Session | null }) {
         isInsights ? <Page title="Insights">
           <Suspense fallback={<PageLoader label="Loading insights…" />}><Insights entries={entries} profile={profile} drill={openInsightBooks} /></Suspense>
         </Page> :
-        isProfile || phoneSettings ? <Page title={accountLabel} description={accountEmail}
+        isProfile || phoneSettings ? <Page title={accountLabel} description={accountEmail} size="sm"
           media={<AccountAvatar label={accountLabel} size="lg" fallbackClassName="text-base" />}
           actions={<Button variant="ghost" size="icon" asChild>
             <a href="#settings" aria-label="Settings" title="Settings"><Settings className="size-5" /></a>
           </Button>}>
           <Suspense fallback={<PageLoader label="Loading insights…" />}>
-            <Insights entries={entries} profile={profile} drill={openInsightBooks} section />
+            <Insights entries={entries} profile={profile} drill={openInsightBooks} />
           </Suspense>
         </Page> :
         route === 'styles' ? <Suspense fallback={<PageLoader label="Loading styles…" />}><StylesPage book={entries.find(item => item.book.cover_url)?.book} /></Suspense> :

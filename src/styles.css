@@ -169,6 +169,8 @@
 .page[data-width="narrow"] { max-width: 48rem; }
 .page-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: var(--page-gap, 2rem); }
 .page-heading p { margin-top: .6rem; }
+.page-heading[data-size="sm"] h1 { font-size: 1.65rem; line-height: 1.2; letter-spacing: -.01em; }
+.page-heading[data-size="sm"] p { margin-top: .15rem; }
 .mobile-bar { display: none; }
 /* While a Notebook entry form is open as a page (phones), it replaces the page content and the bottom bar. */
 body[data-entry-page] .main-content > :not(#entry-page-root) { display: none !important; }

@@ -169,13 +169,15 @@ export function Modal({ title, description, children, close, wide = false, compa
 // Every titled page: its header (an optional picture, the title, an optional description, and actions on the right),
 // then its content. The .page rule in styles.css gives all of them one side inset, one gap under the header, and one
 // of two widths: narrow for reading and forms, wide for grids and charts.
-export function Page({ title, description, media, actions, width = 'wide', className, headerClassName, children, ...props }:
+// `size="sm"` is for a heading that names someone beside a picture, such as Profile: the title at the section
+// heading size, with the description close under it.
+export function Page({ title, description, media, actions, width = 'wide', size = 'default', className, headerClassName, children, ...props }:
   Omit<ComponentProps<'div'>, 'title'> & {
     title: string; description?: ReactNode; media?: ReactNode; actions?: ReactNode
-    width?: 'narrow' | 'wide'; headerClassName?: string
+    width?: 'narrow' | 'wide'; size?: 'default' | 'sm'; headerClassName?: string
   }) {
   return <div data-width={width} className={cn('page', className)} {...props}>
-    <header className={cn('page-heading', headerClassName)}>
+    <header data-size={size} className={cn('page-heading', headerClassName)}>
       <div className="flex min-w-0 items-center gap-3">
         {media}
         <div className="min-w-0"><h1>{title}</h1>{description && <p>{description}</p>}</div>

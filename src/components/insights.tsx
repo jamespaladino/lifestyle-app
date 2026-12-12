@@ -1,12 +1,9 @@
-import { useMemo, useState } from 'react'
-import { ArrowUpRight, BookOpen, ChevronDown } from 'lucide-react'
+import { useMemo, type ComponentProps } from 'react'
+import { cn } from '@/lib/utils'
 import { localToday, type Entry } from '../library'
 import type { ProfileData } from '../insights/classification'
 import { defaultFinishedInsightFilters, readingStatistics, type Distribution } from '../insights/statistics'
 import type { InsightDrill } from '../insights/library-drill'
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Progress } from '@/components/ui/progress'
 import { Bar, BarChart, CartesianGrid, Label, Pie, PieChart, XAxis } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,33 +11,22 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/componen
 import { BlankState } from './common'
 
 type Drill = (label: string, ids: string[]) => void
-const wholePercent = (value: number) => new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(value)
-const colors = ['var(--artist)', 'var(--warrior)', 'var(--philosopher)']
+
+// Insights cards keep shadcn's Card spacing but show the page through, with no fill of their own and a fainter outline
+// (half the strength of Card's).
+function InsightCard({ className, ...props }: ComponentProps<typeof Card>) {
+  return <Card className={cn('bg-transparent ring-foreground/5', className)} {...props} />
+}
 
 function Stat({ label, value }: { label: string; value: number | string }) {
-  return <Card>
+  return <InsightCard>
     <CardHeader className="gap-2">
       <CardDescription>{label}</CardDescription>
       <CardTitle className="font-serif text-[clamp(1.65rem,3.4vw,2.5rem)] leading-none font-normal tabular-nums">{value}</CardTitle>
     </CardHeader>
-  </Card>
+  </InsightCard>
 }
 
-function Ranking({ rows, drill, empty, limit = 8 }: { rows: Distribution[]; drill: Drill; empty: string; limit?: number }) {
-  const [expanded, setExpanded] = useState(false)
-  if (!rows.length) return <BlankState title={empty} />
-  const maximum = Math.max(...rows.map(row => row.count))
-  return <div className="grid gap-2">
-    <ItemGroup className="gap-1 has-data-[size=xs]:gap-1">{(expanded ? rows : rows.slice(0, limit)).map(row => <div role="listitem" key={row.label + ':' + row.ids[0]}>
-      <Item asChild size="xs"><button type="button" className="w-full gap-y-1.5 text-left hover:bg-muted" onClick={() => drill(row.label, row.ids)}>
-        <ItemContent><ItemTitle className="font-normal wrap-anywhere">{row.label}</ItemTitle></ItemContent>
-        <ItemActions className="font-medium tabular-nums">{row.count}</ItemActions>
-        <Progress aria-hidden="true" className="basis-full *:data-[slot=progress-indicator]:bg-chart" value={row.count / maximum * 100} />
-      </button></Item>
-    </div>)}</ItemGroup>
-    {rows.length > limit && <Button variant="ghost" size="sm" className="justify-self-start" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer' : 'Show all ' + rows.length}</Button>}
-  </div>
-}
 
 
 // shadcn's donut chart, with the total in the middle: the five largest rows as slices, the rest together as Other.
@@ -64,12 +50,13 @@ function Donut({ rows, noun, drill, drillOther, empty }: {
       role="img" aria-label={rows.length + ' ' + noun[1] + ': ' + slices.map(slice => slice.label + ' ' + slice.count).join(', ')}>
       <PieChart>
         <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="key" />} />
-        <Pie data={slices} dataKey="count" nameKey="key" innerRadius="62%" stroke="var(--card)" strokeWidth={2} className="cursor-pointer"
+        <Pie data={slices} dataKey="count" nameKey="key" innerRadius="62%" stroke="var(--background)" strokeWidth={2} className="cursor-pointer"
           onClick={(_, index) => open(slices[index])}>
           <Label content={({ viewBox }) => viewBox && 'cx' in viewBox && 'cy' in viewBox ?
             <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle" dominantBaseline="middle">
-              <tspan x={viewBox.cx} y={viewBox.cy} className="fill-foreground font-serif text-3xl tabular-nums">{rows.length}</tspan>
-              <tspan x={viewBox.cx} y={(viewBox.cy ?? 0) + 24} className="fill-muted-foreground text-xs">{rows.length === 1 ? noun[0] : noun[1]}</tspan>
+              {/* The count and its noun, centred together as one block on the hole's middle. */}
+              <tspan x={viewBox.cx} y={(viewBox.cy ?? 0) - 8} className="fill-foreground font-serif text-3xl tabular-nums">{rows.length}</tspan>
+              <tspan x={viewBox.cx} y={(viewBox.cy ?? 0) + 16} className="fill-muted-foreground text-xs">{rows.length === 1 ? noun[0] : noun[1]}</tspan>
             </text> : null} />
         </Pie>
       </PieChart>
@@ -102,33 +89,29 @@ function YearChart({ rows, select }: { rows: ReturnType<typeof readingStatistics
   </ChartContainer>
 }
 
-// On the profile page, Insights is a section under the account's name, so its heading is a level down.
-export function Insights({ entries, profile, drill, section = false }: { entries: Entry[]; profile: ProfileData; drill: InsightDrill; section?: boolean }) {
+// Reading statistics as cards: a page of its own, and the content of Profile under the account's name.
+export function Insights({ entries, profile, drill }: { entries: Entry[]; profile: ProfileData; drill: InsightDrill }) {
   const year = Number(localToday().slice(0, 4))
   // Insights covers every finished book; the page has no filters.
   const stats = useMemo(() => readingStatistics(entries, profile, { ...defaultFinishedInsightFilters, status: 'finished' }, year), [entries, profile, year])
-  const largestYear = stats.evolution.reduce((largest, row) => Math.max(largest, row.count), 0)
   const showYear = (label: string, ids: string[]) => drill('Completed · ' + label, ids, { status: 'finished', year: label === 'Unknown year' ? 'unknown' : label })
 
-  // On its own page, the Page around it carries the title; inside Profile it's a section with its own heading.
-  return <div className="@container grid gap-8">
-    {section && <header><h2>Insights</h2></header>}
-    <section className="grid gap-4" aria-label="Reading overview">
-      <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-3">
-        <Stat label="Books read" value={stats.finished} />
-        <Stat label={'Read in ' + year} value={stats.finishedThisYear} />
-        <Stat label="Authors" value={stats.authors.length} />
-      </div>
+  // Every card sits on one 24px grid: the same gap across a row as between rows.
+  return <div className="@container grid gap-6">
+    <section className="grid grid-cols-2 gap-6 @2xl:grid-cols-3" aria-label="Reading overview">
+      <Stat label="Books read" value={stats.finished} />
+      <Stat label={'Read in ' + year} value={stats.finishedThisYear} />
+      <Stat label="Authors" value={stats.authors.length} />
     </section>
-    <Card>
+    <InsightCard>
       <CardHeader>
         <CardTitle><h2 className="text-2xl">Books read by year</h2></CardTitle>
         <CardDescription>Select a year to see its books.</CardDescription>
       </CardHeader>
       <CardContent><YearChart rows={stats.evolution} select={showYear} /></CardContent>
-    </Card>
-    <div className="grid gap-4 @xl:grid-cols-2">
-      <Card>
+    </InsightCard>
+    <div className="grid gap-6 @xl:grid-cols-2">
+      <InsightCard>
         <CardHeader>
           <CardTitle><h2 className="text-2xl">Genres</h2></CardTitle>
           <CardDescription>{stats.genreCoverage} of {stats.selected.length} books have genres.</CardDescription>
@@ -137,8 +120,8 @@ export function Insights({ entries, profile, drill, section = false }: { entries
           <Donut rows={stats.genres} noun={['genre', 'genres']} drill={(label, ids) => drill(label, ids, { genre: label })}
             drillOther={(_, ids) => drill('Other genres', ids)} empty="No genres recorded for this selection." />
         </CardContent>
-      </Card>
-      <Card>
+      </InsightCard>
+      <InsightCard>
         <CardHeader>
           <CardTitle><h2 className="text-2xl">Authors</h2></CardTitle>
           <CardDescription>{stats.authoredBooks} of {stats.selected.length} books have recorded authors.</CardDescription>
@@ -147,38 +130,7 @@ export function Insights({ entries, profile, drill, section = false }: { entries
           <Donut rows={stats.authors} noun={['author', 'authors']} drill={(label, ids) => drill(label, ids, { author: label })}
             drillOther={(_, ids) => drill('Other authors', ids)} empty="No authors recorded for this selection." />
         </CardContent>
-      </Card>
+      </InsightCard>
     </div>
-    <section className="grid gap-4" aria-labelledby="reading-evolution">
-      <h2 className="text-2xl" id="reading-evolution">Reading evolution</h2>
-      {stats.evolution.length > 0 ? <div className="grid gap-2">
-        {[...stats.evolution].reverse().map(row => <Collapsible key={row.year ?? 'unknown'}>
-          <Card className="gap-0 py-0">
-            <CollapsibleTrigger asChild>
-              <Button variant="ghost" className="group grid h-auto w-full grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 gap-y-2 rounded-xl p-4 text-left focus-visible:ring-inset">
-                <span className="font-medium">{row.year ?? 'Unknown year'}</span>
-                <span className="text-muted-foreground">{row.count} {row.count === 1 ? 'book read' : 'books read'}</span>
-                <ChevronDown className="text-muted-foreground group-data-[state=open]:rotate-180" aria-hidden="true" />
-                <Progress aria-hidden="true" className="col-span-full *:data-[slot=progress-indicator]:bg-chart" value={row.count / largestYear * 100} />
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="grid gap-4 border-t py-4">
-                <div className="grid gap-2">
-                  <h3 className="text-lg">Genres</h3>
-                  <Ranking rows={row.genres} drill={(label, ids) => drill(label, ids, { genre: label, status: 'finished', year: String(row.year ?? 'unknown') })} empty="No genres recorded." limit={4} />
-                </div>
-                <div className="flex flex-wrap gap-2">{row.exposure.weights.map((weight, index) => <Button key={weight.label} variant="outline" size="sm" disabled={!weight.count}
-                  onClick={() => drill(weight.label + ' · ' + (row.year ?? 'Unknown year'), weight.ids, { archetype: weight.label, status: 'finished', year: String(row.year ?? 'unknown') })}>
-                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: colors[index] }} />
-                  {weight.label} {row.exposure.classified ? wholePercent(weight.share) : '—'}
-                </Button>)}</div>
-                <Button variant="ghost" className="justify-self-start" onClick={() => showYear(String(row.year ?? 'Unknown year'), row.ids)}><BookOpen /> Explore books <ArrowUpRight /></Button>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>)}
-      </div> : <BlankState title="No completed books in this selection." />}
-    </section>
   </div>
 }
