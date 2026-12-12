@@ -4,7 +4,7 @@ import { words } from '../insights/classification'
 import type { Entry, Metadata } from '../library'
 import { type Highlight, type HighlightStore, type NotebookMatch } from '../highlights'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
-import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
+import { CommandMessage, CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
 import { Spinner } from '@/components/ui/spinner'
 
 function excerpt(text: string, term: string) {
@@ -13,8 +13,9 @@ function excerpt(text: string, term: string) {
   return (start ? '…' : '') + text.slice(start, end).trim() + (end < text.length ? '…' : '')
 }
 
-export default function BookSearch({ entries, classifications, store, loading, openBook, close }: {
-  entries: Entry[]; classifications: ReadonlyMap<string, Pick<Metadata, 'genres' | 'subjects'>>; store: HighlightStore; loading: boolean
+// Before anything is typed, the books opened most recently (`recent`, newest first) come first, then the rest.
+export default function BookSearch({ entries, recent, classifications, store, loading, openBook, close }: {
+  entries: Entry[]; recent: string[]; classifications: ReadonlyMap<string, Pick<Metadata, 'genres' | 'subjects'>>; store: HighlightStore; loading: boolean
   openBook: (id: string, match?: NotebookMatch) => void; close: () => void
 }) {
   const [query, setQuery] = useState('')
@@ -79,6 +80,9 @@ export default function BookSearch({ entries, classifications, store, loading, o
         }
       }).sort((a, b) => a.rank - b.rank)
   }, [deferredQuery, index])
+  const recentEntries = term ? [] : recent.flatMap(id => booksById.get(id) ?? [])
+  const recentIds = new Set(recentEntries.map(item => item.id))
+  const books = results.filter(({ entry }) => !recentIds.has(entry.id))
   const notebook = term && reply?.term === term ? reply.items : []
   const highlights = notebook.filter(item => booksById.has(item.entry_id))
 
@@ -86,14 +90,18 @@ export default function BookSearch({ entries, classifications, store, loading, o
     description="Search book details and highlights in your library.">
     <Command label="Search library" shouldFilter={false} loop vimBindings={false}>
       <CommandInput placeholder="Search books and notes…" value={query} onValueChange={setQuery} autoFocus />
-      {/* A fixed height, so the palette doesn't grow as results arrive. Its content is a column filling that height, so
-          the loading and empty states centre in the pane. */}
-      <CommandResults label="Library search results"
-        className="h-[min(24rem,60dvh,calc(75dvh-4rem))] [&>[cmdk-list-sizer]]:flex [&>[cmdk-list-sizer]]:min-h-full [&>[cmdk-list-sizer]]:flex-col">
-        {pending ? <div role="status" className="flex flex-1 items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Spinner />Searching…</div> : <>
+      <CommandResults label="Library search results" fixed>
+        {pending ? <CommandMessage role="status"><Spinner />Searching…</CommandMessage> : <>
           {!notebookPending && !reply?.failed && <CommandEmpty className="flex flex-1 items-center justify-center">{entries.length ? 'No matches found.' : 'Your library is empty.'}</CommandEmpty>}
-          {results.length > 0 && <CommandSection heading="Books">
-            {results.slice(0, 50).map(({ entry, context }) => <CommandRow key={entry.id} value={'book:' + entry.id} onSelect={() => openBook(entry.id)}>
+          {recentEntries.length > 0 && <CommandSection heading="Recent">
+            {recentEntries.map(item => <CommandRow key={item.id} value={'recent:' + item.id} onSelect={() => openBook(item.id)}>
+              <BookOpen aria-hidden="true" />
+              <span className="grid min-w-0"><span className="truncate font-medium">{item.book.title}</span>
+                <small className="truncate text-xs text-muted-foreground">{item.book.authors.join(', ')}</small></span>
+            </CommandRow>)}
+          </CommandSection>}
+          {books.length > 0 && <CommandSection heading="Books">
+            {books.slice(0, 50).map(({ entry, context }) => <CommandRow key={entry.id} value={'book:' + entry.id} onSelect={() => openBook(entry.id)}>
               <BookOpen aria-hidden="true" />
               <span className="grid min-w-0"><span className="truncate font-medium">{entry.book.title}</span>
                 {context && <small className="truncate text-xs text-muted-foreground">{context}</small>}</span>

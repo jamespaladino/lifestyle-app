@@ -18,6 +18,7 @@ import { AiSpendingSettings } from './components/ai-usage'
 import { archetypes, classification, labels, unclassified, type Archetype, type ProfileData } from './insights/classification'
 import { createProfileStore } from './insights/store'
 import { createImportHistory } from './import-history'
+import { createRecentBooks } from './recent-books'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
 import { emptyClassFilters, libraryDrillFilters, matchesClassFilters, type InsightDrill } from './insights/library-drill'
 import { ImportBooks } from './components/import'
@@ -27,8 +28,8 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Command } from '@/components/ui/command'
-import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
+import { Command, CommandInput } from '@/components/ui/command'
+import { CommandMessage, CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -311,6 +312,7 @@ function Workspace({ session }: { session: Session | null }) {
   const profileStore = useMemo(() => createProfileStore(account), [account])
   const [profile, setProfile] = useState(() => profileStore.load())
   const importHistory = useMemo(() => createImportHistory(account), [account])
+  const recentBooks = useMemo(() => createRecentBooks(account), [account])
   const [pastImports, setPastImports] = useState(() => importHistory.load())
   const [viewingImports, setViewingImports] = useState(false)
   useEffect(() => setPastImports(importHistory.load()), [importHistory])
@@ -396,6 +398,8 @@ function Workspace({ session }: { session: Session | null }) {
   const view = libraryStatusViews.find(item => item.page === route)
   const previousRoute = useRef(route)
   const entry = route.startsWith('book/') ? entries.find(item => item.id === route.slice(5)) : undefined
+  // Opening a book's page makes it the most recent, for Search library.
+  useEffect(() => { if (entry) recentBooks.add(entry.id) }, [entry?.id, recentBooks])
   const bookHref = (id: string) => '#book/' + id
   const scope = view?.page ?? ''
   const filtered = selectLibrary(entries.filter(item => {
@@ -1133,10 +1137,14 @@ function Workspace({ session }: { session: Session | null }) {
           done={() => { setImportStatus(null); setImporting(false); window.location.hash = 'all' }} />
       </div>}
     </div>
-    {bookSearchOpen && <Suspense fallback={<Modal title="Search library" description="Search book details and highlights in your library."
-      close={() => setBookSearchOpen(false)}>
-      <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner />Loading book search…</div>
-    </Modal>}><BookSearch entries={entries} classifications={classes} store={highlightStore} loading={loading} close={() => setBookSearchOpen(false)} openBook={(id, match) => {
+    {/* While search loads, the same palette at its full height, so it doesn't change size when search is ready. */}
+    {bookSearchOpen && <Suspense fallback={<CommandPalette open onOpenChange={open => { if (!open) setBookSearchOpen(false) }} title="Search library"
+      description="Search book details and highlights in your library.">
+      <Command label="Search library">
+        <CommandInput placeholder="Search books and notes…" disabled />
+        <CommandResults fixed><CommandMessage role="status"><Spinner />Loading search…</CommandMessage></CommandResults>
+      </Command>
+    </CommandPalette>}><BookSearch entries={entries} recent={recentBooks.load()} classifications={classes} store={highlightStore} loading={loading} close={() => setBookSearchOpen(false)} openBook={(id, match) => {
       setNotebookSearch(match ? { entryId: id, match } : undefined)
       setBookSearchOpen(false)
       window.location.hash = 'book/' + id

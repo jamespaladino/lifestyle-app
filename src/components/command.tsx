@@ -6,11 +6,19 @@ export function CommandPalette(props: ComponentProps<typeof CommandDialog>) {
   return <CommandDialog {...props} className={cn('top-[min(25dvh,10rem)] sm:max-w-xl', props.className)} />
 }
 
-export function CommandResults({ className, ...props }: ComponentProps<typeof CommandList>) {
+// `fixed` keeps the results at their full height even when there are few or none, so a palette whose results arrive
+// as you type doesn't change size; its content is a column filling that height, so loading and empty states centre.
+export function CommandResults({ className, fixed = false, ...props }: ComponentProps<typeof CommandList> & { fixed?: boolean }) {
   return <CommandList {...props} className={cn(
     'max-h-[min(24rem,60dvh,calc(75dvh-4rem))] px-1 pt-2 pb-1',
+    fixed && 'h-[min(24rem,60dvh,calc(75dvh-4rem))] [&>[cmdk-list-sizer]]:flex [&>[cmdk-list-sizer]]:min-h-full [&>[cmdk-list-sizer]]:flex-col',
     className,
   )} />
+}
+
+// A loading or empty message centred in fixed CommandResults.
+export function CommandMessage({ className, ...props }: ComponentProps<'div'>) {
+  return <div {...props} className={cn('flex flex-1 items-center justify-center gap-2 py-6 text-sm text-muted-foreground', className)} />
 }
 
 export function CommandSection(props: ComponentProps<typeof CommandGroup>) {
