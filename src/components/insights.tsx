@@ -12,10 +12,9 @@ import { BlankState } from './common'
 
 type Drill = (label: string, ids: string[]) => void
 
-// Insights cards keep shadcn's Card spacing but show the page through, with no fill of their own and a fainter outline
-// (half the strength of Card's).
+// Insights cards keep shadcn's Card outline and spacing but show the page through, with no fill of their own.
 function InsightCard({ className, ...props }: ComponentProps<typeof Card>) {
-  return <Card className={cn('bg-transparent ring-foreground/5', className)} {...props} />
+  return <Card className={cn('bg-transparent', className)} {...props} />
 }
 
 function Stat({ label, value }: { label: string; value: number | string }) {
