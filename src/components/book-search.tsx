@@ -86,9 +86,12 @@ export default function BookSearch({ entries, classifications, store, loading, o
     description="Search book details and highlights in your library.">
     <Command label="Search library" shouldFilter={false} loop vimBindings={false}>
       <CommandInput placeholder="Search books and notes…" value={query} onValueChange={setQuery} autoFocus />
-      <CommandResults label="Library search results">
-        {pending ? <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Spinner />Searching…</div> : <>
-          {!notebookPending && !reply?.failed && <CommandEmpty>{entries.length ? 'No matches found.' : 'Your library is empty.'}</CommandEmpty>}
+      {/* A fixed height, so the palette doesn't grow as results arrive. Its content is a column filling that height, so
+          the loading and empty states centre in the pane. */}
+      <CommandResults label="Library search results"
+        className="h-[min(24rem,60dvh,calc(75dvh-4rem))] [&>[cmdk-list-sizer]]:flex [&>[cmdk-list-sizer]]:min-h-full [&>[cmdk-list-sizer]]:flex-col">
+        {pending ? <div role="status" className="flex flex-1 items-center justify-center gap-2 py-6 text-sm text-muted-foreground"><Spinner />Searching…</div> : <>
+          {!notebookPending && !reply?.failed && <CommandEmpty className="flex flex-1 items-center justify-center">{entries.length ? 'No matches found.' : 'Your library is empty.'}</CommandEmpty>}
           {results.length > 0 && <CommandSection heading="Books">
             {results.slice(0, 50).map(({ entry, context }) => <CommandRow key={entry.id} value={'book:' + entry.id} onSelect={() => openBook(entry.id)}>
               <BookOpen aria-hidden="true" />

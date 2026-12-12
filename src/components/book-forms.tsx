@@ -1,40 +1,65 @@
-import { BookOpen, CircleAlert, RotateCw, Search, SearchX } from 'lucide-react'
+import { BookOpen, Calendar as CalendarIcon, ChevronDown, CircleAlert, RotateCw, Search, SearchX } from 'lucide-react'
+import { format, parse } from 'date-fns'
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { blankReading, changeStatus, duplicate, statuses, type Entry, type Metadata, type Reading, type Status } from '../library'
 import { splitAuthors } from '../markdown'
 import { bookDetails, searchBooks, type Result } from '../open-library'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Calendar } from '@/components/ui/calendar'
+import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
-import { FieldLegend, FieldSet } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import { statusIcons } from './status-icons'
-import { BlankState, Cover, FormField, Modal } from './common'
+import { BlankState, BookInfo, ChoicePicker, Cover, FormField, FormSheet, Menu, Modal, SearchField, usePhonePage } from './common'
 
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Try again.'
 
-// The same status buttons as the book detail page: icon and label, the selected status filled.
-export function StatusButtons({ value, onChange }: { value: Status; onChange: (status: Status) => void }) {
-  return <div className="detail-status-buttons" role="group" aria-label="Reading status">
-    {(Object.entries(statuses) as [Status, string][]).map(([status, label]) => {
-      const Icon = statusIcons[status]
-      const current = value === status
-      return <Button key={status} variant={current ? 'default' : 'outline'} aria-pressed={current} onClick={() => onChange(status)}>
-        <Icon aria-hidden="true" />{label}
-      </Button>
-    })}
-  </div>
-}
+// When a Read book was finished, as precisely as the reader knows it. The menu on the right picks the precision, and
+// the field on the left follows it: a year input, or shadcn's date picker (a Popover holding a Calendar) for the day.
+// A day sets its year too; going back to Year keeps the year and drops the day.
+const completionPrecisions = { year: 'Year', day: 'Date' } as const
+type CompletionPrecision = keyof typeof completionPrecisions
 
 export function Completion({ reading, change }: { reading: Reading; change: (patch: Partial<Reading>) => void }) {
+  const [precision, setPrecision] = useState<CompletionPrecision>(reading.finished_at ? 'day' : 'year')
+  const [open, setOpen] = useState(false)
   if (reading.status !== 'finished') return null
-  return <div className="form-grid">
-    <FormField label="Completion year">{id => <Input id={id} type="number" placeholder="Unknown" min="1" max="9999" value={reading.finished_year ?? ''} onChange={e => change({ finished_year: e.target.valueAsNumber || null, finished_at: null })} />}</FormField>
-    <FormField label="Completion date">{id => <Input id={id} type="date" min="0001-01-01" max="9999-12-31" value={reading.finished_at ?? ''} onChange={e => change({ finished_at: e.target.value || null, finished_year: e.target.value ? Number(e.target.value.slice(0, 4)) : reading.finished_year })} />}</FormField>
+  const day = reading.finished_at ? parse(reading.finished_at, 'yyyy-MM-dd', new Date()) : undefined
+  return <div className="flex gap-2">
+    {precision === 'year'
+      ? <Input aria-label="Completion year" type="number" placeholder="Year" min="1" max="9999" value={reading.finished_year ?? ''}
+        onChange={e => change({ finished_year: e.target.valueAsNumber || null, finished_at: null })} />
+      : <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" className="min-w-0 flex-1 justify-start font-normal" aria-label={'Completion date: ' + (day ? format(day, 'MMM d, yyyy') : 'not chosen')}>
+            <CalendarIcon />{day ? format(day, 'MMM d, yyyy') : <span className="text-muted-foreground">Pick a date</span>}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-0">
+          <Calendar mode="single" selected={day} defaultMonth={day} captionLayout="dropdown" endMonth={new Date()}
+            onSelect={next => {
+              change({ finished_at: next ? format(next, 'yyyy-MM-dd') : null, finished_year: next ? next.getFullYear() : reading.finished_year })
+              setOpen(false)
+            }} />
+        </PopoverContent>
+      </Popover>}
+    <Menu label={'Completion precision: ' + completionPrecisions[precision]} textTrigger
+      trigger={<>{completionPrecisions[precision]}<ChevronDown className="text-muted-foreground" aria-hidden="true" /></>}>
+      <DropdownMenuLabel>Completion</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={precision} onValueChange={next => {
+        setPrecision(next as CompletionPrecision)
+        if (next === 'year') change({ finished_at: null })
+      }}>
+        {(Object.entries(completionPrecisions) as [CompletionPrecision, string][]).map(([value, label]) =>
+          <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>)}
+      </DropdownMenuRadioGroup>
+    </Menu>
   </div>
 }
 
@@ -121,10 +146,13 @@ export function SearchResults({ query, select, entries = [], fill = false }: { q
   </ItemGroup>
 }
 
-export function AddBook({ close, add, entries }: { close: () => void; add: (book: Metadata, reading: Reading) => Promise<unknown>; entries: Entry[] }) {
+// `status` starts the book in the Library view it's added from; elsewhere it starts as To read.
+export function AddBook({ close, add, entries, status }: {
+  close: () => void; add: (book: Metadata, reading: Reading) => Promise<unknown>; entries: Entry[]; status?: Status
+}) {
   const [query, setQuery] = useState('')
   const [book, setBook] = useState<Metadata | null>(null)
-  const [reading, setReading] = useState(blankReading)
+  const [reading, setReading] = useState(() => status ? changeStatus(blankReading, status) : blankReading)
   const [busy, setBusy] = useState(false)
   const [metadataLoading, setMetadataLoading] = useState(false)
   const [error, setError] = useState('')
@@ -158,45 +186,34 @@ export function AddBook({ close, add, entries }: { close: () => void; add: (book
   }
 
   const formId = useId()
-  const footer = book && <>
-    <Button variant="outline" disabled={busy} onClick={() => {
-      request.current?.abort(); setMetadataLoading(false); setBook(null); setError(''); setNotice('')
-    }}>Back</Button>
-    <Button type="submit" form={formId} disabled={busy || metadataLoading}><BookOpen />{busy ? 'Adding…' : 'Add to library'}</Button>
-  </>
+  // The same shell as Add note: a page on phones, a drawer on larger screens.
+  const page = usePhonePage(close)
+  const back = () => { request.current?.abort(); setMetadataLoading(false); setBook(null); setError(''); setNotice('') }
+  const action = book && <Button type="submit" form={formId} disabled={busy || metadataLoading} aria-busy={busy}>
+    {busy ? <Spinner /> : null} Add to library
+  </Button>
 
-  return <Modal title="Add a book" description={book ? 'Choose where this book belongs in your library.' : 'Find an edition in Open Library.'}
-    // A fixed height keeps the dialog, and its footer buttons, in place across steps and status changes.
-    className="h-[min(600px,90dvh)]" close={() => { if (!busy) close() }} footer={footer || null}>
-    {!book ? <>
-      <InputGroup><InputGroupAddon><Search /></InputGroupAddon>
-        <InputGroupInput aria-label="Search Open Library" placeholder="Title, author, or ISBN" value={query} onChange={e => setQuery(e.target.value)} /></InputGroup>
-      <SearchResults query={query} select={choose} entries={entries} fill />
-    </> : <form id={formId} onSubmit={save} className="grid gap-4">
-      {/* Fixed-size card with reserved slots, so nothing below moves while details load. */}
-      <div className="flex h-[10.5rem] gap-5">
-        <div className="w-28 shrink-0"><Cover book={book} className="shadow-md" /></div>
-        <div className="grid min-w-0 flex-1 content-start gap-1.5">
+  // Once a book is chosen it names the sheet, so the title is for screen readers only.
+  return <FormSheet page={page} title="Add a book" hideTitle={Boolean(book)} close={close} back={book ? back : undefined} busy={busy} action={action}
+    search={!book && <SearchField aria-label="Search Open Library" placeholder="Search title, author, or ISBN" value={query} onChange={e => setQuery(e.target.value)} />}>
+    {!book ? <SearchResults query={query} select={choose} entries={entries} fill /> : <form id={formId} onSubmit={save} className="grid gap-6 pt-2">
+      {/* The book and where it goes, centred; then its completion dates when it's Read; then what it's about, as on
+          the book page. */}
+      <div className="grid justify-items-center gap-3 text-center">
+        <div className="w-28"><Cover book={book} className="shadow-md" /></div>
+        <div className="grid w-full min-w-0 gap-1">
           <h3 className="line-clamp-2 font-serif text-2xl leading-tight wrap-anywhere">{book.title}</h3>
           <p className="truncate text-muted-foreground">{book.authors.join(', ') || 'Unknown author'}</p>
-          <div className="h-5 text-sm text-muted-foreground tabular-nums">
-            {metadataLoading ? <Skeleton className="h-4 w-28" />
-              : [book.publication_year, book.page_count && book.page_count + ' pages'].filter(Boolean).join(' · ')}
-          </div>
-          <div className="mt-1 h-[4.5rem] overflow-hidden text-sm leading-[1.125rem]">
-            {metadataLoading ? <div className="grid gap-1.5"><Skeleton className="h-3.5 w-full" /><Skeleton className="h-3.5 w-11/12" /><Skeleton className="h-3.5 w-3/4" /></div>
-              : notice ? <p className="text-muted-foreground">{notice}</p>
-                : book.description ? <p className="line-clamp-4">{book.description}</p> : null}
-          </div>
         </div>
       </div>
+      {/* Where it goes: a status picker, with the completion dates under Read. */}
+      <ChoicePicker label="Status" value={reading.status} options={statuses} icons={statusIcons} change={status => setReading(changeStatus(reading, status))}
+        details={{ finished: <Completion reading={reading} change={patch => setReading({ ...reading, ...patch })} /> }} />
       <p role="status" className="sr-only">{metadataLoading ? 'Retrieving book details…' : ''}</p>
-      <FieldSet className="gap-2">
-        <FieldLegend variant="label">Reading status</FieldLegend>
-        <StatusButtons value={reading.status} onChange={status => setReading(changeStatus(reading, status))} />
-      </FieldSet>
-      <Completion reading={reading} change={patch => setReading({ ...reading, ...patch })} />
+      {metadataLoading ? <div className="grid gap-1.5"><Skeleton className="h-3.5 w-full" /><Skeleton className="h-3.5 w-11/12" /><Skeleton className="h-3.5 w-3/4" /></div>
+        : notice ? <p className="text-sm text-muted-foreground">{notice}</p>
+          : <BookInfo book={book} />}
       {error && <p role="alert" className="error">{error}</p>}
     </form>}
-  </Modal>
+  </FormSheet>
 }

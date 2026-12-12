@@ -99,8 +99,8 @@ describe('library selection and completion', () => {
     expect(selectLibrary([earlier, unknown, latest], emptyFilters, 'finished')).toEqual([latest, earlier, unknown])
     expect(selectLibrary([earlier, unknown, latest], { ...emptyFilters, year: 'unknown' })).toEqual([unknown])
   })
-  it('defaults newly finished books to the local date', () => {
-    expect(changeStatus(blankReading, 'finished')).toMatchObject({ finished_at: localToday(), finished_year: Number(localToday().slice(0, 4)) })
+  it('defaults newly finished books to the local year, with no day', () => {
+    expect(changeStatus(blankReading, 'finished')).toMatchObject({ finished_at: null, finished_year: Number(localToday().slice(0, 4)) })
   })
 })
 

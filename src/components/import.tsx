@@ -17,7 +17,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGr
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Cover, FormField, Modal, SelectionCheckbox, usePhone } from './common'
+import { Cover, FormField, Modal, Page, SearchField, SelectionCheckbox, usePhone } from './common'
 import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { CommandPalette, CommandResults, CommandRow, CommandSection } from './command'
 import { statusIcons } from './status-icons'
@@ -411,7 +411,10 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
 
   // On phones the page starts right under the fixed bar (its top padding, a 32px button, 8px and its 1px border),
   // then the same 32px above the stepper as below it.
-  return <div className="import-page mx-auto flex w-full max-w-5xl flex-col max-md:-mt-[max(1.65rem,env(safe-area-inset-top))] max-md:pt-[calc(max(.5rem,env(safe-area-inset-top))+41px+2rem)]" ref={top}>
+  // On phones the bar below carries the title, so the page's own header is for screen readers only.
+  return <Page ref={top} title="Import library" description="Bring in your reading history, check it, then add it to your library."
+    headerClassName="max-md:sr-only"
+    className="import-page flex flex-col max-md:-mt-[max(1.65rem,env(safe-area-inset-top))] max-md:pt-[calc(max(.5rem,env(safe-area-inset-top))+41px+2rem)]">
     {/* On phones the buttons sit in a bar fixed to the top, like the add highlight page; larger screens keep them at the bottom. */}
     {/* The back or cancel button sits on the left, the title in the middle and the next step on the right. */}
     <div className="fixed inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b bg-background/95 px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur md:hidden
@@ -419,10 +422,6 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       <span aria-hidden="true" className="col-start-2 font-serif text-lg font-normal leading-tight">Import</span>
       {actions}
     </div>
-    {/* On phones the bar above carries the title. */}
-    <header className="page-heading max-md:sr-only">
-      <div><h1>Import library</h1><p>Bring in your reading history, check it, then add it to your library.</p></div>
-    </header>
     <div className="mb-8 md:-mt-2"><Stepper current={step} complete={finishedImport} /></div>
 
     <div className="flex flex-1 flex-col pb-6 md:pb-20">
@@ -681,9 +680,8 @@ export function ImportBooks({ entries, add, close, report, done, finished }: {
       </form>
     </Modal>}
     {selection && <Modal title="Review match" description={selection.title} close={() => setSelection(null)} className="h-[min(600px,90dvh)]">
-      <InputGroup><InputGroupAddon><Search /></InputGroupAddon>
-        <InputGroupInput aria-label="Search for a matching book" value={query} onChange={e => setQuery(e.target.value)} /></InputGroup>
+      <SearchField aria-label="Search for a matching book" value={query} onChange={e => setQuery(e.target.value)} />
       <SearchResults query={query} select={selectMatch} fill />
     </Modal>}
-  </div>
+  </Page>
 }

@@ -7,7 +7,7 @@ import type { InsightDrill } from '../insights/library-drill'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Progress } from '@/components/ui/progress'
-import { Bar, BarChart, CartesianGrid, XAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Label, Pie, PieChart, XAxis } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
@@ -43,6 +43,47 @@ function Ranking({ rows, drill, empty, limit = 8 }: { rows: Distribution[]; dril
 }
 
 
+// shadcn's donut chart, with the total in the middle: the five largest rows as slices, the rest together as Other.
+// The legend below names each slice with its count; selecting a slice or its row opens those books.
+const donutColors = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)']
+
+function Donut({ rows, noun, drill, drillOther, empty }: {
+  rows: Distribution[]; noun: [one: string, many: string]; drill: Drill; drillOther: Drill; empty: string
+}) {
+  if (!rows.length) return <BlankState title={empty} />
+  const rest = rows.slice(donutColors.length)
+  const slices = [
+    ...rows.slice(0, donutColors.length).map((row, index) => ({ ...row, key: 'slice' + index, fill: donutColors[index], other: false })),
+    ...(rest.length ? [{ label: 'Other', count: rest.reduce((sum, row) => sum + row.count, 0),
+      ids: [...new Set(rest.flatMap(row => row.ids))], key: 'other', fill: 'var(--chart-other)', other: true }] : []),
+  ]
+  const config = Object.fromEntries(slices.map(slice => [slice.key, { label: slice.label, color: slice.fill }])) satisfies ChartConfig
+  const open = (slice: typeof slices[number]) => (slice.other ? drillOther : drill)(slice.label, slice.ids)
+  return <div className="grid gap-4">
+    <ChartContainer config={config} className="mx-auto aspect-square h-48"
+      role="img" aria-label={rows.length + ' ' + noun[1] + ': ' + slices.map(slice => slice.label + ' ' + slice.count).join(', ')}>
+      <PieChart>
+        <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="key" />} />
+        <Pie data={slices} dataKey="count" nameKey="key" innerRadius="62%" stroke="var(--card)" strokeWidth={2} className="cursor-pointer"
+          onClick={(_, index) => open(slices[index])}>
+          <Label content={({ viewBox }) => viewBox && 'cx' in viewBox && 'cy' in viewBox ?
+            <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle" dominantBaseline="middle">
+              <tspan x={viewBox.cx} y={viewBox.cy} className="fill-foreground font-serif text-3xl tabular-nums">{rows.length}</tspan>
+              <tspan x={viewBox.cx} y={(viewBox.cy ?? 0) + 24} className="fill-muted-foreground text-xs">{rows.length === 1 ? noun[0] : noun[1]}</tspan>
+            </text> : null} />
+        </Pie>
+      </PieChart>
+    </ChartContainer>
+    <ItemGroup className="gap-1 has-data-[size=xs]:gap-1">{slices.map(slice => <div role="listitem" key={slice.key}>
+      <Item asChild size="xs"><button type="button" className="w-full text-left hover:bg-muted" onClick={() => open(slice)}>
+        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: slice.fill }} />
+        <ItemContent><ItemTitle className="font-normal wrap-anywhere">{slice.other ? 'Other (' + rest.length + ')' : slice.label}</ItemTitle></ItemContent>
+        <ItemActions className="font-medium tabular-nums">{slice.count}</ItemActions>
+      </button></Item>
+    </div>)}</ItemGroup>
+  </div>
+}
+
 // shadcn's bar chart: one bar per year with a dated completion, oldest first. Selecting a bar opens that year's books.
 const yearChartConfig = { count: { label: 'Books read', color: 'var(--chart)' } } satisfies ChartConfig
 
@@ -69,8 +110,9 @@ export function Insights({ entries, profile, drill, section = false }: { entries
   const largestYear = stats.evolution.reduce((largest, row) => Math.max(largest, row.count), 0)
   const showYear = (label: string, ids: string[]) => drill('Completed · ' + label, ids, { status: 'finished', year: label === 'Unknown year' ? 'unknown' : label })
 
-  return <div className="@container mx-auto grid max-w-6xl gap-8">
-    <header>{section ? <h2>Insights</h2> : <h1>Insights</h1>}</header>
+  // On its own page, the Page around it carries the title; inside Profile it's a section with its own heading.
+  return <div className="@container grid gap-8">
+    {section && <header><h2>Insights</h2></header>}
     <section className="grid gap-4" aria-label="Reading overview">
       <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-3">
         <Stat label="Books read" value={stats.finished} />
@@ -92,7 +134,8 @@ export function Insights({ entries, profile, drill, section = false }: { entries
           <CardDescription>{stats.genreCoverage} of {stats.selected.length} books have genres.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Ranking rows={stats.genres} drill={(label, ids) => drill(label, ids, { genre: label })} empty="No genres recorded for this selection." />
+          <Donut rows={stats.genres} noun={['genre', 'genres']} drill={(label, ids) => drill(label, ids, { genre: label })}
+            drillOther={(_, ids) => drill('Other genres', ids)} empty="No genres recorded for this selection." />
         </CardContent>
       </Card>
       <Card>
@@ -101,7 +144,8 @@ export function Insights({ entries, profile, drill, section = false }: { entries
           <CardDescription>{stats.authoredBooks} of {stats.selected.length} books have recorded authors.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Ranking rows={stats.authors} drill={(label, ids) => drill(label, ids, { author: label })} empty="No authors recorded for this selection." />
+          <Donut rows={stats.authors} noun={['author', 'authors']} drill={(label, ids) => drill(label, ids, { author: label })}
+            drillOther={(_, ids) => drill('Other authors', ids)} empty="No authors recorded for this selection." />
         </CardContent>
       </Card>
     </div>

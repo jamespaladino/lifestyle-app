@@ -8,9 +8,8 @@ import type { NotebookRepository } from '@/notebook'
 import { type EntryType, type NotebookEntry, type Passage } from '@/notebook/types'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { Spinner } from '@/components/ui/spinner'
 import { EntryDialog, isDerivedTitle } from './capture'
-import { BlankState, ConfirmDelete, Menu } from './common'
+import { BlankState, ConfirmDelete, Menu, PageLoader } from './common'
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback
 const entryLabels: Record<EntryType, string> = { conversation: 'Conversation', highlight: 'Note' }
@@ -60,7 +59,9 @@ export function NotebookView({ notebook, entry, library, match, revision = 0 }: 
       setItems(entries)
     } catch (cause) { setLoadError(errorText(cause, 'Could not load the Notebook.')) }
   }
-  useEffect(() => { setItems(null); void load() }, [bookId, notebook, revision])
+  // A new book or store starts from the loader; a new revision refreshes the list in place, without flashing it.
+  useEffect(() => { setItems(null) }, [bookId, notebook])
+  useEffect(() => { void load() }, [bookId, notebook, revision])
 
   useEffect(() => {
     if (!match) return
@@ -90,7 +91,7 @@ export function NotebookView({ notebook, entry, library, match, revision = 0 }: 
   return <div ref={panel} className="flex flex-1 flex-col gap-4">
     {loadError ? <BlankState role="alert" title="Couldn't load the Notebook" description={loadError}>
       <Button variant="outline" onClick={() => void load()}>Retry</Button>
-    </BlankState> : !visible ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading Notebook…</p>
+    </BlankState> : !visible ? <PageLoader label="Loading Notebook…" />
     : visible.length ? <ul className="grid gap-10" aria-label={entry ? 'Notebook for ' + entry.book.title : 'Notebook entries'}>
       {visible.map(item => <EntryCard key={item.id} item={item} passages={passages} bookTitle={books.get(item.bookId)}
         term={match?.id === item.id ? match.term : undefined}
@@ -117,8 +118,9 @@ function EntryMeta({ bookId, bookTitle, createdAt, children }: {
     {bookTitle && <a className="min-w-0 truncate hover:underline" href={'#book/' + bookId}>{bookTitle}</a>}
     {bookTitle && date && <span aria-hidden="true">·</span>}
     {date && <time dateTime={createdAt} className="shrink-0">{date}</time>}
-    {/* The icon button keeps its size but doesn't make the line taller, and its icon lines up with the text's right edge. */}
-    {children && <div className="-my-1.5 -mr-2 ml-auto shrink-0">{children}</div>}
+    {/* The icon button keeps its size but doesn't make the line taller. On wider screens its icon lines up with the text's
+        right edge; on phones the button does, so its icon lines up with the page's icon-only Add button above. */}
+    {children && <div className="-my-1.5 -mr-2 ml-auto shrink-0 max-md:mr-0">{children}</div>}
   </div>
 }
 

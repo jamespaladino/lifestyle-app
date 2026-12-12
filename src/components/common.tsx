@@ -1,6 +1,7 @@
 // Folio compositions built from the shadcn/ui components in ./ui.
-import { BookOpen, Star, XIcon } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ComponentProps, type FocusEventHandler, type ReactNode } from 'react'
+import { Barcode, BookOpen, Calendar, ChevronDown, ChevronLeft, ChevronRight, FileText, Hash, Search, Star, Tag, XIcon, type LucideIcon } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Children, Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type FocusEventHandler, type ReactNode } from 'react'
 import type { Metadata } from '@/library'
 import { cn } from '@/lib/utils'
 import {
@@ -15,6 +16,11 @@ import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, Dr
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Spinner } from '@/components/ui/spinner'
+import { Card } from '@/components/ui/card'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemSeparator, ItemTitle } from '@/components/ui/item'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Popover as PopoverRoot, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
@@ -109,13 +115,15 @@ export function useHeight(fallback: number) {
 
 // With `footer`, the header and footer stay fixed and only the content between them scrolls. Pass `footer={null}`
 // for a step without buttons that should keep the same layout, so switching steps doesn't shift the content.
-export function Modal({ title, description, children, close, wide = false, compact = false, open = true, className, footer, showCloseButton, drawer }: {
+export function Modal({ title, description, children, close, wide = false, compact = false, open = true, className, footer, showCloseButton, drawer, hideHeader = false }: {
   title: string; description?: string; children: ReactNode; close: () => void; wide?: boolean; open?: boolean; className?: string; footer?: ReactNode; showCloseButton?: boolean
   // A small body-text title and a narrow dialog, for a single quick field.
   compact?: boolean
   // A drawer instead of a centred dialog: 'mobile' slides up from the bottom on phone-sized screens; 'always' also
   // slides in from the right on larger screens.
   drawer?: 'mobile' | 'always'
+  // Keeps the title (and description) for screen readers only, when the content names itself, such as a chosen book.
+  hideHeader?: boolean
 }) {
   const phone = usePhone()
   const asDrawer = drawer === 'always' || (drawer === 'mobile' && phone)
@@ -133,16 +141,16 @@ export function Modal({ title, description, children, close, wide = false, compa
           <XIcon /><span className="sr-only">Close</span>
         </Button>
       </DrawerClose>}
-      <DrawerHeader className={cn('shrink-0 px-6 text-left', !phone && 'pt-6', showCloseButton !== false && 'pr-12')}>
+      <DrawerHeader className={cn('shrink-0 px-6 text-left', !phone && 'pt-6', showCloseButton !== false && 'pr-12', hideHeader && 'sr-only')}>
         <DrawerTitle className={compact ? 'text-base font-medium' : headingTitle}>{title}</DrawerTitle>
         {description && <DrawerDescription>{description}</DrawerDescription>}
       </DrawerHeader>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-2 pb-6">{children}</div>
+      <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-2 pb-6', hideHeader && 'pt-6')}>{children}</div>
       {footer && <DrawerFooter className={cn('shrink-0 border-t px-6', !visible?.below && 'pb-[max(1rem,env(safe-area-inset-bottom))]')}>{footer}</DrawerFooter>}
     </DrawerContent>
   </Drawer>
   const pinned = footer !== undefined
-  const header = <DialogHeader className={pinned ? 'shrink-0 px-6 pt-6 pr-14' : 'pr-8'}>
+  const header = <DialogHeader className={cn(pinned ? 'shrink-0 px-6 pt-6 pr-14' : 'pr-8', hideHeader && 'sr-only')}>
     <DialogTitle className={compact ? 'text-base font-medium' : headingTitle}>{title}</DialogTitle>
     {description && <DialogDescription>{description}</DialogDescription>}
   </DialogHeader>
@@ -151,11 +159,165 @@ export function Modal({ title, description, children, close, wide = false, compa
       wide && 'sm:max-w-[910px]', compact && 'sm:max-w-xs', className)}>
       {header}
       {pinned ? <>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-4 pb-6">{children}</div>
+        <div className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 pt-4 pb-6', hideHeader && 'pt-6')}>{children}</div>
         {footer && <DialogFooter className="mx-0 mb-0 shrink-0 bg-transparent px-6 py-4">{footer}</DialogFooter>}
       </> : children}
     </DialogContent>
   </Dialog>
+}
+
+// Every titled page: its header (an optional picture, the title, an optional description, and actions on the right),
+// then its content. The .page rule in styles.css gives all of them one side inset, one gap under the header, and one
+// of two widths: narrow for reading and forms, wide for grids and charts.
+export function Page({ title, description, media, actions, width = 'wide', className, headerClassName, children, ...props }:
+  Omit<ComponentProps<'div'>, 'title'> & {
+    title: string; description?: ReactNode; media?: ReactNode; actions?: ReactNode
+    width?: 'narrow' | 'wide'; headerClassName?: string
+  }) {
+  return <div data-width={width} className={cn('page', className)} {...props}>
+    <header className={cn('page-heading', headerClassName)}>
+      <div className="flex min-w-0 items-center gap-3">
+        {media}
+        <div className="min-w-0"><h1>{title}</h1>{description && <p>{description}</p>}</div>
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+    </header>
+    {children}
+  </div>
+}
+
+// A form that takes over, such as Add note and Add book. On phones it's a full-screen page with a top bar: close (or
+// back, for a later step), the title, and the main action. On larger screens it's a drawer from the right, with Cancel
+// (or Back) and the main action in its footer. `page` is the caller's usePhonePage, which also gives it the visible area.
+export function FormSheet({ page, title, description, hideTitle = false, search, close, back, busy = false, action, children }: {
+  page: ReturnType<typeof usePhonePage>; title: string; description?: string
+  // The content names itself, such as a chosen book, so the title is for screen readers only.
+  hideTitle?: boolean
+  // A search field for a step that starts by searching. On phones it takes the top bar in place of the title, with
+  // Cancel on its right and no border below; in the drawer it heads the content.
+  search?: ReactNode
+  close: () => void; back?: () => void; busy?: boolean; action?: ReactNode; children: ReactNode
+}) {
+  const titleId = useId()
+  const bar = 'sticky top-0 z-10 -mx-4 -mt-[max(1.65rem,env(safe-area-inset-top))] border-b bg-background px-4 pt-[max(.5rem,env(safe-area-inset-top))] pb-2'
+  if (page.root) return createPortal(<section className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4" aria-labelledby={titleId}>
+    {/* The search field and a ghost Cancel button as they come, inside the page's edges, with no line below. */}
+    {search ? <div className={cn(bar, 'flex items-center gap-2 border-b-0')}>
+      <h1 id={titleId} className="sr-only">{title}</h1>
+      <div className="min-w-0 flex-1">{search}</div>
+      <Button variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
+    </div>
+    // Equal side columns keep the title centred between the close and action buttons. They're at least 5rem and grow
+    // together to fit a longer action, such as Add to library; the title takes what's left and truncates.
+    : <div className={cn(bar, 'grid grid-cols-[minmax(5rem,1fr)_minmax(0,auto)_minmax(5rem,1fr)] items-center gap-2')}>
+      {back
+        ? <Button variant="ghost" size="icon" className="-ml-2" aria-label="Back" disabled={busy} onClick={back}><ChevronLeft /></Button>
+        : <Button variant="ghost" size="icon" className="-ml-2" aria-label="Close" disabled={busy} onClick={close}><XIcon /></Button>}
+      <h1 id={titleId} className={cn('truncate text-center font-serif text-lg font-normal leading-tight', hideTitle && 'sr-only')}>{title}</h1>
+      <span className="col-start-3 justify-self-end">{action}</span>
+    </div>}
+    {description && <p className="-mt-2 text-center text-sm text-muted-foreground">{description}</p>}
+    {children}
+  </section>, page.root)
+  return <Modal drawer="always" title={title} description={description} hideHeader={hideTitle} close={() => { if (!busy) close() }}
+    footer={<div className="flex w-full items-center gap-2">
+      <Button variant="outline" className="ml-auto" disabled={busy} onClick={back ?? close}>{back ? 'Back' : 'Cancel'}</Button>
+      {action}
+    </div>}>
+    {search}
+    {children}
+  </Modal>
+}
+
+// A card of rows, like an iOS grouped list: phone Settings and Add book. Rows are separated by a line that starts
+// where their text does (after the icon, when the rows have icons).
+export function ListCard({ children, icons = false, className }: { children: ReactNode; icons?: boolean; className?: string }) {
+  const rows = Children.toArray(children)
+  return <Card className={cn('gap-0 overflow-hidden py-0', className)}>
+    {rows.map((row, index) => <Fragment key={index}>
+      {index > 0 && <ItemSeparator className={cn('my-0 w-auto', icons ? 'ml-12' : 'ml-4')} />}
+      {row}
+    </Fragment>)}
+  </Card>
+}
+
+// One row in a ListCard: an icon or picture, the label, and on the right the current value in muted text, then
+// `end` (a control, or an arrow). As a button it opens something, and shows a right arrow unless `end` says otherwise.
+export function ListRow({ media, title, description, value, end, destructive, button = false, className, ...props }:
+  Omit<ComponentProps<'button'>, 'title' | 'value'> & {
+    media?: ReactNode; title: string; description?: string; value?: string; end?: ReactNode; destructive?: boolean
+    button?: boolean
+  }) {
+  const body = <>
+    {media}
+    <ItemContent className="min-w-0">
+      <ItemTitle className="text-base font-normal">{title}</ItemTitle>
+      {description && <ItemDescription className="truncate">{description}</ItemDescription>}
+    </ItemContent>
+    {(value || end || button) && <ItemActions>
+      {value && <span className="text-sm text-muted-foreground">{value}</span>}
+      {end ?? (button && <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />)}
+    </ItemActions>}
+  </>
+  // 44px rows, the iOS standard list height.
+  const classes = cn('min-h-11 rounded-none px-4 py-0', destructive && 'text-destructive', className)
+  return button
+    ? <Item asChild className={cn(classes, 'text-left hover:bg-muted')}><button type="button" {...props}>{body}</button></Item>
+    : <Item className={classes}>{body}</Item>
+}
+
+// Picks one of a few options: a full-width button showing the choice, with a chevron, that opens a popover of
+// shadcn radio rows (the label on the left, the radio on the right). An option can carry more fields, shown under it
+// while it's chosen, such as Read's completion dates. With `icons`, each option shows its icon before its name, in
+// the button and in the rows.
+// `trigger` replaces the full-width button, such as the book page's status tile; the popover then takes its own width.
+export function ChoicePicker<T extends string>({ label, value, options, icons, change, details, trigger }: {
+  label: string; value: T; options: Record<T, string>; icons?: Partial<Record<T, LucideIcon>>; change: (value: T) => void
+  details?: Partial<Record<T, ReactNode>>; trigger?: ReactNode
+}) {
+  const id = useId()
+  const Chosen: LucideIcon | undefined = icons?.[value]
+  return <PopoverRoot modal>
+    <PopoverTrigger asChild>
+      {trigger ?? <Button variant="outline" size="lg" className="w-full justify-between" aria-label={label + ': ' + options[value]}>
+        <span className="flex items-center gap-2">{Chosen && <Chosen aria-hidden="true" />}{options[value]}</span>
+        <ChevronDown className="text-muted-foreground" aria-hidden="true" />
+      </Button>}
+    </PopoverTrigger>
+    <PopoverContent align="start" className={cn('p-1', trigger ? 'w-[min(20rem,calc(100vw-2rem))]' : 'w-(--radix-popover-trigger-width)')}>
+      <RadioGroup aria-label={label} value={value} onValueChange={next => change(next as T)} className="gap-0">
+        {(Object.entries(options) as [T, string][]).map(([option, text]) => {
+          const Icon: LucideIcon | undefined = icons?.[option]
+          return <Fragment key={option}>
+          <Field orientation="horizontal" className="rounded-md px-2 py-2 hover:bg-muted">
+            <FieldLabel htmlFor={id + option} className="items-center font-normal">{Icon && <Icon className="size-4" aria-hidden="true" />}{text}</FieldLabel>
+            <RadioGroupItem value={option} id={id + option} />
+          </Field>
+          {option === value && details?.[option] && <div className="px-2 pt-1 pb-2">{details[option]}</div>}
+        </Fragment>
+        })}
+      </RadioGroup>
+    </PopoverContent>
+  </PopoverRoot>
+}
+
+// A search box outside a Command: shadcn's input group, styled exactly as shadcn's CommandInput (ui/command.tsx) so
+// every search in Folio looks the same: a soft filled field, a faded search icon, and 14px text. Anything else, such as
+// a clear button, goes after the input. The viewport's maximum-scale stops iOS zooming in on 14px text.
+export function SearchField({ className, end, ...props }: ComponentProps<typeof InputGroupInput> & { end?: ReactNode }) {
+  return <InputGroup className={cn('h-8 rounded-lg border-input/30 bg-input/30 shadow-none *:data-[slot=input-group-addon]:pl-2', className)}>
+    <InputGroupAddon><Search aria-hidden="true" className="size-4 shrink-0 opacity-50" /></InputGroupAddon>
+    <InputGroupInput role="searchbox" {...props} className="text-sm" />
+    {end}
+  </InputGroup>
+}
+
+// A page's loading state: a spinner centred in the space the page will fill, with what's loading beneath it.
+export function PageLoader({ label, className }: { label: string; className?: string }) {
+  return <Empty role="status" className={cn('min-h-32 gap-3', className)}>
+    <Spinner role={undefined} aria-hidden="true" className="size-5 text-muted-foreground" />
+    <p className="text-sm text-muted-foreground">{label}</p>
+  </Empty>
 }
 
 export function BlankState({ title, description, icon, children, className, role }: {
@@ -237,14 +399,21 @@ export function Menu({ trigger, label, children, disabled, textTrigger = false, 
   </DropdownMenu>
 }
 
-export function MenuSub({ label, icon, children, disabled, onFocus }: {
+export function MenuSub({ label, icon, value, children, disabled, onFocus, contentClassName }: {
   label: string; icon?: ReactNode; children: ReactNode; disabled?: boolean; onFocus?: FocusEventHandler<HTMLDivElement>
+  // The submenu's current choice, in muted text on the right, beside the arrow.
+  value?: string
+  contentClassName?: string
 }) {
   return <DropdownMenuSub>
-    <DropdownMenuSubTrigger disabled={disabled} className="gap-1.5">{icon}<span className="mr-4">{label}</span></DropdownMenuSubTrigger>
-    {/* Portaled so a submenu is never clipped by its scrolling, animating parent menu. */}
+    <DropdownMenuSubTrigger disabled={disabled} className="gap-1.5">
+      {icon}<span className="mr-4 shrink-0">{label}</span>
+      {value && <span className="min-w-0 flex-1 truncate text-right text-muted-foreground">{value}</span>}
+    </DropdownMenuSubTrigger>
+    {/* Portaled so a submenu is never clipped by its scrolling, animating parent menu. Long lists, such as
+        Subject, scroll within 24rem rather than growing to the full height of the screen. */}
     <DropdownMenuPortal><DropdownMenuSubContent onFocus={onFocus} collisionPadding={8}
-      className="min-w-44 max-h-(--radix-dropdown-menu-content-available-height) max-w-[min(18rem,calc(100vw-1rem))] overflow-y-auto [&_[data-slot$=item]]:wrap-anywhere">
+      className={cn('min-w-44 max-h-[min(var(--radix-dropdown-menu-content-available-height),24rem)] max-w-[min(18rem,calc(100vw-1rem))] overflow-y-auto [&_[data-slot$=item]]:wrap-anywhere', contentClassName)}>
       {children}
     </DropdownMenuSubContent></DropdownMenuPortal>
   </DropdownMenuSub>
@@ -280,4 +449,63 @@ export function Cover({ book, index = 0, className = '' }: { book: Metadata; ind
 
 export function Stars({ rating }: { rating: number | null }) {
   return rating ? <span className="stars" aria-label={rating + ' out of 5 stars'}>{Array.from({ length: 5 }, (_, i) => <Star key={i} size={13} fill={i < rating ? 'currentColor' : 'none'} />)}</span> : null
+}
+
+// The Show more / Show less link under long text, such as a book's description or subjects.
+export function ShowMore({ controls, expanded, toggle, more = 'Show more' }: { controls: string; expanded: boolean; toggle: () => void; more?: string }) {
+  return <Button variant="link" className="h-auto self-start p-0 align-baseline text-[length:inherit]"
+    aria-controls={controls} aria-expanded={expanded} onClick={toggle}>{expanded ? 'Show less' : more}</Button>
+}
+
+// A book's description, clamped to four lines with Show more when it runs longer. Used on the book page and when adding a book.
+export function BookDescription({ text }: { text: string }) {
+  const id = useId()
+  const paragraph = useRef<HTMLParagraphElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [truncated, setTruncated] = useState(false)
+
+  useLayoutEffect(() => {
+    const node = paragraph.current
+    if (!node || expanded) return
+    const measure = () => setTruncated(node.scrollHeight > node.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [text, expanded])
+
+  return <div className="book-description">
+    <p ref={paragraph} id={id} className={'preserve-lines' + (expanded ? '' : ' book-description-clamped')}>{text}</p>
+    {(truncated || expanded) && <ShowMore controls={id} expanded={expanded} toggle={() => setExpanded(!expanded)} />}
+  </div>
+}
+
+// The first few subjects, with the rest behind Show more; Open Library lists can run to dozens of catalog headings.
+const subjectsShown = 6
+function Subjects({ subjects }: { subjects: string[] }) {
+  const id = useId()
+  const [expanded, setExpanded] = useState(false)
+  const hidden = subjects.length - subjectsShown
+  return <>
+    <span id={id}>{(expanded || hidden <= 0 ? subjects : subjects.slice(0, subjectsShown)).join(', ')}</span>
+    {hidden > 0 && <>{expanded ? ' ' : '… '}<ShowMore controls={id} expanded={expanded} toggle={() => setExpanded(!expanded)} more={`Show ${hidden} more`} /></>}
+  </>
+}
+
+// A book's details, as on its page: the description with Show more, then when it was published, its ISBN, pages,
+// genres and subjects. Genres come from the same Open Library subjects, so only subjects that aren't a genre are listed.
+export function BookInfo({ book, genres = book.genres, subjects = book.subjects }: { book: Metadata; genres?: string[]; subjects?: string[] }) {
+  const genreKeys = new Set(genres.map(genre => genre.toLowerCase()))
+  const topics = subjects.filter(subject => !genreKeys.has(subject.toLowerCase()))
+  // Its own text size (14px, as in the book page's tab), so it reads the same wherever it's shown.
+  return <div className="book-info text-sm">
+    {book.description && <BookDescription text={book.description} />}
+    {(Boolean(book.publication_year || book.isbn || book.page_count) || genres.length > 0 || topics.length > 0) && <dl>
+      {book.publication_year ? <div><dt><Calendar aria-hidden="true" />Published</dt><dd>{book.publication_year < 0 ? Math.abs(book.publication_year) + ' BCE' : book.publication_year}</dd></div> : null}
+      {book.isbn && <div><dt><Barcode aria-hidden="true" />ISBN</dt><dd>{book.isbn}</dd></div>}
+      {book.page_count && <div><dt><FileText aria-hidden="true" />Pages</dt><dd>{book.page_count}</dd></div>}
+      {genres.length > 0 && <div><dt><Tag aria-hidden="true" />Genres</dt><dd>{genres.join(', ')}</dd></div>}
+      {topics.length > 0 && <div><dt><Hash aria-hidden="true" />Subjects</dt><dd><Subjects subjects={topics} /></dd></div>}
+    </dl>}
+  </div>
 }

@@ -2,12 +2,11 @@
 // opens its section in place, with a back arrow to the list.
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, X, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, X, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item'
-import { cn } from '@/lib/utils'
-import { usePhonePage } from './common'
+import { ItemMedia } from '@/components/ui/item'
+import { ListCard, ListRow, usePhonePage } from './common'
 
 export type SettingsSection = { id: string; label: string; icon: LucideIcon; value?: string; destructive?: boolean; content: ReactNode }
 
@@ -37,37 +36,13 @@ export function PhoneSettings({ name, email, avatar, account, groups, close }: {
       // The title names the section, so the section's own headings are kept for screen readers only.
       ? <Card className="px-4 py-2 [&_h2]:sr-only">{open.content}</Card>
       : <div className="grid gap-5">
-        <Card className="overflow-hidden py-0">
-          <Row onClick={account ? () => setOpenId('account') : undefined} media={avatar} title={name} description={email} className="py-3" />
-        </Card>
-        {groups.map((group, index) => <Card key={index} className="gap-0 overflow-hidden py-0">
-          {group.map((section, row) => <div key={section.id}>
-            {row > 0 && <ItemSeparator className="my-0 ml-12 w-auto" />}
-            <Row onClick={() => setOpenId(section.id)} title={section.label} value={section.value} destructive={section.destructive}
-              media={<ItemMedia variant="icon"><section.icon className="size-5" /></ItemMedia>} />
-          </div>)}
-        </Card>)}
+        <ListCard>
+          <ListRow button={Boolean(account)} onClick={account ? () => setOpenId('account') : undefined} media={avatar} title={name} description={email} className="py-2" />
+        </ListCard>
+        {groups.map((group, index) => <ListCard key={index} icons>
+          {group.map(section => <ListRow key={section.id} button onClick={() => setOpenId(section.id)} title={section.label} value={section.value}
+            destructive={section.destructive} media={<ItemMedia variant="icon"><section.icon className="size-5" /></ItemMedia>} />)}
+        </ListCard>)}
       </div>}
   </section>, root)
-}
-
-// One row: an icon or avatar, a title, and an arrow when it opens something.
-function Row({ media, title, description, value, destructive, onClick, className }: {
-  media: ReactNode; title: string; description?: string; value?: string; destructive?: boolean; onClick?: () => void; className?: string
-}) {
-  const body = <>
-    {media}
-    <ItemContent className="min-w-0">
-      <ItemTitle className="text-base font-normal">{title}</ItemTitle>
-      {description && <ItemDescription className="truncate">{description}</ItemDescription>}
-    </ItemContent>
-    {onClick && <ItemActions className="text-muted-foreground">
-      {value && <span className="text-sm">{value}</span>}
-      <ChevronRight className="size-4" aria-hidden="true" />
-    </ItemActions>}
-  </>
-  const classes = cn('min-h-14 rounded-none px-4', destructive && 'text-destructive', className)
-  return onClick
-    ? <Item asChild className={cn(classes, 'text-left hover:bg-muted')}><button type="button" onClick={onClick}>{body}</button></Item>
-    : <Item className={classes}>{body}</Item>
 }

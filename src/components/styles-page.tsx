@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { Cover, FormField } from './common'
+import { Cover, FormField, Page } from './common'
 import { answerType } from './conversation'
 
 // A reference page for Folio's styles, at #styles: type and book covers. Each specimen is rendered with
@@ -153,10 +153,7 @@ export function StylesPage({ book }: { book?: Metadata }) {
   }, [])
   const sample = text.trim() || 'The quick brown fox jumps over the lazy dog'
 
-  return <div className="styles-page">
-    <header className="page-heading">
-      <div><h1>Styles</h1><p>Folio's type and book covers, with the values the browser applies at {width}px wide.</p></div>
-    </header>
+  return <Page title="Styles" description={<>Folio's type and book covers, with the values the browser applies at {width}px wide.</>}>
     {/* The same buttons as the Library's views: the current one filled grey, the other muted. */}
     <div role="group" aria-label="Show styles for" className="mb-8 flex gap-1">
       {([['type', 'Typography'], ['covers', 'Covers']] as const).map(([value, label]) =>
@@ -179,7 +176,7 @@ export function StylesPage({ book }: { book?: Metadata }) {
       </section>)}
     </div>
     </>}
-  </div>
+  </Page>
 }
 
 // Where covers appear, each at its largest size, with the same classes as the app.

@@ -46,10 +46,10 @@ export function localToday() {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 }
 
+// A newly finished book records this year only; the reader can add the exact day.
 export function changeStatus(entry: Reading, status: Status): Reading {
   if (status === entry.status) return entry
-  const date = status === 'finished' ? localToday() : null
-  return { ...entry, status, finished_at: date, finished_year: date ? Number(date.slice(0, 4)) : null }
+  return { ...entry, status, finished_at: null, finished_year: status === 'finished' ? Number(localToday().slice(0, 4)) : null }
 }
 
 export function readingFields(entry: Reading): Reading {

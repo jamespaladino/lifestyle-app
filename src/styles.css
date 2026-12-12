@@ -72,6 +72,13 @@
   --gold: #a16207;
   /* Insights bars: a mid grey, quieter than the primary colour. */
   --chart: #b5b0ab;
+  /* Donut slices, largest first: the same warm greys from dark to light, then a pale grey for "Other". */
+  --chart-1: #44403c;
+  --chart-2: #78716c;
+  --chart-3: #a8a29e;
+  --chart-4: #c9c5c1;
+  --chart-5: #e2dfdc;
+  --chart-other: #f0eeec;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
@@ -111,6 +118,13 @@
   --success: #6fc28a;
   --gold: #e0b45c;
   --chart: #6b6661;
+  /* Donut slices in dark mode run from light to dark, so the largest still stands out most. */
+  --chart-1: #e7e5e4;
+  --chart-2: #b5b0ab;
+  --chart-3: #8a847f;
+  --chart-4: #635e5a;
+  --chart-5: #48443f;
+  --chart-other: #34312e;
   --ring: #78716c;
 }
 /* Folio element defaults. Kept in the base layer so shadcn utilities win. */
@@ -143,12 +157,17 @@
 .workspace { --content-offset: var(--sidebar-width); }
 .workspace:has([data-slot="sidebar"][data-state="collapsed"]) { --content-offset: var(--sidebar-width-icon); }
 .main-content { width: 100%; max-width: 1750px; padding: 3.55rem clamp(1.65rem, 4vw, 4.4rem) 4rem; }
-.main-content:has(> [data-slot="empty"]), .main-content:has(> .notebook-page) {
+.main-content:has(> [data-slot="empty"]), .main-content:has(> .page) {
   display: flex;
   flex: 1;
   flex-direction: column;
 }
-.page-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 2.15rem; }
+/* Every titled page is a Page (common.tsx), and this is its one layout: a side inset (none on larger screens, .75rem
+   on phones), the same 2rem (32px) under the header, and one of two widths, centred: narrow for reading and forms,
+   wide for grids and charts. */
+.page { --page-inset: 0rem; --page-gap: 2rem; width: 100%; max-width: 72rem; margin-inline: auto; padding-inline: var(--page-inset); }
+.page[data-width="narrow"] { max-width: 48rem; }
+.page-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: var(--page-gap, 2rem); }
 .page-heading p { margin-top: .6rem; }
 .mobile-bar { display: none; }
 /* While a Notebook entry form is open as a page (phones), it replaces the page content and the bottom bar. */
@@ -176,7 +195,6 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .book-title { display: block; font: 1.13rem/1.21 var(--serif); font-weight: 400; overflow-wrap: anywhere; }
 .list .book-title::after { content: ""; position: absolute; inset: 0; border-radius: 7px; }
 .book-author { color: var(--muted-foreground); font-size: .81rem; margin-top: .3rem; overflow-wrap: anywhere; }
-
 
 .stars { color: var(--gold); display: inline-flex; gap: .12rem; }
 .books.list .book-item { display: grid; grid-template-columns: 42px minmax(0,1fr) auto auto; align-items: center; gap: .85rem; border-radius: 7px; min-height: 78px; padding: .45rem .75rem .45rem 2.65rem; }
@@ -218,21 +236,21 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 /* List rows inset their covers from the left (leaving room for the checkbox) and their status icons from the right.
    The page's header, toolbar, filters and group headings take the same insets in both views, so they line up with the
    rows and stay put when the view changes. Ghost icon buttons hold their icon 8px inside, so where one ends a line its
-   inset is 8px less, aligning the icons. */
-.library-page { --row-start: 2.65rem; --row-end: .75rem; }
+   inset is 8px less, aligning the icons. This is the one page that sets its own inset: its rows' hover fills reach the
+   page's edges, so the rows inset their content instead of the page insetting them. */
+.page.library-page { padding-inline: 0; --row-start: 2.65rem; --row-end: .75rem; }
 .library-page .page-heading { padding-inline: var(--row-start) var(--row-end); }
 .library-page .library-toolbar { padding-inline: var(--row-start) calc(var(--row-end) - .5rem); }
-.library-page .library-filter-chips, .library-page .year-groups h2 { padding-left: var(--row-start); }
+.library-page .year-groups h2 { padding-left: var(--row-start); }
 /* Grid cards sit within the same lines: their edges meet the title on the left and Add on the right. */
 .library-page .books.grid { padding-inline: var(--row-start) var(--row-end); }
-/* One gap between the header, the toolbar (and any filter chips) and the books. List covers sit inside
+/* The page's gap also falls between the toolbar and the books. List covers sit inside
    their rows' padding, so the list moves up by that much to keep the gap to the first cover the same. */
-.library-page { --library-gap: 1.5rem; }
-.library-page .page-heading, .library-page .library-toolbar { margin-bottom: var(--library-gap); }
-.library-page .library-filter-chips { margin: calc(.65rem - var(--library-gap)) 0 var(--library-gap); }
+.library-page .library-toolbar { margin-bottom: var(--page-gap); }
 .library-page > .books.list { margin-top: -.7rem; }
-.settings-page { max-width: 730px; }
 .settings-page section { padding: clamp(1.75rem, 3vw, 2.25rem) 0; display: grid; gap: .72rem; justify-items: start; }
+/* The header's margin is the gap to the first section. */
+.settings-page > .page-heading + section { padding-top: 0; }
 .settings-data-rows { width: 100%; }
 .settings-data-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .85rem; padding: .85rem 0; }
 .settings-data-row h3 { font-family: inherit; font-size: .95rem; font-weight: 600; line-height: 1.35; }
@@ -267,23 +285,19 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .book-description-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .detail-header p { margin-top: .6rem; }
 .detail-header .detail-reading { margin-top: 1.75rem; max-width: 30rem; }
-.detail-metadata { margin-top: 1.15rem; display: grid; gap: 1.15rem; }
-.detail-metadata dl { display: grid; gap: .38rem; font-size: .9rem; overflow-wrap: anywhere; }
-.detail-metadata dl div { display: grid; grid-template-columns: 6.25rem 1fr; gap: .4rem; }
-.detail-metadata dt { display: flex; align-items: flex-start; gap: .45rem; color: var(--muted-foreground); }
-.detail-metadata dt svg { flex: none; width: 14px; height: 14px; margin-top: .2rem; }
+.book-info { display: grid; gap: 1.15rem; }
+.book-info dl { display: grid; gap: .38rem; font-size: .9rem; overflow-wrap: anywhere; }
+.book-info dl div { display: grid; grid-template-columns: 6.25rem 1fr; gap: .4rem; }
+.book-info dt { display: flex; align-items: flex-start; gap: .45rem; color: var(--muted-foreground); }
+.book-info dt svg { flex: none; width: 14px; height: 14px; margin-top: .2rem; }
 .detail-section textarea { margin-top: .85rem; }
 .subtitle { font-family: var(--serif); font-size: 1.25rem; }
 .notes-status { min-height: 2rem; display: flex; gap: .6rem; align-items: center; font-size: .82rem; color: var(--muted-foreground); }
-
-
-
 
 .book-sync-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .book-sync-summary { flex: 1 1 10rem; margin-right: auto; font-size: .875rem; }
 .book-sync-body.reviewing { display: flex; flex-direction: column; gap: 1rem; overflow: visible; }
 .review-match-results { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: .3rem .35rem; }
-
 
 .import-list { display: grid; gap: .75rem; }
 .group-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .45rem 0; }
@@ -303,7 +317,6 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .job-activity-text { min-width: 0; display: grid; flex: 1; gap: .23rem; }
 .job-activity strong { min-width: 0; font-weight: 600; font-size: .875rem; }
 .job-activity small { color: var(--muted-foreground); overflow-wrap: anywhere; }
-
 
 .copy-text { margin-top: 1rem; }
 .initial, .auth { min-height: 100dvh; display: grid; place-items: center; padding: 1.15rem; }
@@ -337,13 +350,12 @@ body[data-entry-page] .mobile-bar { display: none !important; }
   .mobile-bar { position: fixed; z-index: 8; inset: auto 0 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: .26rem 0 max(.26rem, env(safe-area-inset-bottom)); background: var(--sidebar); border-top: 1px solid var(--border); }
   .mobile-bar a, .mobile-bar button { display: flex; flex-direction: column; justify-content: center; align-items: center; border: 0; border-radius: 6px; gap: .15rem; background: transparent; min-height: 46px; font-size: .75rem; }
   .main-content { margin: 0; padding: max(1.65rem, env(safe-area-inset-top)) 1rem calc(5rem + env(safe-area-inset-bottom)); }
-  .page-heading { margin-bottom: 1.35rem; }
   .page-heading p { font-size: .91rem; }
-  /* Rows start .75rem in. The heading ends with the ⋯ ghost button, and the toolbar starts with the ghost
+  .page { --page-inset: .75rem; }
+  /* Rows start at the page inset. The heading ends with the ⋯ ghost button, and the toolbar starts with the ghost
      All button, whose text sits 10px inside it. */
-  .library-page { --row-start: .75rem; }
+  .page.library-page { --row-start: var(--page-inset); }
   .library-page .page-heading { padding-right: calc(var(--row-end) - .5rem); }
-  .library-page { --library-gap: 2rem; }
   .library-page > .books.list { margin-top: -.8rem; }
   .library-page .library-toolbar { padding-left: calc(var(--row-start) - .625rem); }
   /* Phones show the checkboxes only while selecting, chosen from the Library's menu. They slide in from the left,
@@ -383,19 +395,6 @@ body[data-entry-page] .mobile-bar { display: none !important; }
   .mobile-bar [aria-current="page"] { color: var(--primary); font-weight: 650; }
 }
 
-.library-filter-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .65rem 0 0; padding: 0; list-style: none; }
-.library-filter-chips li { min-width: 0; max-width: 100%; }
-
-
-
-.library-filter-group { display: inline-flex; align-items: stretch; border: 1px solid var(--border); border-radius: 8px; background: var(--card); font-size: .8rem; }
-.library-filter-group-label, .library-filter-group-operator { display: inline-flex; align-items: center; padding: .24rem .48rem; }
-.library-filter-group-operator { color: var(--muted-foreground); border-left: 1px solid var(--border); }
-.library-filter-group button { border: 0; border-left: 1px solid var(--border); border-radius: 0; min-height: 32px; }
-.library-filter-group .library-filter-group-edit { gap: .3rem; padding: .25rem .48rem; background: var(--secondary); color: var(--secondary-foreground); }
-.library-filter-group .library-filter-group-edit:hover, .library-filter-group .library-filter-group-edit[data-state="open"] { background: var(--accent); }
-.library-filter-group .library-filter-group-clear { width: 32px; height: auto; border-radius: 0 7px 7px 0; }
-
 .weight-rows { display: grid; gap: .35rem; }
 .weight-input-artist { --slider-color: var(--artist); }
 .weight-input-warrior { --slider-color: var(--warrior); }
@@ -403,13 +402,7 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .weight-row-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .85rem; }
 .weight-row-label strong { font-variant-numeric: tabular-nums; }
 
-
-
 .classification-summary { max-width: 31rem; }
-
-
-
-
 
 .bulk-classification-list { max-height: min(35dvh, 23rem); overflow-y: auto; padding: .2rem; border-block: 1px solid var(--border); }
 .form-fields .bulk-classification-list label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .55rem; padding: .45rem .2rem; cursor: pointer; }
@@ -419,28 +412,14 @@ body[data-entry-page] .mobile-bar { display: none !important; }
 .bulk-classification-actions { align-items: center; }
 .bulk-classification-actions > span { margin-right: auto; }
 
-
-
-
-
-
-
-
 .library-display-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .7rem; font-size: .85rem; }
 
 .library-display-row select { max-width: 100%; text-overflow: ellipsis; }
-.library-filter-chips .library-filter-clear-all { min-height: 32px; padding: .2rem .55rem; font-size: .8rem; }
 
-
-
-.detail-status-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
-.detail-status-fields.form-fields { gap: .65rem; margin: 0; }
-.detail-status-fields .form-grid { grid-template-columns: 1fr; gap: .65rem; }
 /* Full-width rule under the detail tabs, aligned with the active underline like the library toolbar. */
 .detail-tab-list { position: relative; width: 100%; justify-content: flex-start; }
 .detail-tab-list::before { content: ""; position: absolute; inset: auto 0 -2px; height: 1px; background: var(--border); }
 .detail-tabs > [data-slot="tabs-content"] { padding-top: 1.25rem; }
-[data-slot="tabs-content"] > .detail-metadata { margin-top: 0; }
 
 /* Home */
 .home { min-height: calc(100dvh - 7.5rem); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3.5rem; text-align: center; padding-block: 2rem; }

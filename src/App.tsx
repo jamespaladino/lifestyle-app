@@ -1,4 +1,4 @@
-import { ArrowDownUp, Palette, BookOpen, BookPlus, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, Gauge, SunMoon, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Eye, File, ArrowDownToLine, LayoutGrid, MoreHorizontal, Rows3, SquareCheck, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, PenLine, Play, Plus, Search, Settings, Settings2, Star, Trash2, X } from 'lucide-react'
+import { ArrowDownUp, Palette, Book as BookIcon, BookOpen, ChartNoAxesColumn, Calendar, CalendarCheck, ChevronDown, Gauge, SunMoon, ChevronsUpDown, Command as CommandIcon, Copy, Diameter, Eye, File, ArrowDownToLine, LayoutGrid, MoreHorizontal, Rows3, House, LibraryBig, List, LogOut, Notebook, Pause, Pen, PenLine, Play, Plus, Search, Settings, Settings2, Star, Trash2, X, CircleCheck, ListChecks } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { blankReading, changeStatus, defaults, duplicate, emptyFilters, selectLibrary, sorts, statuses, type Entry, type Metadata, type Preferences, type Reading, type Sort, type Status } from './library'
@@ -13,9 +13,9 @@ import { statusIcons } from './components/status-icons'
 import { Home } from './components/home'
 import { BookDetail } from './components/detail'
 import { LibraryContext } from './library-context'
-import { ActiveLibraryFilters, LibraryFilterMenu, type FilterGroup } from './components/library-filters'
+import { LibraryFilterMenu, type FilterGroup } from './components/library-filters'
 import { AiSpendingSettings } from './components/ai-usage'
-import { archetypes, classification, labels, matchesWeightBand, unclassified, weightBands, type Archetype, type ProfileData } from './insights/classification'
+import { archetypes, classification, labels, unclassified, type Archetype, type ProfileData } from './insights/classification'
 import { createProfileStore } from './insights/store'
 import { createImportHistory } from './import-history'
 import { datesMatch, defaultFinishedInsightFilters, type DateRange } from './insights/statistics'
@@ -27,7 +27,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Command, CommandEmpty, CommandInput } from '@/components/ui/command'
+import { Command } from '@/components/ui/command'
 import { CommandPalette, CommandResults, CommandRow, CommandSection } from '@/components/command'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -44,7 +44,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { Textarea } from '@/components/ui/textarea'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { BlankState, ConfirmDelete, Cover, FormField, Menu, MenuSub, Modal, Popover, SelectionCheckbox, Stars, usePhone, WithTooltip } from './components/common'
+import { BlankState, ConfirmDelete, Cover, FormField, Menu, MenuSub, Modal, Page, PageLoader, Popover, SelectionCheckbox, Stars, usePhone, WithTooltip } from './components/common'
 import { PhoneSettings } from './components/settings-page'
 
 const BookSearch = lazy(() => import('./components/book-search'))
@@ -69,7 +69,6 @@ type ReadingEdit = keyof typeof readingEdits
 const classificationSorts = { genre: 'Genre', subject: 'Subject', archetype: 'Archetype' } as const
 type ClassificationSort = keyof typeof classificationSorts
 const weightSorts: Record<Archetype, string> = { Artist: 'Artist weight', Warrior: 'Warrior weight', Philosopher: 'Philosopher weight' }
-const emptyWeightFilters: Record<Archetype, string[]> = { Artist: [], Warrior: [], Philosopher: [] }
 const classFields = { genre: 'genres', subject: 'subjects', archetype: 'archetypes' } as const
 const emptyLibraryFilters = { ...emptyFilters, status: [] as Status[], author: [] as string[], year: [] as string[], rating: [] as string[] }
 function toggleFilter<T>(values: T[], value: T, checked: boolean) {
@@ -317,7 +316,6 @@ function Workspace({ session }: { session: Session | null }) {
   useEffect(() => setPastImports(importHistory.load()), [importHistory])
   const [classFilters, setClassFilters] = useState(emptyClassFilters)
   const [classSort, setClassSort] = useState<ClassificationSort | Archetype>()
-  const [weightFilters, setWeightFilters] = useState(emptyWeightFilters)
   const [libraryPeriod, setLibraryPeriod] = useState<DateRange>()
   const [chartSelection, setChartSelection] = useState<{ label: string; ids: Set<string> }>()
   const applyingDrill = useRef(false)
@@ -403,10 +401,8 @@ function Workspace({ session }: { session: Session | null }) {
   const filtered = selectLibrary(entries.filter(item => {
     if (chartSelection && !chartSelection.ids.has(item.id) || libraryPeriod && !datesMatch(item, libraryPeriod)) return false
     const current = classes.get(item.id)!
-    if (!archetypes.every(name => !weightFilters[name].length ||
-      weightFilters[name].some(minimum => matchesWeightBand(current.weights, name, minimum)))) return false
     return matchesClassFilters(current, classFilters)
-  }), { ...filters, genre: '', status: scope || filters.status }, prefs.preferred_sort_order)
+  }), { ...filters, genre: '', status: scope }, prefs.preferred_sort_order)
   if (classSort && classSort in weightSorts) {
     const name = classSort as Archetype
     const weight = (item: Entry) => classes.get(item.id)?.weights?.[name] ?? -1
@@ -418,7 +414,7 @@ function Workspace({ session }: { session: Session | null }) {
   }
   const [bulkActionsOpen, setBulkActionsOpen] = useState(false)
   const selectedBooks = filtered.filter(item => selected.has(item.id))
-  const hasFilters = Boolean(chartSelection || libraryPeriod) || [filters.status, filters.author, filters.year, filters.rating, ...Object.values(classFilters), ...Object.values(weightFilters)].some(values => values.length > 0)
+  const hasFilters = Boolean(chartSelection || libraryPeriod) || [filters.author, filters.year, filters.rating, ...Object.values(classFilters)].some(values => values.length > 0)
   const reloadVersion = useRef(0)
   const reload = useCallback(async () => {
     const version = ++reloadVersion.current
@@ -454,7 +450,6 @@ function Workspace({ session }: { session: Session | null }) {
   function clearLibraryFilters() {
     setFilters(emptyLibraryFilters)
     setClassFilters(emptyClassFilters)
-    setWeightFilters(emptyWeightFilters)
     setLibraryPeriod(undefined)
     setChartSelection(undefined)
   }
@@ -462,18 +457,19 @@ function Workspace({ session }: { session: Session | null }) {
   const openInsightBooks: InsightDrill = (label, ids, facets) => {
     const result = libraryDrillFilters(entries, classes, { ...defaultFinishedInsightFilters, status: 'finished' }, label, ids, facets)
     applyingDrill.current = true
-    setFilters(result.basic)
+    // Status isn't a Library filter: a drill into one status opens that status's view instead.
+    const [status, ...others] = result.basic.status
+    setFilters({ ...result.basic, status: [] })
     setClassFilters(result.classification)
-    setWeightFilters(emptyWeightFilters)
     setLibraryPeriod(result.period.from || result.period.to ? result.period : undefined)
     setChartSelection(result.selection)
-    window.location.hash = 'all'
+    window.location.hash = status && !others.length ? status : 'all'
   }
 
   useEffect(() => {
     const prior = previousRoute.current
     previousRoute.current = route
-    if (applyingDrill.current && route === 'all') applyingDrill.current = false
+    if (applyingDrill.current && (route === 'all' || libraryStatusViews.some(item => item.page === route))) applyingDrill.current = false
     else if (!(route.startsWith('book/') || prior.startsWith('book/') && route === 'all')) clearLibraryFilters()
     setError('')
     window.scrollTo(0, 0)
@@ -693,33 +689,29 @@ function Workspace({ session }: { session: Session | null }) {
   const theme = prefs.theme
   const setTheme = (value: Preferences['theme']) => void setPreferences({ theme: value })
   const years = [...new Set(entries.flatMap(item => item.finished_year == null ? [] : [item.finished_year]))].sort((a, b) => b - a)
+  // Archetype isn't offered in the filter menu, but Insights can still open the Library filtered by it, so it still
+  // counts in the filter menu's summary, and Clear filters removes it.
+  const drillOnlyGroups: FilterGroup[] = [
+    { label: classificationSorts.archetype, values: classFilters.archetype,
+      options: [...archetypes.map((name): [string, string] => [name, name]), [unclassified, 'Unclassified']],
+      change: (value, checked) => setClassFilters(current => ({ ...current, archetype: toggleFilter(current.archetype, value, checked) })) },
+  ]
   const filterGroups: FilterGroup[] = [
-    ...(!scope ? [{
-      label: 'Reading status', values: filters.status, options: Object.entries(statuses),
-      change: (value: string, checked: boolean) => setFilters(current => ({ ...current, status: toggleFilter(current.status, value as Status, checked) })),
-    }] : []),
     { label: 'Author', searchPlaceholder: 'Search authors', values: filters.author, options: [...new Set(entries.flatMap(item => item.book.authors))].sort().map(name => [name, name]),
       change: (value, checked) => setFilters(current => ({ ...current, author: toggleFilter(current.author, value, checked) })) },
     { label: 'Year read', values: filters.year, options: [...years.map(year => [String(year), String(year)] as [string, string]), ['unknown', 'Unknown year']],
       change: (value, checked) => setFilters(current => ({ ...current, year: toggleFilter(current.year, value, checked) })) },
     { label: 'Rating', values: filters.rating, options: [5, 4, 3, 2, 1].map(n => [String(n), n + (n === 1 ? ' star' : ' stars')]),
       change: (value, checked) => setFilters(current => ({ ...current, rating: toggleFilter(current.rating, value, checked) })) },
-    ...(Object.keys(classFields) as ClassificationSort[]).map((key): FilterGroup => ({
+    ...(['genre', 'subject'] as const).map((key): FilterGroup => ({
       label: classificationSorts[key],
-      searchPlaceholder: key === 'genre' ? 'Search genres' : key === 'subject' ? 'Search subjects' : undefined,
+      searchPlaceholder: key === 'genre' ? 'Search genres' : 'Search subjects',
       values: classFilters[key],
-      options: key === 'archetype' ? [...archetypes.map((name): [string, string] => [name, name]), [unclassified, 'Unclassified']]
-        : labels([...classes.values()].flatMap(value => [...value[classFields[key]]])).sort().map(label => [label, label]),
+      options: labels([...classes.values()].flatMap(value => [...value[classFields[key]]])).sort().map(label => [label, label]),
       change: (value, checked) => setClassFilters(current => ({ ...current, [key]: toggleFilter(current[key], value, checked) })),
     })),
-    ...archetypes.map((name): FilterGroup => ({
-      label: weightSorts[name],
-      values: weightFilters[name],
-      options: weightBands.map(({ min, max }) => [String(min), min === 0 ? '0%' : min === 1 ? 'Above 0% to under 25%' : max === 100 ? '75–100%' : min + '% to under ' + (max + 1) + '%']),
-      change: (value, checked) => setWeightFilters(current => ({ ...current, [name]: toggleFilter(current[name], value, checked) })),
-    })),
   ]
-  const activeFilterGroups: FilterGroup[] = [...filterGroups]
+  const activeFilterGroups: FilterGroup[] = [...drillOnlyGroups, ...filterGroups]
   if (libraryPeriod) {
     const { from, to } = libraryPeriod
     const dateLabel = from && to ? from + ' – ' + to : from ? 'From ' + from : 'Through ' + to
@@ -863,7 +855,7 @@ function Workspace({ session }: { session: Session | null }) {
   // The Add menu in the sidebar and on the Library page: a note for any book, or a new book.
   const addMenuItems = <>
     <DropdownMenuItem disabled={!entries.length} onSelect={() => setDialog('highlight')}><PenLine /> Note</DropdownMenuItem>
-    <DropdownMenuItem onSelect={() => setDialog('add')}><BookPlus /> Book</DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => setDialog('add')}><BookIcon /> Book</DropdownMenuItem>
   </>
   const libraryMenuItems = <>
     <DropdownMenuItem asChild><a href="#all" aria-current={route === 'all' ? 'page' : undefined}>All books</a></DropdownMenuItem>
@@ -974,48 +966,40 @@ function Workspace({ session }: { session: Session | null }) {
       <div id="entry-page-root" />
       {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription>
         <AlertAction><Button variant="ghost" size="sm" onClick={() => setError('')}>Dismiss</Button></AlertAction></Alert>}
-      {loading ? <p role="status" className="muted">Loading library…</p> : loadError ? <BlankState role="alert" title="Couldn't load your library" description={loadError}>
+      {loading ? <PageLoader label="Loading library…" /> : loadError ? <BlankState role="alert" title="Couldn't load your library" description={loadError}>
           <Button variant="outline" onClick={() => void initialize()}>Retry</Button>
         </BlankState> :
         isImport ? null :
         isHome ? <Home entries={entries} addBook={() => setDialog('add')} importLibrary={startImport} /> :
-        isNotebook ? <div className="notebook-page mx-auto flex w-full max-w-4xl flex-1 flex-col">
-          <header className="page-heading flex-wrap">
-            <h1>Notebook</h1>
-            <Button disabled={!entries.length} onClick={() => setDialog('highlight')}><Plus /> Add</Button>
-          </header>
+        // A column, so the Notebook's loading and empty states centre in the space below the header.
+        isNotebook ? <Page title="Notebook" width="narrow" className="flex flex-1 flex-col" actions={
+          // As in the Library, Add is just its icon on phones.
+          <Button className="max-md:w-8 max-md:px-0" aria-label="Add" disabled={!entries.length} onClick={() => setDialog('highlight')}>
+            <Plus /><span className="max-md:hidden">Add</span>
+          </Button>}>
           <NotebookView revision={notebookRevision} library={entries} notebook={notebook} />
-        </div> :
-        isInsights ? <Suspense fallback={<p role="status" className="muted">Loading insights…</p>}><Insights entries={entries} profile={profile}
-          drill={openInsightBooks} /></Suspense> :
-        isProfile || phoneSettings ? <div className="mx-auto grid w-full max-w-6xl gap-8">
-          <header className="flex items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <AccountAvatar label={accountLabel} size="lg" fallbackClassName="text-base" />
-              <div className="grid min-w-0 gap-0.5">
-                <h1 className="truncate text-2xl">{accountLabel}</h1>
-                {accountEmail && <p className="truncate text-sm text-muted-foreground">{accountEmail}</p>}
-              </div>
-            </div>
-            <Button variant="ghost" size="icon" className="-mr-2 shrink-0" asChild>
-              <a href="#settings" aria-label="Settings" title="Settings"><Settings className="size-5" /></a>
-            </Button>
-          </header>
-          {/* A block wrapper, so Insights keeps its full width instead of shrinking to fit as a grid item. */}
-          <div className="min-w-0"><Suspense fallback={<p role="status" className="muted">Loading insights…</p>}>
+        </Page> :
+        isInsights ? <Page title="Insights">
+          <Suspense fallback={<PageLoader label="Loading insights…" />}><Insights entries={entries} profile={profile} drill={openInsightBooks} /></Suspense>
+        </Page> :
+        isProfile || phoneSettings ? <Page title={accountLabel} description={accountEmail}
+          media={<AccountAvatar label={accountLabel} size="lg" fallbackClassName="text-base" />}
+          actions={<Button variant="ghost" size="icon" asChild>
+            <a href="#settings" aria-label="Settings" title="Settings"><Settings className="size-5" /></a>
+          </Button>}>
+          <Suspense fallback={<PageLoader label="Loading insights…" />}>
             <Insights entries={entries} profile={profile} drill={openInsightBooks} section />
-          </Suspense></div>
-        </div> :
-        route === 'styles' ? <Suspense fallback={<p role="status" className="muted">Loading…</p>}><StylesPage book={entries.find(item => item.book.cover_url)?.book} /></Suspense> :
-        route === 'settings' ? <div className="settings-page">
-          <header className="page-heading"><div><h1>Settings</h1><p>Manage your account, appearance, and reading data.</p></div></header>
+          </Suspense>
+        </Page> :
+        route === 'styles' ? <Suspense fallback={<PageLoader label="Loading styles…" />}><StylesPage book={entries.find(item => item.book.cover_url)?.book} /></Suspense> :
+        route === 'settings' ? <Page title="Settings" description="Manage your account, appearance, and reading data." width="narrow" className="settings-page">
           {session && <AccountSettings user={session.user} />}
           {appearanceSettings}
           <AiSpendingSettings />
           {dataSettings}
           {activitySettings}
           {deleteSettings}
-        </div> : entry ? <BookDetail key={entry.id} entry={entry} notebook={notebook} notebookRevision={notebookRevision}
+        </Page> : entry ? <BookDetail key={entry.id} entry={entry} notebook={notebook} notebookRevision={notebookRevision}
           notebookMatch={notebookSearch?.entryId === entry.id ? notebookSearch.match : undefined}
           back={() => { window.location.hash = 'all' }} classifiedMetadata={classes.get(entry.id)}
           remove={() => askDelete([entry])} updateReading={reading => updateReading(entry, reading)} /> :
@@ -1023,20 +1007,21 @@ function Workspace({ session }: { session: Session | null }) {
           <Button variant="outline" asChild><a href="#all">Back to library</a></Button>
         </BlankState> :
         // The header, toolbar, filters and group headings line up with the list rows' covers and status icons.
-        <div className="library-page">
-          <header className="page-heading flex-wrap">
-            <h1>{view?.label ?? 'Library'}</h1>
-            <div className="flex items-center gap-1">
+        // With no books to show, the page becomes a column so the empty state centres in the space below the toolbar.
+        <Page title={view?.label ?? 'Library'} className={cn('library-page', !filtered.length && 'flex flex-1 flex-col')} actions={<>
               {/* On phones, Add is just its icon, with a menu beside it for sorting, grouping and selecting. While selecting,
                   Done takes Add's place. */}
               {selectMode
                 ? <Button onClick={() => { setSelectMode(false); clearSelection() }}>Done</Button>
                 : <Menu label="Add" primary triggerClassName="max-md:w-8 max-md:px-0" trigger={<><Plus /><span className="max-md:hidden">Add</span></>}>{addMenuItems}</Menu>}
               <Menu label="More library actions" trigger={<MoreHorizontal />} triggerClassName="md:hidden">
-                {!selectMode && <>
-                  <DropdownMenuItem disabled={!filtered.length} onSelect={() => setSelectMode(true)}><SquareCheck /> Select books</DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>}
+                {!selectMode && <DropdownMenuItem disabled={!filtered.length} onSelect={() => setSelectMode(true)}><CircleCheck /> Select</DropdownMenuItem>}
+                {/* Selects every book the current view and filters show, and starts selecting if it hadn't. */}
+                <DropdownMenuItem disabled={!filtered.length || filtered.every(item => selected.has(item.id))}
+                  onSelect={() => { setSelectMode(true); setSelected(new Set(filtered.map(item => item.id))) }}>
+                  <ListChecks /> Select all
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <MenuSub label="Sort by" icon={<ArrowDownUp />}>
                   <DropdownMenuRadioGroup value={sortValue} onValueChange={changeSort}>
                     {Object.entries({ ...sorts, ...classificationSorts, ...weightSorts }).map(([value, title]) =>
@@ -1049,8 +1034,7 @@ function Workspace({ session }: { session: Session | null }) {
                   </DropdownMenuRadioGroup>
                 </MenuSub>
               </Menu>
-            </div>
-          </header>
+          </>}>
           <div className="library-toolbar">
             {/* The count, on larger screens. On phones it is announced as it changes but not shown. */}
             <span aria-live="polite" className="text-sm text-muted-foreground max-md:sr-only">{filtered.length} {filtered.length === 1 ? 'book' : 'books'}</span>
@@ -1066,7 +1050,7 @@ function Workspace({ session }: { session: Session | null }) {
               })}
             </nav>
             <div className="library-toolbar-actions ml-auto">
-              <LibraryFilterMenu groups={filterGroups} />
+              <LibraryFilterMenu groups={filterGroups} active={activeFilterGroups} clear={clearLibraryFilters} />
               {/* Shows the current view; pressing it switches to the other. */}
               <WithTooltip text={gridView ? 'Grid view' : 'List view'}>
                 <Button variant="ghost" size="icon" aria-label={gridView ? 'Grid view. Switch to list view' : 'List view. Switch to grid view'}
@@ -1090,7 +1074,6 @@ function Workspace({ session }: { session: Session | null }) {
               </Popover>
             </div>
           </div>
-          <ActiveLibraryFilters groups={activeFilterGroups} clearAll={clearLibraryFilters} />
           {selectedBooks.length > 0 && <div className="library-selection" role="group" aria-label="Bulk actions for selected books">
               <span role="status" className="muted mr-2">{selectedBooks.length} selected</span>
               <Button variant="outline" disabled={busy} aria-haspopup="dialog" onClick={() => setBulkActionsOpen(true)}>
@@ -1098,10 +1081,9 @@ function Workspace({ session }: { session: Session | null }) {
               </Button>
               {bulkActionsOpen && <CommandPalette open onOpenChange={open => { if (!open) setBulkActionsOpen(false) }}
                 title="Library actions" description="Choose an action for the selected books.">
-                <Command label="Search library actions">
-                  <CommandInput placeholder="Search actions…" autoFocus />
-                  <CommandResults>
-                    <CommandEmpty>No matching actions</CommandEmpty>
+                {/* No search field: the root takes focus, so the arrow keys still move through the actions. */}
+                <Command label="Library actions" tabIndex={0} className="outline-none">
+                  <CommandResults className="pt-1">
                     <CommandSection heading="Status">
                       {(Object.entries(statuses) as [Status, string][]).map(([value, label]) => {
                         const Icon = statusIcons[value]
@@ -1136,12 +1118,13 @@ function Workspace({ session }: { session: Session | null }) {
           {!filtered.length ? <BlankState icon={<BookOpen />}
             title={hasFilters ? 'No matching books' : entries.length ? 'No books here yet' : 'Your library is empty'}
             description={hasFilters ? 'Try a different search or clear your filters.' : 'Add a book or bring in your reading list.'}>
+            {hasFilters && <Button variant="outline" onClick={clearLibraryFilters}>Clear filters</Button>}
             {!hasFilters && <><Button onClick={() => setDialog('add')}><Plus /> Add book</Button>
               <Button variant="outline" onClick={startImport}>Import list</Button></>}
           </BlankState> : visibleGroups.length ? <div className="year-groups">{visibleGroups.map(({ key, label, items }) => (
             <section key={key}><h2>{label} <span className="text-base text-muted-foreground tabular-nums">{items.length}</span></h2>{grid(items)}</section>
           ))}</div> : grid(filtered)}
-        </div>}
+        </Page>}
       {/* The import page stays mounted (hidden) while an import is open, so leaving the page doesn't stop it. */}
       {importing && !loading && <div hidden={!isImport} className="contents">
         <ImportBooks entries={entries} add={add} report={setImportStatus}
@@ -1166,7 +1149,7 @@ function Workspace({ session }: { session: Session | null }) {
         setNotebookRevision(value => value + 1)
         toast.success('Note saved')
       }} />}
-    {dialog === 'add' && <AddBook entries={entries} add={async (book, reading) => { await add(book, reading); toast.success(book.title, { description: 'Added to your library' }) }} close={() => setDialog(null)} />}
+    {dialog === 'add' && <AddBook entries={entries} status={view?.page} add={async (book, reading) => { await add(book, reading); toast.success(book.title, { description: 'Added to your library' }) }} close={() => setDialog(null)} />}
     {finish && <Modal title="Mark as read"
       description={finish.items.length === 1 ? finish.items[0].book.title : 'Set a completion date or year for ' + finish.items.length + ' books.'}
       close={() => { if (!busy) setFinish(null) }}
